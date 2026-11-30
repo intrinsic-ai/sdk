@@ -170,10 +170,13 @@ go_library(
         "//intrinsic/assets:imageutils",
         "//intrinsic/assets:throttle",
         "//intrinsic/assets/catalog:releaseasset",
+        "//intrinsic/assets/catalog/proto/v1:asset_catalog_go_proto",
+        "//intrinsic/assets/proto/v1:asset_artifacts_go_proto",
         "//intrinsic/skills/tools/skill/cmd/directupload",
         "//intrinsic/tools/inctl/cmd:root",
         "//intrinsic/tools/inctl/util:printer",
         "@com_github_spf13_cobra//:go_default_library",
+        "@com_google_cloud_go_longrunning//autogen/longrunningpb",
     ],
 )
 

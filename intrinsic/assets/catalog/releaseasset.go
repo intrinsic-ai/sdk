@@ -28,7 +28,6 @@ import (
 	"intrinsic/assets/services/bundleimages"
 	"intrinsic/assets/throttle"
 
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -43,46 +42,18 @@ import (
 type Printer func(format string, a ...any)
 
 type fromBundleOptions struct {
-	aaClient           assetartifactspb.AssetArtifactsClient
-	acClient           acpb.AssetCatalogClient
 	concurrencyLimiter *throttle.ConcurrencyLimiter
 	dryRun             bool
 	flagDefault        bool
 	flagOrgPrivate     bool
 	ignoreExisting     bool
-	imageTransferer    imagetransfer.Transferer
-	lroClient          lropb.OperationsClient
 	printer            Printer
 	progressWriter     io.Writer
 	releaseNotes       string
-	version            string
 }
 
 // FromBundleOption is an option for FromBundle.
 type FromBundleOption func(*fromBundleOptions)
-
-// WithAssetArtifactsClient specifies the AssetArtifactsClient to use.
-func WithAssetArtifactsClient(client assetartifactspb.AssetArtifactsClient) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.aaClient = client
-	}
-}
-
-// WithAssetCatalogClient specifies the client to use for catalog requests.
-func WithAssetCatalogClient(acc acpb.AssetCatalogClient) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.acClient = acc
-	}
-}
-
-// WithConnection specifies the connection to use for all gRPC clients.
-func WithConnection(conn grpc.ClientConnInterface) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.aaClient = assetartifactspb.NewAssetArtifactsClient(conn)
-		opts.acClient = acpb.NewAssetCatalogClient(conn)
-		opts.lroClient = lropb.NewOperationsClient(conn)
-	}
-}
 
 // WithDryRun specifies whether to do a dry run of the release.
 func WithDryRun(dryRun bool) FromBundleOption {
@@ -113,23 +84,18 @@ func WithIgnoreExisting(ignoreExisting bool) FromBundleOption {
 	}
 }
 
-// WithImageTransferer specifies the image transferer to use.
-func WithImageTransferer(transferer imagetransfer.Transferer) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.imageTransferer = transferer
-	}
-}
-
-// WithOperationsClient specifies the OperationsClient to use.
-func WithOperationsClient(client lropb.OperationsClient) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.lroClient = client
-	}
-}
-
+// WithPrinter specifies a Printer for status messages during Asset release.
 func WithPrinter(printer Printer) FromBundleOption {
 	return func(opts *fromBundleOptions) {
 		opts.printer = printer
+	}
+}
+
+// WithProcessingConcurrencyLimiter specifies the ConcurrencyLimiter to use to limit the concurrency
+// of Asset processing.
+func WithProcessingConcurrencyLimiter(limiter *throttle.ConcurrencyLimiter) FromBundleOption {
+	return func(opts *fromBundleOptions) {
+		opts.concurrencyLimiter = limiter
 	}
 }
 
@@ -147,22 +113,17 @@ func WithReleaseNotes(releaseNotes string) FromBundleOption {
 	}
 }
 
-// WithVersion specifies the version of the Asset.
-func WithVersion(version string) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.version = version
-	}
-}
-
-// WithProcessingConcurrencyLimiter specifies the ConcurrencyLimiter to use to limit the concurrency
-// of Asset processing.
-func WithProcessingConcurrencyLimiter(limiter *throttle.ConcurrencyLimiter) FromBundleOption {
-	return func(opts *fromBundleOptions) {
-		opts.concurrencyLimiter = limiter
-	}
-}
-
-func FromBundle(ctx context.Context, path string, options ...FromBundleOption) error {
+// FromBundle releases the Asset bundle at path with the specified version to the catalog.
+func FromBundle(
+	ctx context.Context,
+	path string,
+	version string,
+	acClient acpb.AssetCatalogClient,
+	aaClient assetartifactspb.AssetArtifactsClient,
+	lroClient lropb.OperationsClient,
+	imageTransferer imagetransfer.Transferer,
+	options ...FromBundleOption,
+) error {
 	opts := &fromBundleOptions{
 		concurrencyLimiter: throttle.NewConcurrencyLimiter(1),
 		printer:            nullPrinter,
@@ -171,30 +132,42 @@ func FromBundle(ctx context.Context, path string, options ...FromBundleOption) e
 		opt(opts)
 	}
 
-	if !opts.dryRun && opts.acClient == nil {
-		return fmt.Errorf("acClient must not be nil in non-dry-run mode")
+	if path == "" {
+		return fmt.Errorf("path must not be empty")
 	}
-	if opts.imageTransferer == nil {
-		return fmt.Errorf("transferer must not be nil")
-	}
-	if opts.version == "" {
+	if version == "" {
 		return fmt.Errorf("version must not be empty")
+	}
+	if !opts.dryRun {
+		if acClient == nil {
+			return fmt.Errorf("acClient must not be nil in non-dry-run mode")
+		}
+		if aaClient == nil {
+			return fmt.Errorf("aaClient must not be nil in non-dry-run mode")
+		}
+		if lroClient == nil {
+			return fmt.Errorf("lroClient must not be nil in non-dry-run mode")
+		}
+	}
+	if imageTransferer == nil {
+		return fmt.Errorf("imageTransferer must not be nil")
+	}
+
+	gzfOpts := []gzfprocessor.Option{
+		gzfprocessor.WithConcurrencyLimiter(opts.concurrencyLimiter),
 	}
 
 	rdProcessor := referenceddata.NewProcessor(
-		opts.aaClient,
-		opts.lroClient,
+		aaClient,
+		lroClient,
 		referenceddata.WithDryRun(opts.dryRun),
 		referenceddata.WithProgressWriter(opts.progressWriter),
 	)
 
 	processor := bundle.Processor{
-		ImageProcessor:          bundleimages.CreateImageProcessor(opts.imageTransferer),
+		ImageProcessor:          bundleimages.CreateImageProcessor(imageTransferer),
 		ReferencedDataProcessor: rdProcessor,
-		GZFProcessor: gzfprocessor.New(
-			rdProcessor,
-			gzfprocessor.WithConcurrencyLimiter(opts.concurrencyLimiter),
-		),
+		GZFProcessor:            gzfprocessor.New(rdProcessor, gzfOpts...),
 	}
 
 	processedBundle, err := processor.ProcessFile(ctx, path)
@@ -203,7 +176,7 @@ func FromBundle(ctx context.Context, path string, options ...FromBundleOption) e
 	}
 
 	asset := processedBundle.Release(bundle.VersionDetails{
-		Version:      opts.version,
+		Version:      version,
 		ReleaseNotes: opts.releaseNotes,
 		ReleaseMetadata: &rmpb.ReleaseMetadata{
 			Default:    opts.flagDefault,
@@ -219,7 +192,7 @@ func FromBundle(ctx context.Context, path string, options ...FromBundleOption) e
 		return nil
 	}
 
-	if _, err := opts.acClient.CreateAsset(ctx, &acpb.CreateAssetRequest{
+	if _, err := acClient.CreateAsset(ctx, &acpb.CreateAssetRequest{
 		Asset: asset,
 	}); err != nil {
 		if s, ok := status.FromError(err); ok && opts.ignoreExisting && s.Code() == codes.AlreadyExists {

@@ -29,6 +29,11 @@ import (
 	"intrinsic/tools/inctl/util/printer"
 
 	"github.com/spf13/cobra"
+
+	acpb "intrinsic/assets/catalog/proto/v1/asset_catalog_go_proto"
+	assetartifactspb "intrinsic/assets/proto/v1/asset_artifacts_go_proto"
+
+	lropb "cloud.google.com/go/longrunning/autogen/longrunningpb"
 )
 
 // GetCommand returns command to release an asset.
@@ -69,18 +74,22 @@ func GetCommand() *cobra.Command {
 				)
 			}
 
-			return releaseasset.FromBundle(ctx, args[0],
-				releaseasset.WithConnection(conn),
+			return releaseasset.FromBundle(
+				ctx,
+				args[0],
+				flags.GetFlagVersion(),
+				acpb.NewAssetCatalogClient(conn),
+				assetartifactspb.NewAssetArtifactsClient(conn),
+				lropb.NewOperationsClient(conn),
+				transferer,
 				releaseasset.WithDryRun(flags.GetFlagDryRun()),
 				releaseasset.WithFlagDefault(flags.GetFlagDefault()),
 				releaseasset.WithFlagOrgPrivate(flags.GetFlagOrgPrivate()),
 				releaseasset.WithIgnoreExisting(flags.GetFlagIgnoreExisting()),
-				releaseasset.WithImageTransferer(transferer),
 				releaseasset.WithPrinter(printer.PrintSf),
 				releaseasset.WithProcessingConcurrencyLimiter(throttle.NewConcurrencyLimiter(flags.GetFlagProcessingConcurrency())),
-				releaseasset.WithReleaseNotes(flags.GetFlagReleaseNotes()),
-				releaseasset.WithVersion(flags.GetFlagVersion()),
 				releaseasset.WithProgressWriter(cmd.OutOrStdout()),
+				releaseasset.WithReleaseNotes(flags.GetFlagReleaseNotes()),
 			)
 		},
 	}
