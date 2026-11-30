@@ -50,6 +50,15 @@ js_library(
 )
 
 js_library(
+    name = "solution_source_jspb_proto",
+    visibility = [
+        "//intrinsic/frontend:__subpackages__",
+        "//intrinsic/portal/frontend:__subpackages__",
+    ],
+    deps = ["//intrinsic/solution_versions/proto/v1:solution_source_proto"],
+)
+
+js_library(
     name = "branch_jspb_proto",
     visibility = [
         "//intrinsic/frontend:__subpackages__",
