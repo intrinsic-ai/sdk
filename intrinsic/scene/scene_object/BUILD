@@ -95,3 +95,33 @@ cc_test(
         "@com_google_googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "scene_object_pretty_printer",
+    srcs = ["scene_object_pretty_printer.cc"],
+    hdrs = ["scene_object_pretty_printer.h"],
+    visibility = [
+        "//intrinsic:intrinsic_internal",
+    ],
+    deps = [
+        ":scene_object_view",
+        "//intrinsic/math:pose3",
+        "//intrinsic/math:proto_conversion",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:str_format",
+    ],
+)
+
+cc_test(
+    name = "scene_object_pretty_printer_test",
+    srcs = ["scene_object_pretty_printer_test.cc"],
+    deps = [
+        ":scene_object_pretty_printer",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/proto:parse_text_proto",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
