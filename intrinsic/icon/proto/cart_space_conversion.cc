@@ -14,12 +14,11 @@
 
 #include "intrinsic/icon/proto/cart_space_conversion.h"
 
-#include <cstdlib>
-
 #include "Eigen/Geometry"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "intrinsic/eigenmath/so3.h"
 #include "intrinsic/eigenmath/types.h"
 #include "intrinsic/icon/proto/cart_space.pb.h"
 #include "intrinsic/icon/proto/eigen_conversion.h"
@@ -175,8 +174,8 @@ absl::StatusOr<Pose3d> FromProto(
     const intrinsic_proto::icon::Transform& proto) {
   eigenmath::Quaterniond quat{proto.rot().qw(), proto.rot().qx(),
                               proto.rot().qy(), proto.rot().qz()};
-  if (std::abs(quat.squaredNorm() - 1.0f) >=
-      Eigen::NumTraits<double>::dummy_precision()) {
+  if (!quat.coeffs().allFinite() ||
+      !eigenmath::SO3d::IsNormalizedQuaternion(quat)) {
     return absl::InvalidArgumentError(
         absl::StrCat("Cannot deserialize control::Transform: quaternion is not "
                      "normalized; proto=",

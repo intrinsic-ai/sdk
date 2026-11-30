@@ -88,6 +88,7 @@ cc_library(
     deps = [
         ":eigen_conversion",
         "//intrinsic/eigenmath",
+        "//intrinsic/eigenmath:so3",
         "//intrinsic/icon/proto:cart_space_cc_proto",
         "//intrinsic/kinematics/types:cartesian_limits",
         "//intrinsic/math:pose3",
