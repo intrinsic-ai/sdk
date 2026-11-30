@@ -33,8 +33,10 @@ cc_library(
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/strings:string_view",
+        "@com_google_protobuf//:protobuf",
     ],
 )
 
@@ -63,12 +65,34 @@ cc_library(
 )
 
 cc_library(
+    name = "edit_commands",
+    srcs = ["edit_commands.cc"],
+    hdrs = ["edit_commands.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    deps = [
+        ":sotk_io",
+        "//intrinsic/eigenmath",
+        "//intrinsic/scene/processing:joint_editing",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/world/proto:kinematics_component_cc_proto",
+        "@abseil-cpp//absl/functional:function_ref",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+        "@cli11",
+    ],
+)
+
+cc_library(
     name = "sotk_cli",
     srcs = ["sotk_cli.cc"],
     hdrs = ["sotk_cli.h"],
     copts = ["-fexceptions"],
     features = ["-use_header_modules"],
     implementation_deps = [
+        ":edit_commands",
         ":inspect_commands",
         "@cli11",
     ],

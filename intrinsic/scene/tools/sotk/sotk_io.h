@@ -26,12 +26,23 @@ namespace intrinsic::scene_object {
 
 inline constexpr absl::string_view kBundleSceneObjectFilename =
     "scene_object.pbtxt";
+inline constexpr absl::string_view kBundleFdsFilename =
+    "file_descriptor_set.binpb";
+inline constexpr absl::string_view kBundleGeometriesSubdir = "geometries";
 
 // Loads and validates a SceneObject from an unpacked bundle directory
 // (`<input_path>/scene_object.pbtxt`) or a standalone textproto file at
 // `input_path`.
 absl::StatusOr<intrinsic_proto::scene_object::v1::SceneObject> LoadSceneObject(
     absl::string_view input_path);
+
+// Validates and writes `scene_object` to an unpacked bundle directory or
+// textproto file at `output_path`, copying `geometries/` and optional
+// `file_descriptor_set.binpb` when reading from a distinct source bundle
+// directory at `input_path`.
+absl::Status SaveSceneObject(
+    const intrinsic_proto::scene_object::v1::SceneObject& scene_object,
+    absl::string_view input_path, absl::string_view output_path);
 
 // Writes `"Error: <message>\n"` to `stderr` and throws
 // `CLI::RuntimeError(EXIT_FAILURE)` when `status` is not OK.

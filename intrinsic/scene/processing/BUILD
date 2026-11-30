@@ -73,7 +73,10 @@ cc_library(
     name = "joint_editing",
     srcs = ["joint_editing.cc"],
     hdrs = ["joint_editing.h"],
-    visibility = [":__subpackages__"],
+    visibility = [
+        ":__subpackages__",
+        "//intrinsic/scene/tools/sotk:__pkg__",
+    ],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/math:pose3",

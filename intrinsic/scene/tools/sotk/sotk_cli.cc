@@ -20,15 +20,17 @@
 #include <cstdlib>
 
 #include "absl/types/span.h"
+#include "intrinsic/scene/tools/sotk/edit_commands.h"
 #include "intrinsic/scene/tools/sotk/inspect_commands.h"
 
 namespace intrinsic::scene_object {
 
 int RunSotkCli(absl::Span<const char* const> args) {
-  CLI::App app{"sotk: Offline SceneObject inspection toolkit"};
+  CLI::App app{"sotk: Offline SceneObject inspection and editing toolkit"};
   app.require_subcommand(1);
 
   SetupInspectCommands(app);
+  SetupEditCommands(app);
 
   try {
     app.parse(static_cast<int>(args.size()), args.data());
