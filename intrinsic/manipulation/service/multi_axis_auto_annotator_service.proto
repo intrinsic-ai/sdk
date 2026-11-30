@@ -46,11 +46,13 @@ message GetAnnotationsAndCommandsRequest {
   // faces. Specified in row major order.
   intrinsic_proto.geometry.TriangleMesh triangle_mesh = 1;
 
-  // The service address of the world service.
-  string world_service_address = 2;
+  // Deprecated: This value is ignored. The service connects to the world
+  // service through its Intrinsic runtime dependency.
+  string world_service_address = 2 [deprecated = true];
 
-  // The service address of the geometry service.
-  string geometry_service_address = 3;
+  // Deprecated: This value is ignored. The service connects to the geometry
+  // service through its Intrinsic runtime dependency.
+  string geometry_service_address = 3 [deprecated = true];
 }
 
 message GetAnnotationsAndCommandsResponse {
@@ -93,6 +95,7 @@ message MultiAxisAutoAnnotatorServiceConfig {
   // The resolved dependency for the Intrinsic runtime.
   intrinsic_proto.assets.v1.ResolvedDependency intrinsic_runtime = 2
       [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.geometry.GeometryService"
         requires: "grpc://intrinsic_proto.world.ObjectWorldService"
       }];
 
