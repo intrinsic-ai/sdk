@@ -16,6 +16,7 @@ package view
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -111,30 +117,110 @@ func TestViewMarshalJSON(t *testing.T) {
 	}
 }
 
-func TestViewMarshalJSONDoesNotUseGlobalTypes(t *testing.T) {
-	wellKnownAny, err := anypb.New(wrapperspb.String("hello"))
-	if err != nil {
-		t.Fatalf("anypb.New() failed: %v", err)
-	}
-	asset := &acpb.Asset{
-		Metadata: &metadatapb.Metadata{
-			AssetType: atypepb.AssetType_ASSET_TYPE_SERVICE,
-		},
-		DeploymentData: &acpb.Asset_AssetDeploymentData{
-			AssetSpecificDeploymentData: &acpb.Asset_AssetDeploymentData_ServiceSpecificDeploymentData{
-				ServiceSpecificDeploymentData: &acpb.Asset_ServiceDeploymentData{
-					Manifest: &smpb.ProcessedServiceManifest{
-						Assets: &smpb.ProcessedServiceAssets{
-							DefaultConfiguration: wellKnownAny,
-						},
+func makeUnregisteredConfigAnyAndFDS(t *testing.T) (*anypb.Any, *descriptorpb.FileDescriptorSet) {
+	t.Helper()
+	fdp := &descriptorpb.FileDescriptorProto{
+		Name:    proto.String("inference_service_config.proto"),
+		Package: proto.String("intrinsic_proto.ml.inference_service.v1"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("TestInferenceServiceConfig"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:     proto.String("runtime_name"),
+						Number:   proto.Int32(1),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+						JsonName: proto.String("runtimeName"),
 					},
 				},
 			},
 		},
 	}
+	fds := &descriptorpb.FileDescriptorSet{File: []*descriptorpb.FileDescriptorProto{fdp}}
+	fd, err := protodesc.NewFile(fdp, nil)
+	if err != nil {
+		t.Fatalf("protodesc.NewFile() failed: %v", err)
+	}
+	md := fd.Messages().ByName("TestInferenceServiceConfig")
+	dynMsg := dynamicpb.NewMessage(md)
+	dynMsg.Set(md.Fields().ByName("runtime_name"), protoreflect.ValueOfString("intrinsic_runtime"))
+	anyMsg, err := anypb.New(dynMsg)
+	if err != nil {
+		t.Fatalf("anypb.New() failed: %v", err)
+	}
+	return anyMsg, fds
+}
 
-	if _, err := Of(asset).MarshalJSON(); err == nil {
-		t.Errorf("MarshalJSON() unexpectedly resolved a GlobalTypes message")
+func TestViewMarshalJSONWithCustomAny(t *testing.T) {
+	cfgAny, fds := makeUnregisteredConfigAnyAndFDS(t)
+	wellKnownAny, err := anypb.New(wrapperspb.String("hello"))
+	if err != nil {
+		t.Fatalf("anypb.New() failed: %v", err)
+	}
+
+	makeServiceAsset := func(cfg *anypb.Any, metaFDS *descriptorpb.FileDescriptorSet) *acpb.Asset {
+		return &acpb.Asset{
+			Metadata: &metadatapb.Metadata{
+				AssetType:         atypepb.AssetType_ASSET_TYPE_SERVICE,
+				FileDescriptorSet: metaFDS,
+			},
+			DeploymentData: &acpb.Asset_AssetDeploymentData{
+				AssetSpecificDeploymentData: &acpb.Asset_AssetDeploymentData_ServiceSpecificDeploymentData{
+					ServiceSpecificDeploymentData: &acpb.Asset_ServiceDeploymentData{
+						Manifest: &smpb.ProcessedServiceManifest{
+							Assets: &smpb.ProcessedServiceAssets{
+								DefaultConfiguration: cfg,
+							},
+						},
+					},
+				},
+			},
+		}
+	}
+
+	tests := []struct {
+		name         string
+		asset        *acpb.Asset
+		wantContains []string
+		wantErr      bool
+	}{
+		{
+			name:  "resolves custom Any using metadata FileDescriptorSet",
+			asset: makeServiceAsset(cfgAny, fds),
+			wantContains: []string{
+				`"@type":"type.googleapis.com/intrinsic_proto.ml.inference_service.v1.TestInferenceServiceConfig"`,
+				`"runtimeName":"intrinsic_runtime"`,
+			},
+		},
+		{
+			name:    "does not fall back to GlobalTypes when type is absent from FileDescriptorSet",
+			asset:   makeServiceAsset(wellKnownAny, fds),
+			wantErr: true,
+		},
+		{
+			name:    "uses EmptyResolver instead of GlobalTypes when FileDescriptorSet is absent",
+			asset:   makeServiceAsset(wellKnownAny, nil),
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := json.Marshal(Of(tc.asset))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("json.Marshal(Of(asset)) err = %v, wantErr = %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			for _, substr := range tc.wantContains {
+				if !strings.Contains(string(got), substr) {
+					t.Errorf("json.Marshal(Of(asset)) = %s, want containing %q", string(got), substr)
+				}
+			}
+		})
 	}
 }
 
