@@ -20,7 +20,6 @@ load("@com_google_protobuf//bazel:proto_library.bzl", "proto_library")
 load("@com_google_protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@intrinsic_js_rules//:defs.bzl", "js_library")
 load("@io_bazel_rules_go//proto:def.bzl", "go_proto_library")
-load("//bazel:go_macros.bzl", "go_proto_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -39,183 +38,14 @@ js_library(
     deps = ["//intrinsic/skills/proto:skill_registry_proto"],
 )
 
-proto_library(
-    name = "behavior_tree_registry_proto",
-    srcs = ["behavior_tree_registry.proto"],
-    deps = [
-        ":skill_registry_config_proto",
-        "//intrinsic/skills/proto:skills_proto",
-        "@com_google_protobuf//:empty_proto",
-    ],
-)
-
-cc_proto_library(
-    name = "behavior_tree_registry_cc_proto",
-    deps = [":behavior_tree_registry_proto"],
-)
-
-cc_grpc_library(
-    name = "behavior_tree_registry_cc_grpc_proto",
-    srcs = [":behavior_tree_registry_proto"],
-    generate_mocks = True,
-    grpc_only = True,
-    deps = [":behavior_tree_registry_cc_proto"],
-)
-
-py_proto_library(
-    name = "behavior_tree_registry_py_pb2",
-    deps = [":behavior_tree_registry_proto"],
-)
-
-py_grpc_library(
-    name = "behavior_tree_registry_py_pb2_grpc",
-    srcs = [":behavior_tree_registry_proto"],
-    grpc_library = requirement("grpcio"),
-    deps = [":behavior_tree_registry_py_pb2"],
-)
-
-go_proto_library(
-    name = "behavior_tree_registry_go_proto",
-    compilers = [
-        "@io_bazel_rules_go//proto:go_grpc_v2",
-        "@io_bazel_rules_go//proto:go_proto",
-    ],
-    importpath = "intrinsic/skills/proto/behavior_tree_registry_go_proto",
-    protos = [":behavior_tree_registry_proto"],
-    deps = [
-        ":skill_registry_config_go_proto",
-        "//intrinsic/skills/proto:skills_go_proto",
-    ],
-)
-
 js_library(
     name = "behavior_tree_registry_jspb_proto",
-    deps = [":behavior_tree_registry_proto"],
-)
-
-proto_library(
-    name = "skill_service_proto",
-    srcs = ["skill_service.proto"],
-    deps = [
-        ":prediction_proto",
-        "//intrinsic/logging/proto:context_proto",
-        "//intrinsic/skills/proto:error_proto",
-        "//intrinsic/skills/proto:footprint_proto",
-        "//intrinsic/skills/proto:skills_proto",
-        "//intrinsic/util/status:extended_status_proto",
-        "@com_google_googleapis//google/longrunning:operations_proto",
-        "@com_google_protobuf//:any_proto",
-        "@com_google_protobuf//:duration_proto",
-        "@com_google_protobuf//:empty_proto",
-    ],
-)
-
-cc_proto_library(
-    name = "skill_service_cc_proto",
-    deps = [":skill_service_proto"],
-)
-
-cc_grpc_library(
-    name = "skill_service_cc_grpc_proto",
-    srcs = [":skill_service_proto"],
-    generate_mocks = True,
-    grpc_only = True,
-    deps = [":skill_service_cc_proto"],
-)
-
-py_proto_library(
-    name = "skill_service_py_pb2",
-    deps = [":skill_service_proto"],
-)
-
-py_grpc_library(
-    name = "skill_service_py_pb2_grpc",
-    srcs = [":skill_service_proto"],
-    grpc_library = requirement("grpcio"),
-    deps = [":skill_service_py_pb2"],
-)
-
-go_proto_library(
-    name = "skill_service_go_proto",
-    compilers = [
-        "@io_bazel_rules_go//proto:go_grpc_v2",
-        "@io_bazel_rules_go//proto:go_proto",
-    ],
-    importpath = "intrinsic/skills/proto/skill_service_go_proto",
-    protos = [":skill_service_proto"],
-    deps = [
-        ":prediction_go_proto",
-        "//intrinsic/logging/proto:context_go_proto",
-        "//intrinsic/skills/proto:error_go_proto",
-        "//intrinsic/skills/proto:footprint_go_proto",
-        "//intrinsic/skills/proto:skills_go_proto",
-        "//intrinsic/util/status:extended_status_go_proto",
-        "@com_google_cloud_go_longrunning//autogen/longrunningpb",
-    ],
-)
-
-proto_library(
-    name = "skill_registry_config_proto",
-    srcs = ["skill_registry_config.proto"],
-    deps = [
-        "//intrinsic/executive/proto:behavior_tree_proto",
-        "//intrinsic/skills/proto:skills_proto",
-    ],
-)
-
-cc_proto_library(
-    name = "skill_registry_config_cc_proto",
-    deps = [":skill_registry_config_proto"],
-)
-
-py_proto_library(
-    name = "skill_registry_config_py_pb2",
-    deps = [":skill_registry_config_proto"],
-)
-
-go_proto_library(
-    name = "skill_registry_config_go_proto",
-    importpath = "intrinsic/skills/proto/skill_registry_config_go_proto",
-    protos = [":skill_registry_config_proto"],
-    deps = [
-        "//intrinsic/executive/proto:behavior_tree_go_proto",
-        "//intrinsic/skills/proto:skills_go_proto",
-    ],
+    deps = ["//intrinsic/skills/proto:behavior_tree_registry_proto"],
 )
 
 js_library(
     name = "skill_registry_config_jspb_proto",
-    deps = [":skill_registry_config_proto"],
-)
-
-proto_library(
-    name = "prediction_proto",
-    srcs = ["prediction.proto"],
-    deps = [
-        "//intrinsic/world/proto:object_world_updates_proto",
-        "@com_google_protobuf//:any_proto",
-        "@com_google_protobuf//:duration_proto",
-        "@com_google_protobuf//:timestamp_proto",
-    ],
-)
-
-py_proto_library(
-    name = "prediction_py_pb2",
-    deps = [":prediction_proto"],
-)
-
-go_proto_library(
-    name = "prediction_go_proto",
-    importpath = "intrinsic/skills/proto/prediction_go_proto",
-    protos = [":prediction_proto"],
-    deps = [
-        "//intrinsic/world/proto:object_world_updates_go_proto",
-    ],
-)
-
-cc_proto_library(
-    name = "prediction_cc_proto",
-    deps = [":prediction_proto"],
+    deps = ["//intrinsic/skills/proto:skill_registry_config_proto"],
 )
 
 js_library(
@@ -231,15 +61,15 @@ js_library(
 proto_library(
     name = "skills_all_protos",
     deps = [
-        ":skill_registry_config_proto",
-        ":skill_service_proto",
         "//intrinsic/resources/proto:resource_handle_proto",
         "//intrinsic/skills/proto:equipment_proto",
         "//intrinsic/skills/proto:error_proto",
         "//intrinsic/skills/proto:footprint_proto",
         "//intrinsic/skills/proto:motion_targets_proto",
+        "//intrinsic/skills/proto:skill_registry_config_proto",
         "//intrinsic/skills/proto:skill_registry_proto",
         "//intrinsic/skills/proto:skill_service_config_proto",
+        "//intrinsic/skills/proto:skill_service_proto",
         "//intrinsic/skills/proto:skills_proto",
     ],
 )
@@ -537,4 +367,173 @@ go_proto_library(
 py_proto_library(
     name = "skill_service_config_py_pb2",
     deps = [":skill_service_config_proto"],
+)
+
+proto_library(
+    name = "skill_registry_config_proto",
+    srcs = ["skill_registry_config.proto"],
+    deps = [
+        ":skills_proto",
+        "//intrinsic/executive/proto:behavior_tree_proto",
+    ],
+)
+
+cc_proto_library(
+    name = "skill_registry_config_cc_proto",
+    deps = [":skill_registry_config_proto"],
+)
+
+go_proto_library(
+    name = "skill_registry_config_go_proto",
+    importpath = "intrinsic/skills/proto/skill_registry_config_go_proto",
+    protos = [":skill_registry_config_proto"],
+    deps = [
+        ":skills_go_proto",
+        "//intrinsic/executive/proto:behavior_tree_go_proto",
+    ],
+)
+
+py_proto_library(
+    name = "skill_registry_config_py_pb2",
+    deps = [":skill_registry_config_proto"],
+)
+
+proto_library(
+    name = "behavior_tree_registry_proto",
+    srcs = ["behavior_tree_registry.proto"],
+    deps = [
+        ":skill_registry_config_proto",
+        ":skills_proto",
+        "@com_google_protobuf//:empty_proto",
+    ],
+)
+
+cc_proto_library(
+    name = "behavior_tree_registry_cc_proto",
+    deps = [":behavior_tree_registry_proto"],
+)
+
+cc_grpc_library(
+    name = "behavior_tree_registry_cc_grpc_proto",
+    srcs = [":behavior_tree_registry_proto"],
+    generate_mocks = True,
+    grpc_only = True,
+    deps = [":behavior_tree_registry_cc_proto"],
+)
+
+go_proto_library(
+    name = "behavior_tree_registry_go_proto",
+    compilers = [
+        "@io_bazel_rules_go//proto:go_grpc_v2",
+        "@io_bazel_rules_go//proto:go_proto",
+    ],
+    importpath = "intrinsic/skills/proto/behavior_tree_registry_go_proto",
+    protos = [":behavior_tree_registry_proto"],
+    deps = [
+        ":skill_registry_config_go_proto",
+        ":skills_go_proto",
+    ],
+)
+
+py_proto_library(
+    name = "behavior_tree_registry_py_pb2",
+    deps = [":behavior_tree_registry_proto"],
+)
+
+py_grpc_library(
+    name = "behavior_tree_registry_py_pb2_grpc",
+    srcs = [":behavior_tree_registry_proto"],
+    grpc_library = requirement("grpcio"),
+    deps = [":behavior_tree_registry_py_pb2"],
+)
+
+proto_library(
+    name = "prediction_proto",
+    srcs = ["prediction.proto"],
+    deps = [
+        "//intrinsic/world/proto:object_world_updates_proto",
+        "@com_google_protobuf//:any_proto",
+        "@com_google_protobuf//:duration_proto",
+        "@com_google_protobuf//:timestamp_proto",
+    ],
+)
+
+cc_proto_library(
+    name = "prediction_cc_proto",
+    deps = [":prediction_proto"],
+)
+
+go_proto_library(
+    name = "prediction_go_proto",
+    importpath = "intrinsic/skills/proto/prediction_go_proto",
+    protos = [":prediction_proto"],
+    deps = [
+        "//intrinsic/world/proto:object_world_updates_go_proto",
+    ],
+)
+
+py_proto_library(
+    name = "prediction_py_pb2",
+    deps = [":prediction_proto"],
+)
+
+proto_library(
+    name = "skill_service_proto",
+    srcs = ["skill_service.proto"],
+    deps = [
+        ":error_proto",
+        ":footprint_proto",
+        ":prediction_proto",
+        ":skills_proto",
+        "//intrinsic/logging/proto:context_proto",
+        "//intrinsic/util/status:extended_status_proto",
+        "@com_google_googleapis//google/longrunning:operations_proto",
+        "@com_google_protobuf//:any_proto",
+        "@com_google_protobuf//:duration_proto",
+        "@com_google_protobuf//:empty_proto",
+    ],
+)
+
+cc_proto_library(
+    name = "skill_service_cc_proto",
+    deps = [":skill_service_proto"],
+)
+
+cc_grpc_library(
+    name = "skill_service_cc_grpc_proto",
+    srcs = [":skill_service_proto"],
+    generate_mocks = True,
+    grpc_only = True,
+    deps = [":skill_service_cc_proto"],
+)
+
+go_proto_library(
+    name = "skill_service_go_proto",
+    compilers = [
+        "@io_bazel_rules_go//proto:go_grpc_v2",
+        "@io_bazel_rules_go//proto:go_proto",
+    ],
+    importpath = "intrinsic/skills/proto/skill_service_go_proto",
+    protos = [":skill_service_proto"],
+    deps = [
+        ":error_go_proto",
+        ":footprint_go_proto",
+        ":prediction_go_proto",
+        ":skills_go_proto",
+        "//intrinsic/logging/proto:context_go_proto",
+        "//intrinsic/util/status:extended_status_go_proto",
+        "@com_google_cloud_go_longrunning//autogen/longrunningpb",
+    ],
+)
+
+py_proto_library(
+    name = "skill_service_py_pb2",
+    deps = [":skill_service_proto"],
+)
+
+py_grpc_library(
+    name = "skill_service_py_pb2_grpc",
+    srcs = [":skill_service_proto"],
+    grpc_library = requirement("grpcio"),
+    deps = [":skill_service_py_pb2"],
 )
