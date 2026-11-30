@@ -20,14 +20,17 @@ from collections.abc import Callable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from concurrent import futures
+import queue
 import threading
 import time
 from typing import TypeVar
 
 from intrinsic.math.python import pose3
+from intrinsic.math.python import proto_conversion as math_proto_conversion
 from intrinsic.perception.client.v1.python import _kvstore_utils
 from intrinsic.perception.client.v1.python import image_utils
 from intrinsic.perception.client.v1.python.camera import data_classes
+from intrinsic.perception.proto.v1 import capture_data_pb2
 from intrinsic.perception.proto.v1 import capture_result_pb2
 from intrinsic.perception.proto.v1 import image_buffer_pb2
 from intrinsic.perception.proto.v1 import sensor_image_pb2
@@ -332,6 +335,218 @@ def materialize_capture_result_buffers(
   for idx, raw_bytes in resolved_by_index.items():
     sensor_images[idx].buffer.data = raw_bytes
   return capture_result_proto
+
+
+def _world_t_camera_from_capture_data(
+    capture_data: capture_data_pb2.CaptureData,
+) -> pose3.Pose3 | None:
+  """Converts `capture_data.world_t_camera` to `Pose3`, or `None` if unset."""
+  return (
+      math_proto_conversion.pose_from_proto(capture_data.world_t_camera)
+      if capture_data.HasField("world_t_camera")
+      else None
+  )
+
+
+def _fetch_captures_pipelined(
+    entries: Sequence[capture_data_pb2.CaptureData],
+    *,
+    pub_sub: PubSubLike | None,
+    deadline: float,
+    executor: futures.Executor | None,
+) -> tuple[list[capture_result_pb2.CaptureResult], list[dict[int, bytes]]]:
+  """Pipelines metadata and external buffer reads on the caller thread."""
+  _remaining_timeout_or_raise(
+      deadline, context="reading CaptureResult metadata"
+  )
+  pool = _get_fetch_executor() if executor is None else executor
+  protos: dict[int, capture_result_pb2.CaptureResult] = {}
+  resolved: list[dict[int, bytes]] = [{} for _ in entries]
+  done_queue: queue.SimpleQueue[
+      tuple[int, None, futures.Future[capture_result_pb2.CaptureResult]]
+      | tuple[int, int, futures.Future[bytes]]
+  ] = queue.SimpleQueue()
+  submitted: list[
+      futures.Future[capture_result_pb2.CaptureResult] | futures.Future[bytes]
+  ] = []
+  in_flight = 0
+  try:
+    for cap_idx, entry in enumerate(entries):
+      fut = pool.submit(
+          _read_capture_result_metadata,
+          entry.capture_result_location,
+          pub_sub=pub_sub,
+          deadline=deadline,
+      )
+      submitted.append(fut)
+      in_flight += 1
+      fut.add_done_callback(
+          lambda f, idx=cap_idx: done_queue.put((idx, None, f))
+      )
+
+    while in_flight:
+      try:
+        event = done_queue.get_nowait()
+      except queue.Empty:
+        wait_timeout = _remaining_timeout_or_raise(
+            deadline, context="loading CaptureResults"
+        )
+        try:
+          event = done_queue.get(timeout=wait_timeout)
+        except queue.Empty as exc:
+          raise TimeoutError("Timed out while loading CaptureResults.") from exc
+      in_flight -= 1
+      if event[1] is not None:
+        cap_idx, sensor_idx, buf_fut = event
+        resolved[cap_idx][sensor_idx] = buf_fut.result()
+        continue
+      cap_idx, _, meta_fut = event
+      proto = meta_fut.result()
+      _validate_capture_result_proto(proto)
+      external = _external_buffers(proto.sensor_images)
+      _validate_external_buffers(external)
+      protos[cap_idx] = proto
+      if external:
+        _remaining_timeout_or_raise(
+            deadline, context="fetching external image buffers"
+        )
+        for sensor_idx, buf in external:
+          buf_fut = pool.submit(
+              _fetch_one_external_buffer,
+              buf,
+              pub_sub=pub_sub,
+              deadline=deadline,
+          )
+          submitted.append(buf_fut)
+          in_flight += 1
+          buf_fut.add_done_callback(
+              lambda f, c=cap_idx, s=sensor_idx: done_queue.put((c, s, f))
+          )
+  except BaseException:
+    for fut in submitted:
+      fut.cancel()
+    raise
+
+  return [protos[i] for i in range(len(entries))], resolved
+
+
+def load_capture_result_from_capture_data(
+    capture_data: capture_data_pb2.CaptureData,
+    *,
+    pub_sub: PubSubLike | None = None,
+    sensor_names: Mapping[int, str] | None = None,
+    timeout: float = DEFAULT_KVSTORE_READ_TIMEOUT_SEC,
+    executor: futures.Executor | None = None,
+) -> data_classes.CaptureResult:
+  """Loads a `CaptureResult` and optional `world_t_camera` from `CaptureData`.
+
+  Args:
+    capture_data: `CaptureData` referencing the KVStore location and optional
+      `world_t_camera` pose.
+    pub_sub: Optional `PubSub` instance (lazy default `PubSub()` when `None`).
+    sensor_names: Optional mapping from `sensor_id` to display name (falls back
+      to `str(sensor_id)` when `None`).
+    timeout: Total read timeout budget in seconds.
+    executor: Optional executor for concurrent external buffer reads (uses the
+      shared lazy executor when `None`).
+
+  Returns:
+    The loaded `data_classes.CaptureResult` wrapper.
+
+  Raises:
+    ValueError: If `capture_data`, `capture_data.capture_result_location`,
+      `world_t_camera`, `timeout`, or the stored proto is invalid.
+    TimeoutError: If a positive `timeout` expires before metadata or external
+      reads complete.
+  """
+  if capture_data is None:
+    raise ValueError("CaptureData cannot be None.")
+  if not capture_data.HasField("capture_result_location"):
+    raise ValueError("CaptureData is missing capture_result_location.")
+  return load_capture_result(
+      capture_data.capture_result_location,
+      pub_sub=pub_sub,
+      sensor_names=sensor_names,
+      world_t_camera=_world_t_camera_from_capture_data(capture_data),
+      timeout=timeout,
+      executor=executor,
+  )
+
+
+def load_capture_results(
+    capture_data: Sequence[capture_data_pb2.CaptureData],
+    *,
+    pub_sub: PubSubLike | None = None,
+    sensor_names: Mapping[int, str] | None = None,
+    timeout: float = DEFAULT_KVSTORE_READ_TIMEOUT_SEC,
+    executor: futures.Executor | None = None,
+) -> list[data_classes.CaptureResult]:
+  """Loads `CaptureResult` objects for a sequence of `CaptureData` protos.
+
+  Validates all entries upfront, then pipelines metadata and external buffer
+  reads on the caller thread under a shared `timeout` deadline (running inline
+  for `len(capture_data) == 1` or `timeout == 0.0`), preserving input order.
+
+  Args:
+    capture_data: Sequence of `CaptureData` protos.
+    pub_sub: Optional `PubSub` instance (lazy default `PubSub()` when `None`).
+    sensor_names: Optional mapping from `sensor_id` to display name (falls back
+      to `str(sensor_id)` when `None`).
+    timeout: Total read timeout budget in seconds across the batch.
+    executor: Optional executor for concurrent KVStore reads (uses the shared
+      lazy executor when `None`).
+
+  Returns:
+    A list of `data_classes.CaptureResult` wrappers in the same order as
+    `capture_data`.
+
+  Raises:
+    ValueError: If `capture_data`, `timeout`, any entry/location/pose, or any
+      loaded proto is invalid.
+    TimeoutError: If a positive `timeout` expires before reads complete.
+  """
+  if capture_data is None:
+    raise ValueError("CaptureData sequence cannot be None.")
+  deadline = _deadline_from_timeout(timeout)
+  entries = list(capture_data)
+  world_t_cameras: list[pose3.Pose3 | None] = []
+  for entry in entries:
+    if entry is None:
+      raise ValueError("CaptureData entry cannot be None.")
+    if not entry.HasField("capture_result_location"):
+      raise ValueError("CaptureData is missing capture_result_location.")
+    _validate_storage_location(entry.capture_result_location)
+    world_t_cameras.append(_world_t_camera_from_capture_data(entry))
+
+  if not entries:
+    return []
+  if len(entries) == 1 or deadline is None:
+    return [
+        _load_capture_result_with_deadline(
+            entry.capture_result_location,
+            pub_sub=pub_sub,
+            sensor_names=sensor_names,
+            world_t_camera=world_t_camera,
+            deadline=deadline,
+            executor=executor,
+        )
+        for entry, world_t_camera in zip(entries, world_t_cameras, strict=True)
+    ]
+
+  protos, resolved = _fetch_captures_pipelined(
+      entries, pub_sub=pub_sub, deadline=deadline, executor=executor
+  )
+  return [
+      _build_capture_result(
+          proto,
+          resolved_by_index,
+          sensor_names=sensor_names,
+          world_t_camera=world_t_camera,
+      )
+      for proto, resolved_by_index, world_t_camera in zip(
+          protos, resolved, world_t_cameras, strict=True
+      )
+  ]
 
 
 def load_capture_result(

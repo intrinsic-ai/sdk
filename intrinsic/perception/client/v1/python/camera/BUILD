@@ -57,8 +57,10 @@ py_library(
     deps = [
         ":data_classes",
         "//intrinsic/math/python:pose3",
+        "//intrinsic/math/python:proto_conversion",
         "//intrinsic/perception/client/v1/python:_kvstore_utils",
         "//intrinsic/perception/client/v1/python:image_utils",
+        "//intrinsic/perception/proto/v1:capture_data_py_pb2",
         "//intrinsic/perception/proto/v1:capture_result_py_pb2",
         "//intrinsic/perception/proto/v1:image_buffer_py_pb2",
         "//intrinsic/perception/proto/v1:sensor_image_py_pb2",
