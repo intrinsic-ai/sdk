@@ -15,7 +15,8 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@com_google_protobuf//bazel:proto_library.bzl", "proto_library")
 load("@com_google_protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//bazel:go_macros.bzl", "go_binary", "go_library", "go_proto_library")
+load("@io_bazel_rules_go//proto:def.bzl", "go_proto_library")
+load("//bazel:go_macros.bzl", "go_binary", "go_library")
 
 package(default_visibility = [
     "//visibility:public",
@@ -38,44 +39,13 @@ bzl_library(
     ],
 )
 
-proto_library(
-    name = "asset_proto",
-    srcs = ["asset.proto"],
-    deps = [
-        "//intrinsic/assets/proto:asset_type_proto",
-        "//intrinsic/assets/proto:id_proto",
-        "//intrinsic/assets/proto/v1:instance_config_proto",
-        "//intrinsic/config/proto:operation_mode_proto",
-        "//intrinsic/world/proto:object_world_updates_proto",
-        "@com_google_protobuf//:descriptor_proto",
-    ],
-)
-
-py_proto_library(
-    name = "asset_py_pb2",
-    deps = [":asset_proto"],
-)
-
-go_proto_library(
-    name = "asset_go_proto",
-    importpath = "intrinsic/assets/build_defs/asset_go_proto",
-    protos = [":asset_proto"],
-    deps = [
-        "//intrinsic/assets/proto:asset_type_go_proto",
-        "//intrinsic/assets/proto:id_go_proto",
-        "//intrinsic/assets/proto/v1:instance_config_go_proto",
-        "//intrinsic/config/proto:operation_mode_go_proto",
-        "//intrinsic/world/proto:object_world_updates_go_proto",
-    ],
-)
-
 go_binary(
     name = "assetlocalinfogen",
     srcs = ["assetlocalinfogen.go"],
     importpath = "intrinsic/assets/build_defs/assetlocalinfogen",
     deps = [
-        ":asset_go_proto",
         "//intrinsic/assets:typeutils",
+        "//intrinsic/assets/build_defs:asset_go_proto",
         "//intrinsic/assets/data/proto/v1:data_manifest_go_proto",
         "//intrinsic/assets/hardware_devices/proto/v1:hardware_device_manifest_go_proto",
         "//intrinsic/assets/processes/proto:process_manifest_go_proto",
@@ -99,9 +69,9 @@ go_binary(
     srcs = ["assetcatalogrefinfogen.go"],
     importpath = "intrinsic/assets/build_defs/assetcatalogrefinfogen",
     deps = [
-        ":asset_go_proto",
         "//intrinsic/assets:idutils",
         "//intrinsic/assets:typeutils",
+        "//intrinsic/assets/build_defs:asset_go_proto",
         "//intrinsic/assets/proto:asset_type_go_proto",
         "//intrinsic/assets/proto:id_go_proto",
         "//intrinsic/production:intrinsic",
@@ -134,10 +104,10 @@ go_library(
     srcs = ["assetprocessor.go"],
     importpath = "intrinsic/assets/build_defs/assetprocessor",
     deps = [
-        ":asset_go_proto",
         "//intrinsic/assets:bundle",
         "//intrinsic/assets:idutils",
         "//intrinsic/assets:throttle",
+        "//intrinsic/assets/build_defs:asset_go_proto",
         "//intrinsic/assets/proto:id_go_proto",
         "//intrinsic/assets/proto/v1:asset_go_proto",
         "//intrinsic/assets/proto/v1:asset_instances_go_proto",
@@ -159,8 +129,8 @@ go_library(
     srcs = ["localsolution.go"],
     importpath = "intrinsic/assets/build_defs/localsolution",
     deps = [
-        ":asset_go_proto",
         "//intrinsic/assets:idutils",
+        "//intrinsic/assets/build_defs:asset_go_proto",
         "//intrinsic/assets/proto/v1:instance_config_go_proto",
         "//intrinsic/config/proto:operation_mode_go_proto",
         "//intrinsic/util/proto:protoio",
@@ -175,8 +145,8 @@ go_binary(
     srcs = ["localsolutiongen.go"],
     importpath = "intrinsic/assets/build_defs/localsolutiongen",
     deps = [
-        ":asset_go_proto",
         ":localsolution",
+        "//intrinsic/assets/build_defs:asset_go_proto",
         "//intrinsic/config/proto:operation_mode_go_proto",
         "//intrinsic/production:intrinsic",
         "//intrinsic/util:flag",
@@ -194,7 +164,6 @@ go_binary(
     }),
     importpath = "intrinsic/assets/build_defs/solution_update",
     deps = [
-        ":asset_go_proto",
         ":assetprocessor",
         "//intrinsic/assets:bundle",
         "//intrinsic/assets:clientutils",
@@ -202,6 +171,7 @@ go_binary(
         "//intrinsic/assets:imagetransfer",
         "//intrinsic/assets:referenceddata",
         "//intrinsic/assets:throttle",
+        "//intrinsic/assets/build_defs:asset_go_proto",
         "//intrinsic/assets/errors:report",
         "//intrinsic/assets/proto/v1:asset_artifacts_go_proto",
         "//intrinsic/assets/proto/v1:solution_deployment_go_proto",
@@ -230,5 +200,36 @@ go_binary(
         "@org_golang_google_grpc//:go_default_library",
         "@org_golang_google_grpc//codes:go_default_library",
         "@org_golang_google_grpc//status:go_default_library",
+    ],
+)
+
+proto_library(
+    name = "asset_proto",
+    srcs = ["asset.proto"],
+    deps = [
+        "//intrinsic/assets/proto:asset_type_proto",
+        "//intrinsic/assets/proto:id_proto",
+        "//intrinsic/assets/proto/v1:instance_config_proto",
+        "//intrinsic/config/proto:operation_mode_proto",
+        "//intrinsic/world/proto:object_world_updates_proto",
+        "@com_google_protobuf//:descriptor_proto",
+    ],
+)
+
+py_proto_library(
+    name = "asset_py_pb2",
+    deps = [":asset_proto"],
+)
+
+go_proto_library(
+    name = "asset_go_proto",
+    importpath = "intrinsic/assets/build_defs/asset_go_proto",
+    protos = [":asset_proto"],
+    deps = [
+        "//intrinsic/assets/proto:asset_type_go_proto",
+        "//intrinsic/assets/proto:id_go_proto",
+        "//intrinsic/assets/proto/v1:instance_config_go_proto",
+        "//intrinsic/config/proto:operation_mode_go_proto",
+        "//intrinsic/world/proto:object_world_updates_go_proto",
     ],
 )
