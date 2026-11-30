@@ -25,7 +25,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 
 	acpb "intrinsic/assets/catalog/proto/v1/asset_catalog_go_proto"
 	rmpb "intrinsic/assets/catalog/proto/v1/release_metadata_go_proto"
@@ -35,6 +37,7 @@ import (
 	idpb "intrinsic/assets/proto/id_go_proto"
 	metadatapb "intrinsic/assets/proto/metadata_go_proto"
 	vendorpb "intrinsic/assets/proto/vendor_go_proto"
+	smpb "intrinsic/assets/services/proto/service_manifest_go_proto"
 )
 
 func sampleAsset() *acpb.Asset {
@@ -105,6 +108,33 @@ func TestViewMarshalJSON(t *testing.T) {
 
 	if string(got) != string(want) {
 		t.Errorf("MarshalJSON() diff (-want +got):\n%s", cmp.Diff(string(want), string(got)))
+	}
+}
+
+func TestViewMarshalJSONDoesNotUseGlobalTypes(t *testing.T) {
+	wellKnownAny, err := anypb.New(wrapperspb.String("hello"))
+	if err != nil {
+		t.Fatalf("anypb.New() failed: %v", err)
+	}
+	asset := &acpb.Asset{
+		Metadata: &metadatapb.Metadata{
+			AssetType: atypepb.AssetType_ASSET_TYPE_SERVICE,
+		},
+		DeploymentData: &acpb.Asset_AssetDeploymentData{
+			AssetSpecificDeploymentData: &acpb.Asset_AssetDeploymentData_ServiceSpecificDeploymentData{
+				ServiceSpecificDeploymentData: &acpb.Asset_ServiceDeploymentData{
+					Manifest: &smpb.ProcessedServiceManifest{
+						Assets: &smpb.ProcessedServiceAssets{
+							DefaultConfiguration: wellKnownAny,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	if _, err := Of(asset).MarshalJSON(); err == nil {
+		t.Errorf("MarshalJSON() unexpectedly resolved a GlobalTypes message")
 	}
 }
 

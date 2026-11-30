@@ -30,6 +30,7 @@ go_library(
         "//intrinsic/assets/proto:asset_type_go_proto",
         "//intrinsic/assets/proto:id_go_proto",
         "//intrinsic/tools/inctl/util:printer",
+        "//intrinsic/util/proto:registryutil",
         "@org_golang_google_protobuf//encoding/protojson",
     ],
 )
@@ -48,10 +49,13 @@ go_test(
         "//intrinsic/assets/proto:id_go_proto",
         "//intrinsic/assets/proto:metadata_go_proto",
         "//intrinsic/assets/proto:vendor_go_proto",
+        "//intrinsic/assets/services/proto:service_manifest_go_proto",
         "//intrinsic/tools/inctl/util:printer",
         "@com_github_google_go_cmp//cmp:go_default_library",
         "@com_github_spf13_cobra//:go_default_library",
         "@org_golang_google_protobuf//encoding/protojson",
+        "@org_golang_google_protobuf//types/known/anypb",
         "@org_golang_google_protobuf//types/known/timestamppb",
+        "@org_golang_google_protobuf//types/known/wrapperspb",
     ],
 )

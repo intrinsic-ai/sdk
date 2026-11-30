@@ -15,6 +15,7 @@
 package registryutil
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -273,5 +274,30 @@ func TestReadTextAnyProtoWithResolver(t *testing.T) {
 				t.Errorf("anypb.UnmarshalTo(%v) returned unexpected diff (-want +got):\n%s", anyProto, diff)
 			}
 		})
+	}
+}
+
+func TestEmptyResolver(t *testing.T) {
+	msgName := (&apb.A{}).ProtoReflect().Descriptor().FullName()
+	if _, err := EmptyResolver.FindMessageByName(msgName); !errors.Is(err, protoregistry.NotFound) {
+		t.Errorf("FindMessageByName(%q) err = %v, want %v", msgName, err, protoregistry.NotFound)
+	}
+	if _, err := EmptyResolver.FindMessageByURL("type.googleapis.com/" + string(msgName)); !errors.Is(err, protoregistry.NotFound) {
+		t.Errorf("FindMessageByURL(%q) err = %v, want %v", msgName, err, protoregistry.NotFound)
+	}
+	if _, err := EmptyResolver.FindExtensionByName("intrinsic_proto.test.ext"); !errors.Is(err, protoregistry.NotFound) {
+		t.Errorf("FindExtensionByName() err = %v, want %v", err, protoregistry.NotFound)
+	}
+	if _, err := EmptyResolver.FindExtensionByNumber(msgName, 1); !errors.Is(err, protoregistry.NotFound) {
+		t.Errorf("FindExtensionByNumber() err = %v, want %v", err, protoregistry.NotFound)
+	}
+
+	// Verify prototext unmarshaling with EmptyResolver does not fall back to GlobalTypes.
+	const textAny = `[intrinsic_proto.test.A] { value: "hello" }`
+	if err := (prototext.UnmarshalOptions{}).Unmarshal([]byte(textAny), &anypb.Any{}); err != nil {
+		t.Fatalf("prototext.Unmarshal() with GlobalTypes failed: %v", err)
+	}
+	if err := (prototext.UnmarshalOptions{Resolver: EmptyResolver}).Unmarshal([]byte(textAny), &anypb.Any{}); err == nil {
+		t.Errorf("prototext.Unmarshal() with EmptyResolver unexpectedly resolved a GlobalTypes message")
 	}
 }
