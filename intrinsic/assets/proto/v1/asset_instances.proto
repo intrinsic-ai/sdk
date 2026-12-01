@@ -34,7 +34,7 @@ service AssetInstances {
   // Get an Asset instance.
   rpc GetAssetInstance(GetAssetInstanceRequest) returns (AssetInstance) {
     option (google.api.http) = {
-      get: "/v1/assetInstances/{name}"
+      get: "/assetInstances/v1/assetInstances/{name}"
     };
   }
 
@@ -42,8 +42,7 @@ service AssetInstances {
   rpc BatchGetAssetInstances(BatchGetAssetInstancesRequest)
       returns (BatchGetAssetInstancesResponse) {
     option (google.api.http) = {
-      get: "/v1/assetInstances:batchGet"
-      body: "*"
+      get: "/assetInstances/v1/assetInstances:batchGet"
     };
   }
 
@@ -51,7 +50,7 @@ service AssetInstances {
   rpc ListAssetInstances(ListAssetInstancesRequest)
       returns (ListAssetInstancesResponse) {
     option (google.api.http) = {
-      get: "/v1/assetInstances"
+      get: "/assetInstances/v1/assetInstances"
     };
   }
 }
@@ -60,15 +59,27 @@ service AssetInstances {
 service AssetInstancesReader {
 
   // Get an Asset instance.
-  rpc GetAssetInstance(GetAssetInstanceRequest) returns (AssetInstance);
+  rpc GetAssetInstance(GetAssetInstanceRequest) returns (AssetInstance) {
+    option (google.api.http) = {
+      get: "/assetInstancesReader/v1/assetInstances/{name}"
+    };
+  }
 
   // Get one or more Asset instances.
   rpc BatchGetAssetInstances(BatchGetAssetInstancesRequest)
-      returns (BatchGetAssetInstancesResponse);
+      returns (BatchGetAssetInstancesResponse) {
+    option (google.api.http) = {
+      get: "/assetInstancesReader/v1/assetInstances:batchGet"
+    };
+  }
 
   // List the current Asset instances.
   rpc ListAssetInstances(ListAssetInstancesRequest)
-      returns (ListAssetInstancesResponse);
+      returns (ListAssetInstancesResponse) {
+    option (google.api.http) = {
+      get: "/assetInstancesReader/v1/assetInstances"
+    };
+  }
 }
 
 enum AssetInstanceView {
