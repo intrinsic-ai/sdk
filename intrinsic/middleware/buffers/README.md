@@ -128,7 +128,8 @@ storage when the count drops to 0.
     copies, slicing, freeze and unfreeze transfers, zero-copy adoption,
     polymorphic control-block destruction, and multi-threaded readers
     (`:buffer_test`).
-*   `allocators/`: Backing-storage allocator interface and heap allocator. See
+*   `allocators/`: Backing-storage allocator interface, stateless heap
+    allocator, and opt-in bounded pooled heap allocator. See
     [the allocators README](allocators/README.md).
 
 ## Building and Testing

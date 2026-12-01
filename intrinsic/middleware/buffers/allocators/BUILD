@@ -56,3 +56,43 @@ cc_test(
         "@com_google_googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "pooled_heap_buffer_allocator",
+    srcs = [
+        "pooled_heap_buffer_allocator.cc",
+    ],
+    hdrs = [
+        "pooled_heap_buffer_allocator.h",
+    ],
+    deps = [
+        ":buffer_allocator",
+        ":heap_buffer_allocator",
+        "//intrinsic/middleware/buffers:buffer_internal",
+        "//intrinsic/middleware/buffers:mutable_buffer",
+        "@abseil-cpp//absl/base:config",
+        "@abseil-cpp//absl/base:core_headers",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/synchronization",
+    ],
+)
+
+cc_test(
+    name = "pooled_heap_buffer_allocator_test",
+    srcs = ["pooled_heap_buffer_allocator_test.cc"],
+    deps = [
+        ":buffer_allocator",
+        ":heap_buffer_allocator",
+        ":pooled_heap_buffer_allocator",
+        "//intrinsic/middleware/buffers:buffer_factory",
+        "//intrinsic/middleware/buffers:immutable_buffer",
+        "//intrinsic/middleware/buffers:mutable_buffer",
+        "@abseil-cpp//absl/base:config",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/synchronization",
+        "@com_google_cel_cpp//internal:testing_no_main",
+        "@com_google_googletest//:gtest_main",
+    ],
+)

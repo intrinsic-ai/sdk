@@ -18,14 +18,14 @@ limitations under the License.
 `MutableBuffer` and `ImmutableBuffer` separate *how callers hold and share
 bytes* from *where those bytes live*. This directory defines `BufferAllocator`,
 the interface that allocates 256-byte-aligned backing memory for new buffers,
-and `HeapBufferAllocator`, the default implementation backed by host heap
-memory.
+`HeapBufferAllocator`, the default stateless heap implementation, and
+`PooledHeapBufferAllocator`, an opt-in bounded pool for large host buffers.
 
 Separating allocation behind an interface lets factory helpers such as
 `AllocateMutableBuffer` and `CopyToImmutableBuffer` default to normal heap
-memory today (`HeapBufferAllocator::Instance()`) while allowing future shared
-memory or device allocators to plug into the exact same buffer types without
-changing caller signatures.
+memory today (`HeapBufferAllocator::Instance()`) while allowing pooled heap,
+shared memory, or device allocators to plug into the exact same buffer types
+without changing caller signatures.
 
 ## Why BufferAllocator Is Designed This Way
 
@@ -35,11 +35,20 @@ changing caller signatures.
     Keeping the base constructor private with explicit `friend` declarations
     prevents outside code from subclassing the allocator with unaligned memory
     or broken lifetime hooks.
-*   Callers pass allocators by `const BufferAllocator&` rather than owning them
-    through heap pointers. Allocators live as stateless or long-lived singletons
-    (such as `HeapBufferAllocator::Instance()`), so `~BufferAllocator()` is
-    protected and non-virtual to block accidental `delete` calls while keeping
-    stateless allocators trivially destructible.
+*   Callers own concrete allocators and pass them by `const BufferAllocator&`
+    rather than through heap pointers. Allocators live as stateless singletons
+    (such as `HeapBufferAllocator::Instance()`) or long-lived client-,
+    service-, or pipeline-scoped members (such as `PooledHeapBufferAllocator`),
+    so `~BufferAllocator()` is protected and non-virtual to block accidental
+    `delete` calls while keeping stateless allocators trivially destructible.
+    Blocking calls only touch the allocator before returning; async or
+    callback-based APIs document that callers must keep the allocator alive
+    until all callbacks finish, while already-allocated buffers always manage
+    their own backing storage and safely outlive the allocator.
+*   Factory helpers (`AllocateMutableBuffer`, `CopyToImmutableBuffer`,
+    `UnfreezeOrCopy`) delete rvalue `const BufferAllocator&&` overloads so
+    passing a temporary pool inline fails to compile instead of creating and
+    destroying a fresh pool on every call.
 *   Every allocator implementation must be thread-safe so multiple threads can
     call `Allocate(size)` concurrently without external locking.
 
@@ -63,13 +72,20 @@ changing caller signatures.
 *   `heap_buffer_allocator.h`, `heap_buffer_allocator.cc`: Stateless host heap
     allocator and process-wide `HeapBufferAllocator::Instance()` singleton
     (`:heap_buffer_allocator`).
-*   `heap_buffer_allocator_test.cc`: 3 unit tests covering closed base-class
+*   `heap_buffer_allocator_test.cc`: Unit tests covering closed base-class
     traits, 256-byte aligned allocations, and zero-byte sentinel sharing
     (`:heap_buffer_allocator_test`).
+*   `pooled_heap_buffer_allocator.{h,cc}`: Opt-in bounded, thread-safe pooled
+    host heap allocator (`:pooled_heap_buffer_allocator`) with quarter-octave
+    buckets (4 MiB floor, 256 MiB cap), LIFO reuse, oldest-first cap eviction,
+    `TrimAll()`, and `Stats` counters.
+*   `pooled_heap_buffer_allocator_test.cc`: Unit tests for options, rvalue
+    rejection, alignment, LIFO reuse, eviction, outliving buffers, and TSan/ASan
+    concurrency races (`:pooled_heap_buffer_allocator_test`).
 
 ## Building and Testing
 
-Run the 3 allocator unit tests with:
+Run the allocator unit tests with:
 
 ```bash
 bazel test //intrinsic/middleware/buffers/allocators/...
