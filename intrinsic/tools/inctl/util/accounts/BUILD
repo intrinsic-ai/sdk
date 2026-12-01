@@ -26,7 +26,6 @@ go_library(
         "//intrinsic/tools/inctl:__subpackages__",
     ],
     deps = [
-        "//intrinsic/config:environments",
         "//intrinsic/kubernetes/accounts/service/api/accesscontrol/v1:accesscontrol_go_proto",
         "//intrinsic/kubernetes/accounts/service/api/invitations/v1:invitations_go_proto",
         "//intrinsic/kubernetes/accounts/service/api/resourcemanager/v1:resourcemanager_go_proto",

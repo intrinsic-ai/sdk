@@ -149,7 +149,9 @@ func TestStore_GetConfiguration(t *testing.T) {
 		}
 	}
 
-	// Test environment fallback behavior
+	// Test environment preference behavior: an unindexed project keeps using its
+	// per-project config rather than guessing prod, while an indexed project
+	// prefers the environment config.
 	envName := "prod"
 	envConfig := NewConfiguration(envName)
 	if err := store.WriteEnvConfiguration(envConfig); err != nil {
@@ -160,8 +162,19 @@ func TestStore_GetConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfiguration failed: %v", err)
 	}
+	if got.Name != projectName {
+		t.Errorf("unindexed GetConfiguration(%q) got config for %q, want %q", projectName, got.Name, projectName)
+	}
+
+	if err := store.SetProjectEnv(projectName, envName); err != nil {
+		t.Fatalf("SetProjectEnv failed: %v", err)
+	}
+	got, err = store.GetConfiguration(projectName)
+	if err != nil {
+		t.Fatalf("GetConfiguration failed: %v", err)
+	}
 	if got.Name != envName {
-		t.Errorf("got config for %q, want %q", got.Name, envName)
+		t.Errorf("indexed GetConfiguration(%q) got config for %q, want %q", projectName, got.Name, envName)
 	}
 
 	// Test error when neither exists
@@ -702,6 +715,36 @@ func TestStore_ProjectEnvIndexAndOrgInfoEnvironment(t *testing.T) {
 		t.Errorf("GetConfiguration(dev-proj) APIKey = %q, want %q", cred.APIKey, "dev-key")
 	}
 
+	// An unindexed project with an existing per-project config must not silently
+	// load prod.user-token instead of its own per-project credentials.
+	if err := store.UpsertProjectConfig("legacy-nonprod-proj", AliasDefaultToken, "legacy-nonprod-key"); err != nil {
+		t.Fatalf("UpsertProjectConfig(legacy-nonprod-proj) failed: %v", err)
+	}
+	cfg, err = store.GetConfiguration("legacy-nonprod-proj")
+	if err != nil {
+		t.Fatalf("GetConfiguration(legacy-nonprod-proj) failed: %v", err)
+	}
+	cred, err = cfg.GetDefaultCredentials()
+	if err != nil {
+		t.Fatalf("GetDefaultCredentials() failed: %v", err)
+	}
+	if cred.APIKey != "legacy-nonprod-key" {
+		t.Errorf("GetConfiguration(legacy-nonprod-proj) APIKey = %q, want %q", cred.APIKey, "legacy-nonprod-key")
+	}
+
+	// An unindexed project with no per-project config falls back to prod.user-token.
+	cfg, err = store.GetConfiguration("unindexed-prod-proj")
+	if err != nil {
+		t.Fatalf("GetConfiguration(unindexed-prod-proj) failed: %v", err)
+	}
+	cred, err = cfg.GetDefaultCredentials()
+	if err != nil {
+		t.Fatalf("GetDefaultCredentials() failed: %v", err)
+	}
+	if cred.APIKey != "prod-key" {
+		t.Errorf("GetConfiguration(unindexed-prod-proj) APIKey = %q, want %q", cred.APIKey, "prod-key")
+	}
+
 	// RemoveAllKnownCredentials removes the index file as well.
 	if err := store.RemoveAllKnownCredentials(); err != nil {
 		t.Fatalf("RemoveAllKnownCredentials() failed: %v", err)
@@ -1097,5 +1140,4 @@ func TestStore_ProjectEnvMutationsAndCleanup(t *testing.T) {
 			t.Errorf("LookupProjectEnv(%s) after concurrent writes = (%q, %v), want (%q, true)", p, got, ok, EnvStaging)
 		}
 	}
-
 }

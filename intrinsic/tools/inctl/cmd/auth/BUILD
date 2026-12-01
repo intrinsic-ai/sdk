@@ -29,7 +29,6 @@ go_library(
     importpath = "intrinsic/tools/inctl/cmd/auth/auth",
     deps = [
         "//intrinsic/assets:cmdutils",
-        "//intrinsic/config:environments",
         "//intrinsic/tools/inctl/auth",
         "//intrinsic/tools/inctl/cmd:root",
         "//intrinsic/tools/inctl/util:agents",

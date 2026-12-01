@@ -96,13 +96,14 @@ func TestWrapCmd(t *testing.T) {
 	t.Run("org-simple", func(t *testing.T) {
 		// This one cannot be run in parallel as it touches the authStore
 		authStore = authtest.NewStoreForTest(t)
-		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg"})
+		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg", Environment: auth.EnvStaging})
 
 		vi := viper.New()
 		cmd := WrapCmd(&cobra.Command{
 			Run: func(*cobra.Command, []string) {
 				projectName := vi.GetString(KeyProject)
 				orgName := vi.GetString(KeyOrganization)
+				envName := vi.GetString(KeyEnvironment)
 
 				if projectName != "example-project" {
 					t.Errorf("Expected project to be example-project. Got: %q", projectName)
@@ -110,6 +111,51 @@ func TestWrapCmd(t *testing.T) {
 
 				if orgName != "otherorg" {
 					t.Errorf("Expect org to be otherorg. Instead got: %q", orgName)
+				}
+
+				if envName != auth.EnvStaging {
+					t.Errorf("Expected env to be %q. Got: %q", auth.EnvStaging, envName)
+				}
+			},
+		}, vi)
+
+		cmd.SetArgs([]string{"--org=otherorg"})
+		if err := cmd.Execute(); err != nil {
+			t.Errorf("Unexpected error during test-run: %v", err)
+		}
+	})
+
+	t.Run("org-explicit-env-overrides-stored", func(t *testing.T) {
+		authStore = authtest.NewStoreForTest(t)
+		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg", Environment: auth.EnvStaging})
+
+		vi := viper.New()
+		cmd := WrapCmd(&cobra.Command{
+			Run: func(*cobra.Command, []string) {
+				if got := vi.GetString(KeyEnvironment); got != auth.EnvDev {
+					t.Errorf("Expected explicit env %q to win, got %q", auth.EnvDev, got)
+				}
+			},
+		}, vi)
+
+		cmd.SetArgs([]string{"--org=otherorg", "--env=dev"})
+		if err := cmd.Execute(); err != nil {
+			t.Errorf("Unexpected error during test-run: %v", err)
+		}
+	})
+
+	t.Run("org-invalid-stored-env-falls-back-to-project-index", func(t *testing.T) {
+		authStore = authtest.NewStoreForTest(t)
+		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg", Environment: "bogus"})
+		if err := authStore.SetProjectEnv("example-project", auth.EnvDev); err != nil {
+			t.Fatalf("SetProjectEnv() failed: %v", err)
+		}
+
+		vi := viper.New()
+		cmd := WrapCmd(&cobra.Command{
+			Run: func(*cobra.Command, []string) {
+				if got := vi.GetString(KeyEnvironment); got != auth.EnvDev {
+					t.Errorf("Expected fallback env %q, got %q", auth.EnvDev, got)
 				}
 			},
 		}, vi)
@@ -301,13 +347,14 @@ func TestWrapCmdOptional(t *testing.T) {
 	t.Run("org-simple", func(t *testing.T) {
 		// This one cannot be run in parallel as it touches the authStore
 		authStore = authtest.NewStoreForTest(t)
-		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg"})
+		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg", Environment: auth.EnvStaging})
 
 		vi := viper.New()
 		cmd := WrapCmd(&cobra.Command{
 			Run: func(*cobra.Command, []string) {
 				projectName := vi.GetString(KeyProject)
 				orgName := vi.GetString(KeyOrganization)
+				envName := vi.GetString(KeyEnvironment)
 
 				if projectName != "example-project" {
 					t.Errorf("Expected project to be example-project. Got: %q", projectName)
@@ -315,6 +362,51 @@ func TestWrapCmdOptional(t *testing.T) {
 
 				if orgName != "otherorg" {
 					t.Errorf("Expect org to be otherorg. Instead got: %q", orgName)
+				}
+
+				if envName != auth.EnvStaging {
+					t.Errorf("Expected env to be %q. Got: %q", auth.EnvStaging, envName)
+				}
+			},
+		}, vi)
+
+		cmd.SetArgs([]string{"--org=otherorg"})
+		if err := cmd.Execute(); err != nil {
+			t.Errorf("Unexpected error during test-run: %v", err)
+		}
+	})
+
+	t.Run("org-explicit-env-overrides-stored", func(t *testing.T) {
+		authStore = authtest.NewStoreForTest(t)
+		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg", Environment: auth.EnvStaging})
+
+		vi := viper.New()
+		cmd := WrapCmdOptional(&cobra.Command{
+			Run: func(*cobra.Command, []string) {
+				if got := vi.GetString(KeyEnvironment); got != auth.EnvDev {
+					t.Errorf("Expected explicit env %q to win, got %q", auth.EnvDev, got)
+				}
+			},
+		}, vi)
+
+		cmd.SetArgs([]string{"--org=otherorg", "--env=dev"})
+		if err := cmd.Execute(); err != nil {
+			t.Errorf("Unexpected error during test-run: %v", err)
+		}
+	})
+
+	t.Run("org-invalid-stored-env-falls-back-to-project-index", func(t *testing.T) {
+		authStore = authtest.NewStoreForTest(t)
+		authStore.WriteOrgInfo(&auth.OrgInfo{Project: "example-project", Organization: "otherorg", Environment: "bogus"})
+		if err := authStore.SetProjectEnv("example-project", auth.EnvDev); err != nil {
+			t.Fatalf("SetProjectEnv() failed: %v", err)
+		}
+
+		vi := viper.New()
+		cmd := WrapCmdOptional(&cobra.Command{
+			Run: func(*cobra.Command, []string) {
+				if got := vi.GetString(KeyEnvironment); got != auth.EnvDev {
+					t.Errorf("Expected fallback env %q, got %q", auth.EnvDev, got)
 				}
 			},
 		}, vi)
@@ -566,19 +658,7 @@ func TestValidateEnvironmentErrors(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			desc:    "contradiction",
-			env:     "staging",
-			project: "intrinsic-assets-dev",
-			wantErr: true,
-		},
-		{
-			desc:    "match",
-			env:     "dev",
-			project: "intrinsic-assets-dev",
-			wantErr: false,
-		},
-		{
-			desc:    "unknown project fallback mismatch",
+			desc:    "project with valid env",
 			env:     "staging",
 			project: "my-customer-test",
 			wantErr: false,

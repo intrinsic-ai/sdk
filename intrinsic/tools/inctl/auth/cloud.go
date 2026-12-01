@@ -15,6 +15,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -24,7 +25,6 @@ import (
 	"os"
 	"strings"
 
-	"intrinsic/config/environments"
 	"intrinsic/kubernetes/acl/identity"
 	"intrinsic/tools/inctl/util/vmalias"
 
@@ -60,10 +60,9 @@ func WithAddress(addr string) ConnectionOptsFunc {
 }
 
 // WithProject sets the cloud-project to use for the connection.
-// If set together with WithOrg, the organization's API key will be used but the address will be
-// resolved using the project provided. You can use this if you want to target a different project
-// than the one associated with the organization. This can be necessary for global services (e.g.
-// accounts, assets, portal).
+// If set together with WithOrg, the organization's API key will be used and the compute project's
+// endpoint address will be resolved from the project provided. To connect to global services
+// (e.g. accounts, assets, portal), pass WithAddress and WithEnv instead.
 func WithProject(p string) ConnectionOptsFunc {
 	return func(c *ConnectionOpts) {
 		c.project = p
@@ -77,11 +76,10 @@ func WithEnv(e string) ConnectionOptsFunc {
 	}
 }
 
-// WithTargetProject sets the cloud-project to use for the connection.
+// WithTargetProject sets the compute cloud-project to use for the connection.
 // If set together with WithOrg / WithProject, the org and/or project's API key will be used but the
-// address will be resolved using the project provided. You can use this if you want to target a
-// different project than the one associated with the API key. This can be necessary for global
-// services (e.g. accounts, assets, portal).
+// compute endpoint address will be resolved using the project provided. To target global services
+// (e.g. accounts, assets, portal), pass WithAddress and WithEnv instead.
 func WithTargetProject(p string) ConnectionOptsFunc {
 	return func(c *ConnectionOpts) {
 		c.targetProject = p
@@ -200,10 +198,9 @@ var ErrCredentialsRequired = errors.New("credentials required")
 //     store for the given project and use it for the connection. No organization ID will be added to the request metadata.
 //   - WithAddress & WithEnv: Connects directly to a global service domain/address using credentials
 //     for the given environment without requiring a cloud project ID.
-//   - WithOrg & WithProject: Both can be set, in this case the API key of the organization will be used but
-//     the address will be resolved using the project provided. You can use this if you want to target
-//     a different project than the one associated with the organization. This can be  necessary for
-//     global services (e.g. accounts, assets, portal).
+//   - WithOrg & WithProject: Both can be set; the API key of the organization will be used and
+//     the compute endpoint address will be resolved from the project provided. For global services
+//     (e.g. accounts, assets, portal), pass WithAddress and WithEnv instead.
 func NewCloudConnection(ctx context.Context, optsFuncs ...ConnectionOptsFunc) (*grpc.ClientConn, error) {
 	opts, tkSource, addMd, staticOpts, err := newOrLoadTokenSource(ctx, optsFuncs...)
 	if err != nil {
@@ -342,9 +339,9 @@ func newConnection(ctx context.Context, opts *ConnectionOpts, tkSource *cachedTo
 	case opts.address != "":
 		addr = formatGRPCAddress(opts.address)
 	case opts.targetProject != "":
-		addr = fmt.Sprintf("dns:///%s:443", environments.Domain(opts.targetProject))
+		addr = fmt.Sprintf("dns:///%s:443", ComputeDomain(opts.targetProject))
 	case opts.project != "":
-		addr = fmt.Sprintf("dns:///%s:443", environments.Domain(opts.project))
+		addr = fmt.Sprintf("dns:///%s:443", ComputeDomain(opts.project))
 	default:
 		return nil, fmt.Errorf("either address, targetProject, or project must be set")
 	}
@@ -353,17 +350,9 @@ func newConnection(ctx context.Context, opts *ConnectionOpts, tkSource *cachedTo
 
 	return grpc.NewClient(addr, grpcOpts...)
 }
+
 func resolveEnv(opts *ConnectionOpts) string {
-	if opts.env != "" {
-		return opts.env
-	}
-	if opts.targetProject != "" {
-		return environments.FromAnyProject(opts.targetProject)
-	}
-	if opts.project != "" {
-		return environments.FromAnyProject(opts.project)
-	}
-	return environments.Prod
+	return DefaultStore.ResolveEnv(opts.env, opts.org, cmp.Or(opts.targetProject, opts.project))
 }
 
 func formatGRPCAddress(addr string) string {
@@ -384,17 +373,11 @@ func loadAPIKey(opts *ConnectionOpts) (string, error) {
 	if opts.apiKey != "" {
 		return opts.apiKey, nil
 	}
-	if opts.org != "" {
-		orgInfo, err := DefaultStore.ReadOrgInfo(opts.org)
-		if err == nil { // if no error
-			// take the project from the org if WithProject was not set.
-			if opts.project == "" {
-				opts.project = orgInfo.Project
-			}
-		} else if opts.project == "" {
-			if idx := strings.Index(opts.org, "@"); idx != -1 && idx+1 < len(opts.org) {
-				opts.project = opts.org[idx+1:]
-			}
+	if opts.org != "" && opts.project == "" {
+		if orgInfo, err := DefaultStore.ReadOrgInfo(opts.org); err == nil {
+			opts.project = orgInfo.Project
+		} else if _, p, ok := strings.Cut(opts.org, "@"); ok && p != "" {
+			opts.project = p
 		}
 	}
 
@@ -419,7 +402,7 @@ func loadAPIKey(opts *ConnectionOpts) (string, error) {
 // The token source will add the given metadata to the request.
 func newTokenSource(env, key string) (*cachedTokenSource, error) {
 	// This is portal and not accounts because we are using the grpc-http gateway for token requests.
-	fsAddr := environments.PortalDomain(env)
+	fsAddr := PortalDomain(env)
 	if fsAddr == "" {
 		return nil, fmt.Errorf("unknown environment %q", env)
 	}

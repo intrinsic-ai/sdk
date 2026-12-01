@@ -40,7 +40,6 @@ go_library(
         "//intrinsic/assets/catalog/proto/v1:asset_catalog_go_proto",
         "//intrinsic/assets/proto:id_go_proto",
         "//intrinsic/cloud/devicemanager/version",
-        "//intrinsic/config:environments",
         "//intrinsic/frontend/cloud/api/v1:clusterdiscovery_api_go_proto",
         "//intrinsic/frontend/cloud/api/v1:clustermanager_api_go_proto",
         "//intrinsic/frontend/cloud/api/v1:clustermigration_api_go_proto",

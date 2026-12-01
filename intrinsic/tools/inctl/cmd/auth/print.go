@@ -20,7 +20,6 @@ import (
 	"net/http"
 	"os"
 
-	env "intrinsic/config/environments"
 	"intrinsic/tools/inctl/auth/auth"
 	"intrinsic/tools/inctl/util/orgutil"
 	"intrinsic/tools/inctl/util/viperutil"
@@ -42,15 +41,14 @@ func init() {
 }
 
 func loadCredentials(vipr *viper.Viper) (*auth.ProjectToken, string, error) {
+	org := vipr.GetString(orgutil.KeyOrganization)
 	project := vipr.GetString(orgutil.KeyProject)
 	flagEnv := vipr.GetString(orgutil.KeyEnvironment)
 	if project == "" && flagEnv == "" {
 		return nil, "", fmt.Errorf("expected --%s=<org>", orgutil.KeyOrganization)
 	}
-	resolvedEnv := flagEnv
-	if resolvedEnv == "" {
-		resolvedEnv = env.FromComputeProject(project)
-	}
+
+	resolvedEnv := authStore.ResolveEnv(flagEnv, org, project)
 
 	store, err := authStore.GetEnvConfiguration(resolvedEnv)
 	if errors.Is(err, os.ErrNotExist) && project != "" {
