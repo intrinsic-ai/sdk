@@ -52,6 +52,7 @@ cc_library(
         "//intrinsic/math:pose3",
         "//intrinsic/scene/proto/v1:entity_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/scene/scene_object:entity_type_label",
         "//intrinsic/scene/scene_object:scene_object_pretty_printer",
         "//intrinsic/scene/scene_object:scene_object_view",
         "//intrinsic/util/status:status_macros",

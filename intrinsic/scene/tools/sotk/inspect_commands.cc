@@ -30,6 +30,7 @@
 #include "intrinsic/math/pose3.h"
 #include "intrinsic/scene/proto/v1/entity.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
+#include "intrinsic/scene/scene_object/entity_type_label.h"
 #include "intrinsic/scene/scene_object/scene_object_pretty_printer.h"
 #include "intrinsic/scene/scene_object/scene_object_view.h"
 #include "intrinsic/scene/tools/sotk/sotk_io.h"
@@ -54,23 +55,6 @@ struct PosesOptions {
   std::string input_path;
   std::string entity_name;
 };
-
-// Returns the lowercase entity type label for a validated `entity`.
-absl::string_view EntityTypeLabel(const Entity& entity) {
-  switch (entity.entity_type_case()) {
-    case Entity::kLink:
-      return "link";
-    case Entity::kFrame:
-      return "frame";
-    case Entity::kJoint:
-      return "joint";
-    case Entity::kSensor:
-      return "sensor";
-    case Entity::ENTITY_TYPE_NOT_SET:
-    default:
-      return "unknown";
-  }
-}
 
 // Loads `opts.input_path` and writes its pretty-printed entity tree to
 // `stdout`.

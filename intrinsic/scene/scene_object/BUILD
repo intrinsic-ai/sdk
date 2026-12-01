@@ -125,3 +125,28 @@ cc_test(
         "@com_google_googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "entity_type_label",
+    srcs = ["entity_type_label.cc"],
+    hdrs = ["entity_type_label.h"],
+    visibility = [
+        "//intrinsic:intrinsic_internal",
+    ],
+    deps = [
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+)
+
+cc_test(
+    name = "entity_type_label_test",
+    srcs = ["entity_type_label_test.cc"],
+    deps = [
+        ":entity_type_label",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/util/proto:parse_text_proto",
+        "@abseil-cpp//absl/strings:string_view",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
