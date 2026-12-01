@@ -22,9 +22,17 @@ import {
   MotionType,
   SensorEntity,
 } from '../model/entity';
+import type {Geometry} from '../model/geometry';
+import * as mathUtils from '../utils/math';
 import {isMesh, isPoints} from '../utils/three_typechecks';
 import {RenderLayers} from './outline_renderer';
-import {CollisionShape, FrameAxes, IntrVisualMesh, SceneHelper} from './shapes';
+import {
+  CollisionShape,
+  FrameAxes,
+  IntrVisualMesh,
+  SceneHelper,
+  applyMaterialToNode,
+} from './shapes';
 
 /** All possible entity node types. */
 export const ALL_ENTITY_NODE_TYPES = [
@@ -60,16 +68,107 @@ export type ConcreteEntityNode =
   | IntrSensorNode;
 
 /**
- * Simple wrapper around Entity geometry nodes
+ * A slot of an IntrGeometryGroup, which shows the shape of one geometry of the
+ * entity.
+ *
+ * Shapes are loaded asynchronously. A slot keeps showing its current shape
+ * until the shape of a new geometry is loaded (see `startShapeLoad`), and keeps
+ * its shape for geometries with the same shape (see `hasShapeOf`).
  */
 export class IntrGeometryNode extends three.Object3D {
   override parent: IntrGeometryGroup | null = null;
+
+  // The geometry associated with this node. Not named `geometry`, which
+  // three.js expects to be a BufferGeometry (e.g. in `Box3.expandByObject`).
+  private worldGeometry?: Geometry;
+  // Identifies the latest shape load. Loads that finish after a newer load
+  // started are dropped.
+  private loadId = 0;
+  // The id of the load whose shape is shown.
+  private shownLoadId = 0;
 
   constructor(
     readonly componentIndex: number,
     public geometryName: string,
   ) {
     super();
+  }
+
+  /** Returns the geometry associated with this node. */
+  getGeometry(): Geometry | undefined {
+    return this.worldGeometry;
+  }
+
+  /** Returns the shape shown by the slot, if any. */
+  getShape(): three.Object3D | undefined {
+    return this.children[0];
+  }
+
+  /**
+   * Returns true if the slot shows, or loads, the same shape as `geometry`'s
+   * (see `Geometry.hasSameShape`), so `updateGeometry` can be used.
+   */
+  hasShapeOf(geometry: Geometry): boolean {
+    return this.worldGeometry?.hasSameShape(geometry) ?? false;
+  }
+
+  /**
+   * Updates the slot to show `geometry`, which has the same shape as the
+   * current geometry (see `hasShapeOf`). Keeps the shape, and only updates its
+   * transform. Returns true if the transform changed.
+   */
+  updateGeometry(geometry: Geometry): boolean {
+    this.worldGeometry = geometry;
+    const shape = this.getShape();
+    // A shape that is still loading gets the latest transform once loaded.
+    if (!shape || this.shownLoadId !== this.loadId) return false;
+    if (mathUtils.matricesAlmostEqual(shape.matrix, geometry.getRefTShape())) {
+      return false;
+    }
+    mathUtils.updateObjectLocalTransform(shape, geometry.getRefTShape(), true);
+    return true;
+  }
+
+  /**
+   * Starts showing `geometry`, whose shape needs to be loaded. Returns the id
+   * of the load, to pass to `finishShapeLoad` or `failShapeLoad`. The slot
+   * keeps showing its current shape until then.
+   */
+  startShapeLoad(geometry: Geometry): number {
+    this.worldGeometry = geometry;
+    return ++this.loadId;
+  }
+
+  /**
+   * Shows the shape loaded by load `loadId`, prepared by the group (see
+   * `IntrGeometryGroup.prepareShape`). Drops the shape if a newer load started,
+   * or the slot was removed from its group. Returns true if the shape is shown.
+   */
+  finishShapeLoad(loadId: number, shape: three.Object3D): boolean {
+    if (loadId !== this.loadId || !this.worldGeometry || !this.parent) {
+      return false;
+    }
+    this.clear();
+    this.add(shape);
+    mathUtils.updateObjectLocalTransform(
+      shape,
+      this.worldGeometry.getRefTShape(),
+      true,
+    );
+    // Prepare the shape in place, as preparing may replace its nodes.
+    this.parent.prepareShape(shape, this.worldGeometry);
+    this.shownLoadId = loadId;
+    return true;
+  }
+
+  /**
+   * Forgets the geometry of load `loadId`, which failed, so that the next
+   * update loads its shape again.
+   */
+  failShapeLoad(loadId: number) {
+    if (loadId === this.loadId) {
+      this.worldGeometry = undefined;
+    }
   }
 
   override clone(recursive = true): this {
@@ -81,28 +180,41 @@ export class IntrGeometryNode extends three.Object3D {
 }
 
 /**
- * Helper class that facilitates asynchronous loading of geometry in a way that preserves ordering with respect to the world geometry component
+ * The geometry slots of an entity node, in the order of the entity's geometry
+ * component. Shapes are loaded asynchronously, but always shown at the index
+ * of their geometry.
  */
-export class IntrGeometryGroup extends three.Group {
+export abstract class IntrGeometryGroup extends three.Group {
   override children: IntrGeometryNode[] = [];
   override parent: IntrEntityNode | null = null;
-  setShapeAt(index: number, node: three.Object3D) {
-    if (index < this.children.length && index >= 0) {
-      this.children[index].clear();
-      this.children[index].add(node);
-    }
-  }
 
   getShapeAt(index: number): IntrGeometryNode {
     return this.children[index];
   }
 
-  allocate(size: number) {
-    this.clear();
-    for (let i = 0; i < size; i++) {
-      const dummy = new three.Object3D();
-      dummy.matrixAutoUpdate = false;
-      this.add(dummy);
+  /**
+   * Resizes the group to `size` slots. Keeps the existing slots (and their
+   * shapes), and removes slots from or adds empty slots to the end.
+   */
+  resize(size: number) {
+    while (this.children.length > size) {
+      this.remove(this.children[this.children.length - 1]);
+    }
+    while (this.children.length < size) {
+      const slot = new IntrGeometryNode(this.children.length, '');
+      slot.matrixAutoUpdate = false;
+      this.add(slot);
+    }
+  }
+
+  /**
+   * Prepares a loaded `shape` of `geometry` to be shown in this group, once it
+   * was added to its slot.
+   */
+  prepareShape(shape: three.Object3D, geometry: Geometry) {
+    const materialOverrides = geometry.getMaterialOverrides();
+    if (materialOverrides) {
+      applyMaterialToNode(shape, materialOverrides);
     }
   }
 }
@@ -117,6 +229,11 @@ class VisualGeometryGroup extends IntrGeometryGroup {
 class CollisionGeometryGroup extends IntrGeometryGroup {
   override clone(): this {
     return new CollisionGeometryGroup().copy(this) as this;
+  }
+
+  override prepareShape(shape: three.Object3D, geometry: Geometry) {
+    super.prepareShape(shape, geometry);
+    CollisionShape.applyToSubtree(shape);
   }
 }
 

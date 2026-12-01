@@ -14,7 +14,10 @@
 
 import * as three from 'three';
 
-import {MaterialProperties} from './material_properties';
+import {
+  MaterialProperties,
+  materialPropertiesEqual,
+} from './material_properties';
 
 /**
  * The special name denoting a named geometry is visual geometry. See:
@@ -240,6 +243,39 @@ export class Geometry {
   // Returns the optional material property override for this geometry.
   getMaterialOverrides(): MaterialProperties | undefined {
     return this.materialOverrides;
+  }
+
+  /**
+   * Returns true if `other` has the same shape and material overrides, so that
+   * a shape loaded for one geometry can be shown for the other. The transforms
+   * of the geometries may differ.
+   *
+   * Remote shapes are identified by their refs. Local shapes have no identity
+   * other than the object itself.
+   *
+   * NOTE: This assumes that the content behind a remote shape's refs never
+   * changes, like the asset depots do when they cache shapes by ref. Refs with
+   * `GeometryStorageRefs.Mutability.MUTABILITY_MUTABLE` may be overwritten in
+   * place, which isn't supported yet: `RemoteShape` doesn't carry the
+   * mutability, so the old shape keeps being shown.
+   */
+  hasSameShape(other: Geometry): boolean {
+    if (
+      !materialPropertiesEqual(
+        this.materialOverrides,
+        other.getMaterialOverrides(),
+      )
+    ) {
+      return false;
+    }
+    const otherShape = other.getShape();
+    if (this.shape === otherShape) return true;
+    return (
+      isRemoteShape(this.shape) &&
+      isRemoteShape(otherShape) &&
+      this.shape.renderableRef === otherShape.renderableRef &&
+      this.shape.exactGeometryRef === otherShape.exactGeometryRef
+    );
   }
 }
 

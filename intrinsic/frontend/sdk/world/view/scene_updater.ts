@@ -28,12 +28,11 @@ import {Geometry} from '../model/geometry';
 import {ROOT_ENTITY_ID} from '../model/world_ids';
 import {WorldModel} from '../model/world_model';
 import * as mathUtils from '../utils/math';
-import * as shapes from './shapes';
-import {applyMaterialToNode} from './shapes';
 import {
   IntrEntityNode,
   IntrFrameNode,
   IntrGeometryGroup,
+  IntrGeometryNode,
   IntrJointNode,
   IntrKinematicRootEntityNode,
   IntrLinkNode,
@@ -315,74 +314,78 @@ export class SceneUpdater {
     return false;
   }
 
-  private async getShapeForGeometry(
-    geo: Geometry,
-    parent: IntrGeometryGroup,
-    i: number,
-    geometryName: string,
-  ): Promise<three.Object3D> {
+  /**
+   * Loads the shape of `geometry` for load `loadId` of `slot` (see
+   * `IntrGeometryNode.startShapeLoad`), and shows it in the slot.
+   */
+  private async loadShapeIntoSlot(
+    slot: IntrGeometryNode,
+    geometry: Geometry,
+    loadId: number,
+  ): Promise<void> {
     const mutated =
-      !geo.hasRemoteShape() || !this.assetDepot.hasShape(geo.getShape());
-    const subject = mutated ? this.mutatedSubject : this.updatedSubject;
-    const shape = await this.assetDepot.getShape(geo.getShape());
-    const materialOverrides = geo.getMaterialOverrides();
-    if (materialOverrides) {
-      applyMaterialToNode(shape, materialOverrides);
+      !geometry.hasRemoteShape() ||
+      !this.assetDepot.hasShape(geometry.getShape());
+    let shape: three.Object3D;
+    try {
+      shape = await this.assetDepot.getShape(geometry.getShape());
+    } catch (e: unknown) {
+      slot.failShapeLoad(loadId);
+      console.warn('Failed to load geometry shape', e);
+      return;
     }
-    parent.setShapeAt(i, shape);
-    parent.children[i].geometryName = geometryName;
-    mathUtils.updateObjectLocalTransform(shape, geo.getRefTShape(), true);
-    subject.next();
-    return shape;
+    if (slot.finishShapeLoad(loadId, shape)) {
+      const subject = mutated ? this.mutatedSubject : this.updatedSubject;
+      subject.next();
+    }
   }
 
-  // Reset shape nodes states and meta data.
+  /**
+   * Updates the slots of `group` to show `geometries`, in order. Slots that
+   * already show (or load) the same shape keep it. Other slots load their new
+   * shape. Returns true if the transform of a kept shape changed.
+   */
+  private updateGeometryGroup(
+    group: IntrGeometryGroup,
+    geometries: ReadonlyArray<[string, Geometry]>,
+  ): boolean {
+    let transformChanged = false;
+    group.resize(geometries.length);
+    for (const [i, [geometryName, geometry]] of geometries.entries()) {
+      const slot = group.getShapeAt(i);
+      slot.geometryName = geometryName;
+      if (slot.hasShapeOf(geometry)) {
+        transformChanged = slot.updateGeometry(geometry) || transformChanged;
+      } else {
+        const loadId = slot.startShapeLoad(geometry);
+        void this.loadShapeIntoSlot(slot, geometry, loadId);
+      }
+    }
+    return transformChanged;
+  }
+
+  // Updates the visual and collision shapes of the entity nodes.
   private updateShapes() {
     if (!this.model?.isLoaded()) return;
 
+    let transformChanged = false;
     for (const [eid, entityNode] of this.entityNodeMap.entries()) {
-      // Instantiate each visual geometry.
-      const visualGeometriesMap = this.model
-        .getEntity(eid)
-        ?.asLink()
-        ?.getNamedVisualGeometries();
-      const visualGeometries = Array.from(visualGeometriesMap?.entries() ?? []);
-      // Pre-allocate the array as ordering matters; shapes will be inserted at
-      // the same index as the associated GeometryComponent.
-      entityNode.visualNode.allocate(visualGeometries.length);
-      for (const [i, [geometryName, geo]] of visualGeometries.entries()) {
-        void this.getShapeForGeometry(
-          geo,
-          entityNode.visualNode,
-          i,
-          geometryName,
-        );
-      }
-
-      // Instantiate each collision geometry.
-      const collisionGeometriesMap = this.model
-        .getEntity(eid)
-        ?.asLink()
-        ?.getNamedCollisionGeometries();
-      const collisionGeometries = Array.from(
-        collisionGeometriesMap?.entries() ?? [],
+      const link = this.model.getEntity(eid)?.asLink();
+      const visualChanged = this.updateGeometryGroup(
+        entityNode.visualNode,
+        Array.from(link?.getNamedVisualGeometries().entries() ?? []),
       );
-      // Pre-allocate the array as ordering matters; shapes will be inserted at
-      // the same index as the associated GeometryComponent.
-      entityNode.collisionNode.allocate(collisionGeometries.length);
+      const collisionChanged = this.updateGeometryGroup(
+        entityNode.collisionNode,
+        Array.from(link?.getNamedCollisionGeometries().entries() ?? []),
+      );
+      transformChanged ||= visualChanged || collisionChanged;
       for (const child of entityNode.collisionNode.children) {
         child.visible = this.showCollisionGeometry;
       }
-      for (const [i, [geometryName, geo]] of collisionGeometries.entries()) {
-        void this.getShapeForGeometry(
-          geo,
-          entityNode.collisionNode,
-          i,
-          geometryName,
-        ).then((shape) => {
-          shapes.CollisionShape.applyToSubtree(shape);
-        });
-      }
+    }
+    if (transformChanged) {
+      this.updatedSubject.next();
     }
   }
 

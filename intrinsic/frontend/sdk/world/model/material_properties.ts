@@ -21,3 +21,17 @@ export interface MaterialProperties {
   roughness: number;
   transmission: number;
 }
+
+/** Returns true if the (optional) material properties are equal. */
+export function materialPropertiesEqual(
+  a: MaterialProperties | undefined,
+  b: MaterialProperties | undefined,
+): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.color === b.color &&
+    a.metalness === b.metalness &&
+    a.roughness === b.roughness &&
+    a.transmission === b.transmission
+  );
+}
