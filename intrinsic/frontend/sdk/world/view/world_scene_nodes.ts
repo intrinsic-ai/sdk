@@ -157,6 +157,8 @@ export class IntrGeometryNode extends three.Object3D {
     );
     // Prepare the shape in place, as preparing may replace its nodes.
     this.parent.prepareShape(shape, this.worldGeometry);
+    // Apply the entity's display state (e.g. its outline) to the new shape.
+    this.parent.getEntityNode()?.applyDisplayStateTo(this);
     this.shownLoadId = loadId;
     return true;
   }
@@ -187,6 +189,11 @@ export class IntrGeometryNode extends three.Object3D {
 export abstract class IntrGeometryGroup extends three.Group {
   override children: IntrGeometryNode[] = [];
   override parent: IntrEntityNode | null = null;
+
+  /** Returns the entity node that the group belongs to, if any. */
+  getEntityNode(): IntrEntityNode | undefined {
+    return this.parent ?? undefined;
+  }
 
   getShapeAt(index: number): IntrGeometryNode {
     return this.children[index];
@@ -244,8 +251,12 @@ class CollisionGeometryGroup extends IntrGeometryGroup {
 export abstract class IntrEntityNode extends three.Group {
   visualNode = new VisualGeometryGroup();
   collisionNode = new CollisionGeometryGroup();
-  outlined = false;
   isPhantom = false;
+
+  // The display state of the entity's shapes. Shapes that are added later
+  // (see IntrGeometryNode) get it too, see `applyDisplayStateTo`.
+  private highlighted = false;
+  private outlined = false;
 
   constructor(
     public entityId: number,
@@ -428,11 +439,8 @@ export abstract class IntrEntityNode extends three.Group {
       ? this.traverseSelf()
       : [this];
     for (const entity of entities) {
-      entity.visualNode.traverse((child) => {
-        if (child instanceof IntrVisualMesh) {
-          child.enableHighlight(enabled);
-        }
-      });
+      entity.highlighted = enabled;
+      entity.applyHighlightTo(entity.visualNode);
     }
   }
 
@@ -462,14 +470,43 @@ export abstract class IntrEntityNode extends three.Group {
     }
   }
 
-  enableOutline(enabled: boolean) {
-    for (const entity of this.traverseSelf()) {
-      for (const renderable of entity.getRenderables()) {
-        renderable.layers.set(
-          enabled ? RenderLayers.OUTLINE : RenderLayers.NO_OUTLINE,
-        );
-      }
+  enableOutline(enabled: boolean, recursive = true) {
+    const entities: Iterable<IntrEntityNode> = recursive
+      ? this.traverseSelf()
+      : [this];
+    for (const entity of entities) {
+      entity.outlined = enabled;
+      entity.applyOutlineTo(entity.visualNode);
+      entity.applyOutlineTo(entity.collisionNode);
     }
+  }
+
+  /**
+   * Applies the display state of this entity (e.g. whether it is outlined) to
+   * `node`, which contains newly added shapes of the entity.
+   */
+  applyDisplayStateTo(node: three.Object3D) {
+    this.applyHighlightTo(node);
+    this.applyOutlineTo(node);
+  }
+
+  private applyHighlightTo(node: three.Object3D) {
+    node.traverse((child) => {
+      if (child instanceof IntrVisualMesh) {
+        child.enableHighlight(this.highlighted);
+      }
+    });
+  }
+
+  private applyOutlineTo(node: three.Object3D) {
+    const layer = this.outlined
+      ? RenderLayers.OUTLINE
+      : RenderLayers.NO_OUTLINE;
+    node.traverse((child) => {
+      if (isMesh(child) || isPoints(child)) {
+        child.layers.set(layer);
+      }
+    });
   }
 
   enableDimming(enabled: boolean) {

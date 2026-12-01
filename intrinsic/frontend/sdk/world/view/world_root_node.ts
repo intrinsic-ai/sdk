@@ -24,7 +24,6 @@ import {WorldModel} from '../model/world_model';
 import * as mathUtils from '../utils/math';
 import {isMesh} from '../utils/three_typechecks';
 import {ObjectStateManager} from './object_state_manager';
-import {RenderLayers} from './outline_renderer';
 import {PickerManager} from './picker_manager';
 import {SceneUpdater} from './scene_updater';
 import * as shapes from './shapes';
@@ -470,19 +469,13 @@ export class WorldRootNode extends IntrRootEntityNode {
   }
 
   private outlineObjects(oids: number[]) {
-    this.traverse((e) => {
-      e.layers.set(RenderLayers.NO_OUTLINE);
-    });
-    for (const oid of oids) {
-      const node = this.getNodeByObjectId(oid);
-      if (!node) {
-        continue;
-      }
-      for (const entity of node.traverseOwnEntities()) {
-        for (const renderable of entity.getRenderables()) {
-          renderable.layers.set(RenderLayers.OUTLINE);
-        }
-      }
+    const outlined = new Set(oids);
+    for (const entity of this.traverseEntities()) {
+      // Phantoms (e.g. previews of a picked object) aren't outlined.
+      entity.enableOutline(
+        !entity.isPhantom && outlined.has(entity.parentObjectId),
+        /* recursive= */ false,
+      );
     }
   }
 
