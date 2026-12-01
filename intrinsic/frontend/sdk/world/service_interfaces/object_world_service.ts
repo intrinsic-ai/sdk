@@ -30,6 +30,14 @@ import type {
 import type {WorldCollisionRule} from '../model/collision_rules';
 import type {ObjectId} from '../model/world_ids';
 
+/**
+ * The error that `ObjectWorldService` methods reject with when the requested
+ * item (e.g. a frame) doesn't exist.
+ */
+export class NotFoundError extends Error {
+  override readonly name = 'NotFoundError';
+}
+
 /** The different policies to use when deleting an object. */
 export enum DeleteObjectPolicy {
   /** Delete the object only if it has no child objects (otherwise fail). */

@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {create} from '@bufbuild/protobuf';
 import {extractErrorMessage} from '@intrinsic-ai/angular/errors';
 import {ReadonlyPose} from '@intrinsic-ai/core/math';
@@ -56,6 +55,7 @@ import {ObjectId, ObjectOrFrameId} from '../../model/world_ids';
 import {WorldLookup} from '../../model/world_lookup';
 import {WorldObject} from '../../model/world_object';
 import {
+  NotFoundError,
   ObjectWorldService,
   DeleteObjectPolicy as ServiceDeleteObjectPolicy,
 } from '../../service_interfaces/object_world_service';
@@ -713,10 +713,7 @@ export class ObjectWorldServiceBackend implements WorldBackend {
       } catch (err: unknown) {
         // The frame may already be gone if it's parent object or frame was already deleted
         // as part of this batchDelete. We skip NotFound errors and keep going.
-        if (
-          err instanceof HttpErrorResponse &&
-          err.status === HttpStatusCode.NotFound
-        ) {
+        if (err instanceof NotFoundError) {
           continue;
         }
         throw err;

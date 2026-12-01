@@ -31,7 +31,6 @@ ts_project(
         "//intrinsic/frontend/sdk/world:__pkg__",
     ],
     deps = [
-        "//intrinsic/frontend/sdk/world:node_modules/@angular/common",
         "//intrinsic/frontend/sdk/world:node_modules/@bufbuild/protobuf",
         "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/angular",
         "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/core",

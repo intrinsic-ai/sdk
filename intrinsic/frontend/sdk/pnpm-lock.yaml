@@ -76,9 +76,6 @@ importers:
 
   world:
     dependencies:
-      '@angular/common':
-        specifier: ^22.2.0
-        version: 22.3.0(@angular/core@22.3.0(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core':
         specifier: ^22.2.0
         version: 22.3.0(rxjs@7.8.2)

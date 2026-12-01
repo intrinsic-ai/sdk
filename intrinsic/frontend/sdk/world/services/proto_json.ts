@@ -20,6 +20,7 @@ import {
   toJson,
 } from '@bufbuild/protobuf';
 
+import {NotFoundError} from '../service_interfaces/object_world_service';
 import type {HttpTransport} from './http_transport';
 
 /**
@@ -80,8 +81,10 @@ export async function decodeResponse<Desc extends DescMessage>(
 }
 
 async function responseError(url: string, response: Response): Promise<Error> {
-  return new Error(
+  const message =
     `Request to ${url} failed with status ${response.status} ` +
-      `${response.statusText}: ${await response.text()}`,
-  );
+    `${response.statusText}: ${await response.text()}`;
+  return response.status === 404
+    ? new NotFoundError(message)
+    : new Error(message);
 }
