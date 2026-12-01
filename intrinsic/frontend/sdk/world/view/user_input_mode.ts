@@ -14,11 +14,20 @@
 
 import {Observable, Subject} from 'rxjs';
 
+import type {PointerClaim, PointerHandler} from './pointer_router';
+
 /**
  * Abstract class for custom user input modes. Clients can extend this class and
  * implement the required functionality.
+ *
+ * While a mode is active, it receives the input of its viewer's canvas before
+ * anything else (see `PointerRouter` and `PointerPriority.MODE`): override the
+ * `PointerHandler` methods to react to it. Return true from `onHover` and
+ * `onClick` to keep scene picking from reacting to hovers and clicks, and
+ * claim presses in `onPointerDown` to handle drags yourself (e.g. instead of
+ * the camera controls).
  */
-export abstract class UserInputMode {
+export abstract class UserInputMode implements PointerHandler {
   /**
    * @param modeName A unique name identifying this input mode. Each mode is
    *     expected to export its own name constant (for example
@@ -28,16 +37,17 @@ export abstract class UserInputMode {
   constructor(readonly modeName: string) {}
   protected readonly exitingModeSubject = new Subject<void>();
   readonly exitingMode: Observable<void> = this.exitingModeSubject;
-  mouseMoveHandler?(e: MouseEvent): void;
-  mouseClickHandler?(e: MouseEvent): void;
-  keyDownHandler?(e: KeyboardEvent): void;
-  keyUpHandler?(e: KeyboardEvent): void;
-  /**
-   * Canvas used to register and unregister mouse events. Some modes need to
-   * restrict functionality to the 3d world canvas. If not specified, 'document'
-   * is used instead.
-   */
-  getCanvas?(): HTMLCanvasElement | undefined;
+
+  // PointerHandler methods. See `PointerHandler` for their contracts.
+  onPointerDown?(event: PointerEvent): PointerClaim;
+  onPointerMove?(event: PointerEvent): void;
+  onPointerUp?(event: PointerEvent): void;
+  onPointerCancel?(event: PointerEvent): void;
+  onHover?(event: PointerEvent): boolean;
+  onClick?(event: PointerEvent): boolean;
+  onWheel?(event: WheelEvent): boolean;
+  onKeyDown?(event: KeyboardEvent): boolean;
+  onKeyUp?(event: KeyboardEvent): boolean;
 
   /**
    * When this mode is active, prevent any other mode from becoming active.
@@ -45,13 +55,6 @@ export abstract class UserInputMode {
    * are completed
    */
   preventOverride?: boolean;
-
-  /**
-   * When this mode is active, the WorldViewer disables click and hover picking
-   * of scene nodes. Useful for tool modes that handle pointer input themselves
-   * and would otherwise conflict with the object picker.
-   */
-  disablesScenePicking?: boolean;
 
   /**
    * Called when the user explicitly enters a mode. Not called if this mode

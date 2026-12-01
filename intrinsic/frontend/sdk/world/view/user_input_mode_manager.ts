@@ -15,20 +15,13 @@
 import {Injector, computed, runInInjectionContext, signal} from '@angular/core';
 import {Subscription} from 'rxjs';
 
+import {PointerPriority, PointerRouter} from './pointer_router';
 import {UserInputMode} from './user_input_mode';
 
 // Private interface to track modes and their assigned identifier.
 interface ModeInfo {
   modeName: string;
   mode: UserInputMode;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  mouseMoveBind?: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  mouseClickBind?: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  keyDownHandlerBind?: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  keyUpHandlerBind?: any;
 }
 
 /**
@@ -54,11 +47,16 @@ interface ModeInfo {
  * onDeactivate() and onExit() are called and the mode is popped from the top of
  * the stack. onActivate() is called for the mode that just bubbled to the top
  * of the stack.
+ *
+ * The active mode is registered with the viewer's `PointerRouter` (with
+ * `PointerPriority.MODE`), so it receives the canvas' input first.
  */
 export class UserInputModeManager {
   private readonly registeredModes = new Map<string, UserInputMode>();
   private readonly modeStack: ModeInfo[] = [];
   private activeModeExitSubscription?: Subscription;
+  // Unregisters the active mode from the pointer router.
+  private unregisterActiveMode?: () => void;
 
   private readonly activeModeSignal = signal<UserInputMode | undefined>(
     undefined,
@@ -77,10 +75,15 @@ export class UserInputModeManager {
   );
 
   /**
+   * @param pointerRouter The router of the viewer's canvas, which the active
+   *     mode receives input from.
    * @param injector Injector that mode factories passed to `enterMode` run in,
    *     so that they can `inject` their dependencies.
    */
-  constructor(private readonly injector: Injector) {}
+  constructor(
+    private readonly pointerRouter: PointerRouter,
+    private readonly injector: Injector,
+  ) {}
 
   // Clear the internal stack, clear subscriptions and exit.
   dispose() {
@@ -171,7 +174,7 @@ export class UserInputModeManager {
         currentModeData.mode.onDeactivate();
       }
       // Unregister handlers for the current mode.
-      this.unregisterModeHandlers(currentModeData);
+      this.unregisterModeHandlers();
     }
     // Activate the new mode and push it on the internal stack
     const modeInfo = this.registerModeHandlers(mode.modeName, mode);
@@ -206,7 +209,7 @@ export class UserInputModeManager {
     const currentModeData = this.getTop();
     if (!currentModeData) return;
 
-    this.unregisterModeHandlers(currentModeData);
+    this.unregisterModeHandlers();
     if (mode.onDeactivate) {
       mode.onDeactivate();
     }
@@ -249,57 +252,11 @@ export class UserInputModeManager {
       this.exitMode(modeName);
     });
 
-    const modeInfo: ModeInfo = {modeName, mode};
-    const canvas = modeInfo.mode.getCanvas?.();
-    if (mode.mouseMoveHandler) {
-      modeInfo.mouseMoveBind = (event: MouseEvent) => {
-        if (mode.mouseMoveHandler) {
-          mode.mouseMoveHandler(event);
-        }
-      };
-      if (canvas) {
-        canvas.addEventListener('pointermove', modeInfo.mouseMoveBind);
-      } else {
-        document.addEventListener('pointermove', modeInfo.mouseMoveBind);
-      }
-    }
-    if (mode.mouseClickHandler) {
-      modeInfo.mouseClickBind = (event: MouseEvent) => {
-        if (mode.mouseClickHandler) {
-          mode.mouseClickHandler(event);
-        }
-      };
-      if (canvas) {
-        canvas.addEventListener('pointerup', modeInfo.mouseClickBind);
-      } else {
-        document.addEventListener('pointerup', modeInfo.mouseClickBind);
-      }
-    }
-    if (mode.keyDownHandler) {
-      modeInfo.keyDownHandlerBind = (event: KeyboardEvent) => {
-        if (mode.keyDownHandler) {
-          mode.keyDownHandler(event);
-        }
-      };
-      if (canvas) {
-        canvas.addEventListener('keydown', modeInfo.keyDownHandlerBind);
-      } else {
-        document.addEventListener('keydown', modeInfo.keyDownHandlerBind);
-      }
-    }
-    if (mode.keyUpHandler) {
-      modeInfo.keyUpHandlerBind = (event: KeyboardEvent) => {
-        if (mode.keyUpHandler) {
-          mode.keyUpHandler(event);
-        }
-      };
-      if (canvas) {
-        canvas.addEventListener('keyup', modeInfo.keyUpHandlerBind);
-      } else {
-        document.addEventListener('keyup', modeInfo.keyUpHandlerBind);
-      }
-    }
-    return modeInfo;
+    this.unregisterActiveMode = this.pointerRouter.register(
+      mode,
+      PointerPriority.MODE,
+    );
+    return {modeName, mode};
   }
 
   /**
@@ -307,39 +264,10 @@ export class UserInputModeManager {
    * the required input handlers. This method is called whenever a mode becomes
    * inactive.
    */
-  private unregisterModeHandlers(modeInfo: ModeInfo) {
-    const canvas = modeInfo.mode.getCanvas?.();
-
+  private unregisterModeHandlers() {
     // Clear current subscription, if any
     this.activeModeExitSubscription?.unsubscribe();
-
-    if (modeInfo.mouseMoveBind) {
-      if (canvas) {
-        canvas.removeEventListener('pointermove', modeInfo.mouseMoveBind);
-      } else {
-        document.removeEventListener('pointermove', modeInfo.mouseMoveBind);
-      }
-    }
-    if (modeInfo.mouseClickBind) {
-      if (canvas) {
-        canvas.removeEventListener('pointerup', modeInfo.mouseClickBind);
-      } else {
-        document.removeEventListener('pointerup', modeInfo.mouseClickBind);
-      }
-    }
-    if (modeInfo.keyDownHandlerBind) {
-      if (canvas) {
-        canvas.removeEventListener('keydown', modeInfo.keyDownHandlerBind);
-      } else {
-        document.removeEventListener('keydown', modeInfo.keyDownHandlerBind);
-      }
-    }
-    if (modeInfo.keyUpHandlerBind) {
-      if (canvas) {
-        canvas.removeEventListener('keyup', modeInfo.keyUpHandlerBind);
-      } else {
-        document.removeEventListener('keyup', modeInfo.keyUpHandlerBind);
-      }
-    }
+    this.unregisterActiveMode?.();
+    this.unregisterActiveMode = undefined;
   }
 }

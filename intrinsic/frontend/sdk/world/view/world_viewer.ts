@@ -214,14 +214,6 @@ export class WorldViewer {
 
   private pickedObjectIds: number[] = [];
 
-  // Picking is off when the host disables it, or while the active input mode
-  // handles pointer input itself.
-  protected readonly scenePickingEnabled = computed(
-    () =>
-      this.pickingEnabled() &&
-      !this.userInputModeManager.activeMode()?.disablesScenePicking,
-  );
-
   // ViewController contains access to the canvas and camera controls. It is
   // disposed together with the WorldViewer.
   readonly viewController: ViewController;
@@ -258,15 +250,15 @@ export class WorldViewer {
     this.container = deps.container;
     this.container.classList.add(CONTAINER_CLASS);
 
-    this.userInputModeManager = new UserInputModeManager(this.injector);
-
     this.viewController = new ViewController({
       container: this.container,
       worldId: this.worldId,
       worldModel: this.worldModelSignal,
       viewNamespace: this.viewNamespace,
       showGimbal: this.showGimbal,
-      pickingEnabled: this.scenePickingEnabled,
+      // Input modes that handle pointer input themselves consume it before
+      // picking does (see `UserInputMode`).
+      pickingEnabled: this.pickingEnabled,
       cameraControlsEnabled: this.cameraControlsEnabled,
       camera: this.camera,
       assetDepot: deps.assetDepot,
@@ -277,6 +269,11 @@ export class WorldViewer {
       ngZone: deps.ngZone,
       injector: this.injector,
     });
+
+    this.userInputModeManager = new UserInputModeManager(
+      this.viewController.getPointerRouter(),
+      this.injector,
+    );
 
     this.addEffect([this.worldId], async ([worldId]) => {
       const model =
