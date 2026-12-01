@@ -40,6 +40,7 @@
 #include "absl/time/time.h"
 #include "google/protobuf/any.pb.h"
 #include "google/protobuf/wrappers.pb.h"
+#include "intrinsic/middleware/buffers/allocators/heap_buffer_allocator.h"
 #include "intrinsic/middleware/buffers/buffer_factory.h"
 #include "intrinsic/middleware/buffers/immutable_buffer.h"
 #include "intrinsic/middleware/buffers/mutable_buffer.h"
@@ -74,9 +75,20 @@ concept CanSetRawWithVerification =
       store.SetRawWithVerification("k", std::forward<Arg>(arg), opts);
     };
 
+template <typename Store, typename Arg>
+concept CanGetRawWithAllocator = requires(Store& store, Arg&& arg) {
+  store.GetRaw("k", std::forward<Arg>(arg));
+};
+
+template <typename Store, typename Arg>
+concept CanGetRawWithTimeoutAndAllocator = requires(Store& store, Arg&& arg) {
+  store.GetRaw("k", absl::Seconds(1), std::forward<Arg>(arg));
+};
+
 // Compile-time checks verifying that SetRaw and SetRawWithVerification
 // only accept rvalue MutableBuffer arguments and reject lvalues, while
-// accepting ImmutableBuffer by value (lvalue or rvalue).
+// accepting ImmutableBuffer by value (lvalue or rvalue), and that GetRaw
+// accepts lvalue BufferAllocator references while rejecting rvalue temporaries.
 template <typename Store>
 consteval void CheckRawOverloads() {
   static_assert(CanSetRaw<Store, MutableBuffer>);
@@ -96,6 +108,17 @@ consteval void CheckRawOverloads() {
   static_assert(CanSetRawWithVerification<Store, ImmutableBuffer&>);
   static_assert(CanSetRawWithVerification<Store, const ImmutableBuffer&>);
   static_assert(CanSetRawWithVerification<Store, const ImmutableBuffer>);
+
+  static_assert(CanGetRawWithAllocator<Store, HeapBufferAllocator&>);
+  static_assert(CanGetRawWithAllocator<Store, const HeapBufferAllocator&>);
+  static_assert(!CanGetRawWithAllocator<Store, HeapBufferAllocator>);
+  static_assert(!CanGetRawWithAllocator<Store, const HeapBufferAllocator>);
+  static_assert(CanGetRawWithTimeoutAndAllocator<Store, HeapBufferAllocator&>);
+  static_assert(
+      CanGetRawWithTimeoutAndAllocator<Store, const HeapBufferAllocator&>);
+  static_assert(!CanGetRawWithTimeoutAndAllocator<Store, HeapBufferAllocator>);
+  static_assert(
+      !CanGetRawWithTimeoutAndAllocator<Store, const HeapBufferAllocator>);
 }
 
 static_assert((CheckRawOverloads<KeyValueStore>(),
@@ -1420,6 +1443,47 @@ TEST_F(FakeKeyValueStoreTest,
   EXPECT_THAT(mismatch_prefix_dels, IsEmpty());
 
   EXPECT_OK(kv_store_.Delete("cam/frame_$*_rgb"));
+}
+
+TEST_F(FakeKeyValueStoreTest, GetRawAllocatorOverloadsAndCustomAllocatorCopy) {
+  ASSERT_OK_AND_ASSIGN(ImmutableBuffer frozen,
+                       MakeImmutableBuffer("allocator_payload"));
+  EXPECT_OK(kv_store_.SetRaw("alloc/key", frozen));
+  ASSERT_OK_AND_ASSIGN(ImmutableBuffer empty, MakeImmutableBuffer(""));
+  EXPECT_OK(kv_store_.SetRaw("alloc/empty", empty));
+
+  // Default singleton allocator shares the already-aligned in-memory buffer.
+  ASSERT_OK_AND_ASSIGN(
+      ImmutableBuffer shared,
+      kv_store_.GetRaw("alloc/key", HeapBufferAllocator::Instance()));
+  EXPECT_EQ(shared.data(), frozen.data());
+  EXPECT_EQ(AsStringView(shared), "allocator_payload");
+
+  // Passing a distinct allocator copies through that allocator via both
+  // direct and polymorphic `KeyValueStore&` overloads.
+  HeapBufferAllocator custom_alloc;
+  KeyValueStore& base_ref = kv_store_;
+  ASSERT_OK_AND_ASSIGN(ImmutableBuffer copied_2arg,
+                       base_ref.GetRaw("alloc/key", custom_alloc));
+  EXPECT_NE(copied_2arg.data(), frozen.data());
+  EXPECT_EQ(copied_2arg.alignment(), ImmutableBuffer::kAlignment);
+  EXPECT_EQ(AsStringView(copied_2arg), "allocator_payload");
+
+  ASSERT_OK_AND_ASSIGN(
+      ImmutableBuffer copied_3arg,
+      base_ref.GetRaw("alloc/key", absl::Seconds(2), custom_alloc));
+  EXPECT_NE(copied_3arg.data(), frozen.data());
+  EXPECT_EQ(AsStringView(copied_3arg), "allocator_payload");
+
+  ASSERT_OK_AND_ASSIGN(ImmutableBuffer copied_empty,
+                       base_ref.GetRaw("alloc/empty", custom_alloc));
+  EXPECT_TRUE(copied_empty.valid());
+  EXPECT_EQ(copied_empty.size(), 0);
+
+  EXPECT_THAT(base_ref.GetRaw("alloc/key", -absl::Seconds(1), custom_alloc),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(base_ref.GetRaw("alloc/missing", custom_alloc),
+              StatusIs(absl::StatusCode::kNotFound));
 }
 
 }  // namespace
