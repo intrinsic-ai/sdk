@@ -29,6 +29,8 @@
 #include "absl/base/config.h"
 #include "absl/status/statusor.h"
 #include "absl/synchronization/barrier.h"
+#include "absl/time/clock.h"
+#include "absl/time/time.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "intrinsic/middleware/buffers/allocators/buffer_allocator.h"
@@ -44,16 +46,86 @@ class PooledHeapBufferAllocatorTestPeer {
  public:
   static PooledHeapBufferAllocator Create(
       PooledHeapBufferAllocator::Options options) {
-    return PooledHeapBufferAllocator(options, /*honor_sanitizer_bypass=*/false);
+    return PooledHeapBufferAllocator(PooledHeapBufferAllocator::InitParams{
+        .options = options,
+        .honor_sanitizer_bypass = false,
+    });
   }
   static std::unique_ptr<PooledHeapBufferAllocator> MakeUnique(
       PooledHeapBufferAllocator::Options options) {
     return std::unique_ptr<PooledHeapBufferAllocator>(
-        new PooledHeapBufferAllocator(options, false));
+        new PooledHeapBufferAllocator(PooledHeapBufferAllocator::InitParams{
+            .options = options,
+            .honor_sanitizer_bypass = false,
+        }));
+  }
+  static PooledHeapBufferAllocator CreateWithManualClock(
+      PooledHeapBufferAllocator::Options options,
+      absl::Duration (*monotonic_now)(void*), void* clock_context,
+      bool enable_sleeper) {
+    return PooledHeapBufferAllocator(PooledHeapBufferAllocator::InitParams{
+        .options = options,
+        .honor_sanitizer_bypass = false,
+        .monotonic_now = monotonic_now,
+        .clock_context = clock_context,
+        .enable_sleeper = enable_sleeper,
+    });
+  }
+  static PooledHeapBufferAllocator CreateWithTcmallocProbe(
+      PooledHeapBufferAllocator::Options options,
+      bool (*is_tcmalloc_active)(void*),
+      size_t (*tcmalloc_release_rate_bytes_per_sec)(void*), void* probe_context,
+      bool honor_sanitizer_bypass = false) {
+    return PooledHeapBufferAllocator(PooledHeapBufferAllocator::InitParams{
+        .options = options,
+        .honor_sanitizer_bypass = honor_sanitizer_bypass,
+        .enable_sleeper = false,
+        .is_tcmalloc_active = is_tcmalloc_active,
+        .tcmalloc_release_rate_bytes_per_sec =
+            tcmalloc_release_rate_bytes_per_sec,
+        .probe_context = probe_context,
+    });
+  }
+  static bool IsTcmallocActive() noexcept {
+    return PooledHeapBufferAllocator::IsTcmallocActive();
+  }
+  static size_t TcmallocBackgroundReleaseBytesPerSec() noexcept {
+    return PooledHeapBufferAllocator::TcmallocBackgroundReleaseBytesPerSec();
   }
 };
 
 namespace {
+
+absl::Duration ReadManualClock(void* context) {
+  return *static_cast<const absl::Duration*>(context);
+}
+
+bool WaitUntilCachedBytesReaches(const PooledHeapBufferAllocator& pool,
+                                 size_t expected_bytes,
+                                 absl::Duration timeout) {
+  const absl::Time deadline = absl::Now() + timeout;
+  while (absl::Now() < deadline) {
+    if (pool.GetStats().cached_bytes == expected_bytes) {
+      return true;
+    }
+    absl::SleepFor(absl::Milliseconds(5));
+  }
+  return pool.GetStats().cached_bytes == expected_bytes;
+}
+
+struct FakeTcmallocProbeState {
+  bool active = false;
+  size_t release_rate_bytes_per_sec = 0;
+};
+
+bool ReadFakeTcmallocActive(void* context) {
+  return static_cast<const FakeTcmallocProbeState*>(context)->active;
+}
+
+size_t ReadFakeTcmallocReleaseRate(void* context) {
+  return static_cast<const FakeTcmallocProbeState*>(context)
+      ->release_rate_bytes_per_sec;
+}
 
 template <typename AllocatorT>
 concept CanAllocateMutableWith = requires(AllocatorT&& a) {
@@ -73,6 +145,7 @@ using ::testing::ElementsAreArray;
 using Options = PooledHeapBufferAllocator::Options;
 using Peer = PooledHeapBufferAllocatorTestPeer;
 using Stats = PooledHeapBufferAllocator::Stats;
+using TcmallocBypassPolicy = PooledHeapBufferAllocator::TcmallocBypassPolicy;
 
 #if defined(ABSL_HAVE_ADDRESS_SANITIZER) ||                              \
     defined(ABSL_HAVE_HWADDRESS_SANITIZER) ||                            \
@@ -88,12 +161,15 @@ struct TestOptions {
   size_t max_cached_bytes = 32 * 1024;
   size_t min_pooled_bytes = 1024;
   size_t max_block_bytes = 16 * 1024;
+  absl::Duration idle_ttl = absl::Seconds(30);
 };
 
 Options MakeTestOptions(TestOptions opts = {}) {
   return {.max_cached_bytes = opts.max_cached_bytes,
           .min_pooled_bytes = opts.min_pooled_bytes,
-          .max_block_bytes = opts.max_block_bytes};
+          .max_block_bytes = opts.max_block_bytes,
+          .tcmalloc_bypass_policy = TcmallocBypassPolicy::kNeverBypass,
+          .idle_ttl = opts.idle_ttl};
 }
 
 AssertionResult CheckAligned(const MutableBuffer& buf, size_t expected_size) {
@@ -134,9 +210,18 @@ TEST(PooledHeapBufferAllocatorTest, EnforcesClosedBaseClassAndDefaultOptions) {
   EXPECT_EQ(defaults.max_cached_bytes, 256u * 1024u * 1024u);
   EXPECT_EQ(defaults.min_pooled_bytes, 4u * 1024u * 1024u);
   EXPECT_EQ(defaults.max_block_bytes, 256u * 1024u * 1024u);
+  EXPECT_EQ(defaults.tcmalloc_bypass_policy,
+            TcmallocBypassPolicy::kBypassWhenNotReleasing);
+  EXPECT_EQ(defaults.idle_ttl, absl::Seconds(30));
 
   const PooledHeapBufferAllocator default_pool;
-  EXPECT_TRUE(CheckStats(default_pool, {.bypassed = kSanitizerBypassActive}));
+  const bool expected_bypass =
+      kSanitizerBypassActive ||
+      (Peer::IsTcmallocActive() &&
+       Peer::TcmallocBackgroundReleaseBytesPerSec() == 0);
+  EXPECT_TRUE(CheckStats(default_pool, {.bypassed = expected_bypass}));
+
+  // Public constructor with kNeverBypass still honors real sanitizer bypass.
   const PooledHeapBufferAllocator public_pool(MakeTestOptions());
   EXPECT_EQ(public_pool.GetStats().bypassed, kSanitizerBypassActive);
 }
@@ -151,6 +236,12 @@ TEST(PooledHeapBufferAllocatorTest, BypassesOnDisabledOrInvalidOptions) {
            MakeTestOptions({.max_cached_bytes = 2048,
                             .min_pooled_bytes = 4096,
                             .max_block_bytes = 8192}),
+           MakeTestOptions({.max_cached_bytes = 8192,
+                            .max_block_bytes = 4096,
+                            .idle_ttl = absl::ZeroDuration()}),
+           MakeTestOptions({.max_cached_bytes = 8192,
+                            .max_block_bytes = 4096,
+                            .idle_ttl = -absl::Seconds(1)}),
        }) {
     const PooledHeapBufferAllocator pool = Peer::Create(opts);
     EXPECT_TRUE(pool.GetStats().bypassed);
@@ -160,6 +251,7 @@ TEST(PooledHeapBufferAllocatorTest, BypassesOnDisabledOrInvalidOptions) {
     }
     EXPECT_TRUE(
         CheckStats(pool, {.bypassed = true, .uncached_allocations = 1}));
+    EXPECT_EQ(pool.TrimIdle(), 0u);
     EXPECT_EQ(pool.TrimAll(), 0u);
   }
 }
@@ -324,6 +416,105 @@ TEST(PooledHeapBufferAllocatorTest,
 }
 
 TEST(PooledHeapBufferAllocatorTest,
+     TrimAllAndInfiniteAndSaturatedTtlManageRetentionDeterministically) {
+  const PooledHeapBufferAllocator inf_pool =
+      Peer::Create(MakeTestOptions({.idle_ttl = absl::InfiniteDuration()}));
+  {
+    ASSERT_OK_AND_ASSIGN(MutableBuffer buf, inf_pool.Allocate(4096));
+    EXPECT_TRUE(CheckAligned(buf, 4096));
+  }
+  EXPECT_EQ(inf_pool.TrimIdle(), 0u);
+  EXPECT_EQ(inf_pool.GetStats().cached_bytes, 4096u);
+  EXPECT_EQ(inf_pool.TrimAll(), 4096u);
+  EXPECT_TRUE(CheckStats(inf_pool, {.cache_misses = 1}));
+
+  // Finite 1000-year TTL saturates `std::chrono::nanoseconds` cleanly.
+  const PooledHeapBufferAllocator sat_pool =
+      Peer::Create(MakeTestOptions({.idle_ttl = absl::Hours(24 * 365 * 1000)}));
+  {
+    ASSERT_OK_AND_ASSIGN(MutableBuffer buf, sat_pool.Allocate(4096));
+    EXPECT_TRUE(CheckAligned(buf, 4096));
+  }
+  EXPECT_EQ(sat_pool.TrimIdle(), 0u);
+  EXPECT_EQ(sat_pool.GetStats().cached_bytes, 4096u);
+  EXPECT_EQ(sat_pool.TrimAll(), 4096u);
+
+  // Deterministic `TrimIdle()` and opportunistic expiry with manual clock.
+  absl::Duration manual_now = absl::ZeroDuration();
+  const PooledHeapBufferAllocator manual_pool = Peer::CreateWithManualClock(
+      MakeTestOptions({.idle_ttl = absl::Milliseconds(10)}), &ReadManualClock,
+      &manual_now, /*enable_sleeper=*/false);
+  {
+    ASSERT_OK_AND_ASSIGN(MutableBuffer old_a, manual_pool.Allocate(4096));
+    ASSERT_OK_AND_ASSIGN(MutableBuffer old_b, manual_pool.Allocate(4096));
+    EXPECT_TRUE(CheckAligned(old_a, 4096));
+    EXPECT_TRUE(CheckAligned(old_b, 4096));
+  }
+  manual_now = absl::Milliseconds(6);
+  {
+    ASSERT_OK_AND_ASSIGN(MutableBuffer buf, manual_pool.Allocate(2048));
+    EXPECT_TRUE(CheckAligned(buf, 2048));
+  }
+  EXPECT_TRUE(CheckStats(
+      manual_pool,
+      {.cached_bytes = 10 * 1024, .cached_blocks = 3, .cache_misses = 3}));
+
+  manual_now = absl::Milliseconds(9);
+  EXPECT_EQ(manual_pool.TrimIdle(), 0u);
+  EXPECT_EQ(manual_pool.GetStats().cached_blocks, 3u);
+
+  manual_now = absl::Milliseconds(10);
+  EXPECT_EQ(manual_pool.TrimIdle(), 8u * 1024u);
+  EXPECT_EQ(manual_pool.GetStats().cached_bytes, 2048u);
+  EXPECT_EQ(manual_pool.GetStats().cached_blocks, 1u);
+
+  manual_now = absl::Milliseconds(16);
+  EXPECT_EQ(manual_pool.TrimIdle(), 2048u);
+  EXPECT_EQ(manual_pool.GetStats().cached_bytes, 0u);
+
+  // Opportunistic expiry on AcquireBlock (evicts expired entry before pop).
+  ASSERT_OK(manual_pool.Allocate(4096));
+  const Stats before_acquire = manual_pool.GetStats();
+  manual_now = absl::Milliseconds(26);
+  {
+    ASSERT_OK_AND_ASSIGN(MutableBuffer trigger, manual_pool.Allocate(4096));
+    EXPECT_TRUE(trigger.valid());
+    EXPECT_TRUE(CheckStats(manual_pool,
+                           {.cache_hits = before_acquire.cache_hits,
+                            .cache_misses = before_acquire.cache_misses + 1}));
+  }
+  EXPECT_EQ(manual_pool.TrimAll(), 4096u);
+
+  // Opportunistic expiry on BlockCache::Insert when a newer block returns.
+  manual_now = absl::Milliseconds(30);
+  {
+    ASSERT_OK_AND_ASSIGN(MutableBuffer fresh_return,
+                         manual_pool.Allocate(2048));
+    ASSERT_OK_AND_ASSIGN(MutableBuffer stale_entry, manual_pool.Allocate(4096));
+    stale_entry = MutableBuffer();  // Expires at t=40ms.
+    EXPECT_EQ(manual_pool.GetStats().cached_bytes, 4096u);
+    manual_now = absl::Milliseconds(40);
+    fresh_return = MutableBuffer();  // Evicts expired 4096, caches 2048.
+  }
+  EXPECT_EQ(manual_pool.GetStats().cached_blocks, 1u);
+  EXPECT_EQ(manual_pool.GetStats().cached_bytes, 2048u);
+}
+
+TEST(PooledHeapBufferAllocatorTest,
+     BackgroundSleeperReclaimsIdleBlocksAcrossMultipleCycles) {
+  const PooledHeapBufferAllocator pool =
+      Peer::Create(MakeTestOptions({.idle_ttl = absl::Milliseconds(40)}));
+  for (int cycle = 0; cycle < 2; ++cycle) {
+    {
+      ASSERT_OK_AND_ASSIGN(MutableBuffer buf, pool.Allocate(4096));
+      EXPECT_TRUE(CheckAligned(buf, 4096));
+    }
+    EXPECT_TRUE(WaitUntilCachedBytesReaches(pool, 0, absl::Seconds(5)));
+    EXPECT_EQ(pool.GetStats().cached_blocks, 0u);
+  }
+}
+
+TEST(PooledHeapBufferAllocatorTest,
      WorksWithBufferFactoryHelpersAndOutlivesPoolDestruction) {
   const PooledHeapBufferAllocator pool = Peer::Create(MakeTestOptions());
   const std::vector<uint8_t> payload(4096, 0xAB);
@@ -388,7 +579,7 @@ TEST(PooledHeapBufferAllocatorTest,
 
 TEST(PooledHeapBufferAllocatorTest,
      ConcurrentAllocateFreezeSliceAndReleaseIsThreadSafe) {
-  const Options opts = MakeTestOptions();
+  const Options opts = MakeTestOptions({.idle_ttl = absl::Milliseconds(20)});
   const PooledHeapBufferAllocator pool = Peer::Create(opts);
   constexpr int kNumThreads = 8;
   constexpr int kIterations = 150;
@@ -417,6 +608,9 @@ TEST(PooledHeapBufferAllocatorTest,
         if (!slice.valid() || slice.data()[0] != tag) {
           failures.fetch_add(1, std::memory_order_relaxed);
         }
+        if (i % 25 == 0) {
+          pool.TrimIdle();
+        }
         if (i % 50 == 0) {
           static_cast<void>(pool.GetStats());
           pool.TrimAll();
@@ -439,9 +633,9 @@ TEST(PooledHeapBufferAllocatorTest,
   constexpr int kRounds = 12;
   constexpr int kNumThreads = 6;
   constexpr int kBuffersPerThread = 8;
+  const Options opts = MakeTestOptions({.idle_ttl = absl::Milliseconds(20)});
   for (int round = 0; round < kRounds; ++round) {
-    std::unique_ptr<PooledHeapBufferAllocator> pool =
-        Peer::MakeUnique(MakeTestOptions());
+    std::unique_ptr<PooledHeapBufferAllocator> pool = Peer::MakeUnique(opts);
     ASSERT_OK(pool->Allocate(4096));
     absl::Barrier all_allocated(kNumThreads + 1);
     std::atomic<int> failures{0};
@@ -470,6 +664,106 @@ TEST(PooledHeapBufferAllocatorTest,
     }
     EXPECT_EQ(failures.load(std::memory_order_relaxed), 0);
   }
+}
+
+TEST(PooledHeapBufferAllocatorTest,
+     AutoTcmallocPolicyEvaluatesReleaseRateLazilyOnFirstAllocate) {
+  FakeTcmallocProbeState probe{.active = false,
+                               .release_rate_bytes_per_sec = 0};
+  Options opts = MakeTestOptions();
+  opts.tcmalloc_bypass_policy = TcmallocBypassPolicy::kBypassWhenNotReleasing;
+
+  // 1. glibc (TCMalloc inactive): pooling stays active.
+  {
+    const PooledHeapBufferAllocator pool = Peer::CreateWithTcmallocProbe(
+        opts, &ReadFakeTcmallocActive, &ReadFakeTcmallocReleaseRate, &probe);
+    EXPECT_FALSE(pool.GetStats().bypassed);
+    {
+      ASSERT_OK_AND_ASSIGN(MutableBuffer buf, pool.Allocate(2048));
+      EXPECT_TRUE(CheckAligned(buf, 2048));
+    }
+    EXPECT_TRUE(CheckStats(
+        pool, {.cached_bytes = 2048, .cached_blocks = 1, .cache_misses = 1}));
+  }
+
+  // 2. Non-releasing TCMalloc (rate == 0): bypasses and stays frozen even if
+  // release rate becomes non-zero after first Allocate().
+  probe = {.active = true, .release_rate_bytes_per_sec = 0};
+  {
+    const PooledHeapBufferAllocator pool = Peer::CreateWithTcmallocProbe(
+        opts, &ReadFakeTcmallocActive, &ReadFakeTcmallocReleaseRate, &probe);
+    EXPECT_TRUE(pool.GetStats().bypassed);
+    {
+      ASSERT_OK_AND_ASSIGN(MutableBuffer buf, pool.Allocate(2048));
+      EXPECT_TRUE(CheckAligned(buf, 2048));
+    }
+    EXPECT_TRUE(
+        CheckStats(pool, {.bypassed = true, .uncached_allocations = 1}));
+
+    probe.release_rate_bytes_per_sec = 25 * 1024 * 1024;
+    EXPECT_TRUE(pool.GetStats().bypassed);
+    {
+      ASSERT_OK_AND_ASSIGN(MutableBuffer buf, pool.Allocate(2048));
+      EXPECT_TRUE(CheckAligned(buf, 2048));
+    }
+    EXPECT_TRUE(
+        CheckStats(pool, {.bypassed = true, .uncached_allocations = 2}));
+  }
+
+  // 3. Lazy evaluation: pool constructed before `main()` enables 25 MiB/s
+  // release sees the updated rate on first Allocate() (even after GetStats())
+  // and freezes pooling afterward.
+  probe = {.active = true, .release_rate_bytes_per_sec = 0};
+  {
+    const PooledHeapBufferAllocator pool = Peer::CreateWithTcmallocProbe(
+        opts, &ReadFakeTcmallocActive, &ReadFakeTcmallocReleaseRate, &probe);
+    EXPECT_TRUE(pool.GetStats().bypassed);
+    probe.release_rate_bytes_per_sec = 25 * 1024 * 1024;
+    EXPECT_FALSE(pool.GetStats().bypassed);
+    {
+      ASSERT_OK_AND_ASSIGN(MutableBuffer buf, pool.Allocate(2048));
+      EXPECT_TRUE(CheckAligned(buf, 2048));
+    }
+    EXPECT_TRUE(CheckStats(
+        pool, {.cached_bytes = 2048, .cached_blocks = 1, .cache_misses = 1}));
+
+    probe.release_rate_bytes_per_sec = 0;
+    EXPECT_FALSE(pool.GetStats().bypassed);
+    {
+      ASSERT_OK_AND_ASSIGN(MutableBuffer buf, pool.Allocate(2048));
+      EXPECT_TRUE(CheckAligned(buf, 2048));
+    }
+    EXPECT_TRUE(CheckStats(pool, {.cached_bytes = 2048,
+                                  .cached_blocks = 1,
+                                  .cache_hits = 1,
+                                  .cache_misses = 1}));
+  }
+
+  // 4. `kBypassAlways` bypasses only when TCMalloc is active; `kNeverBypass`
+  // pools even when TCMalloc is non-releasing.
+  probe = {.active = true, .release_rate_bytes_per_sec = 25 * 1024 * 1024};
+  Options always_opts = opts;
+  always_opts.tcmalloc_bypass_policy = TcmallocBypassPolicy::kBypassAlways;
+  EXPECT_TRUE(
+      Peer::CreateWithTcmallocProbe(always_opts, &ReadFakeTcmallocActive,
+                                    &ReadFakeTcmallocReleaseRate, &probe)
+          .GetStats()
+          .bypassed);
+  probe = {.active = false, .release_rate_bytes_per_sec = 0};
+  EXPECT_FALSE(
+      Peer::CreateWithTcmallocProbe(always_opts, &ReadFakeTcmallocActive,
+                                    &ReadFakeTcmallocReleaseRate, &probe)
+          .GetStats()
+          .bypassed);
+
+  probe = {.active = true, .release_rate_bytes_per_sec = 0};
+  Options never_opts = opts;
+  never_opts.tcmalloc_bypass_policy = TcmallocBypassPolicy::kNeverBypass;
+  EXPECT_FALSE(
+      Peer::CreateWithTcmallocProbe(never_opts, &ReadFakeTcmallocActive,
+                                    &ReadFakeTcmallocReleaseRate, &probe)
+          .GetStats()
+          .bypassed);
 }
 
 }  // namespace

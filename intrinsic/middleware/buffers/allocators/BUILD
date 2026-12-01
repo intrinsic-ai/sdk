@@ -76,6 +76,7 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/synchronization",
+        "@abseil-cpp//absl/time",
     ],
 )
 
@@ -92,6 +93,7 @@ cc_test(
         "@abseil-cpp//absl/base:config",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/synchronization",
+        "@abseil-cpp//absl/time",
         "@com_google_cel_cpp//internal:testing_no_main",
         "@com_google_googletest//:gtest_main",
     ],

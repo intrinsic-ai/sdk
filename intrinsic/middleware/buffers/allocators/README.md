@@ -77,11 +77,16 @@ without changing caller signatures.
     (`:heap_buffer_allocator_test`).
 *   `pooled_heap_buffer_allocator.{h,cc}`: Opt-in bounded, thread-safe pooled
     host heap allocator (`:pooled_heap_buffer_allocator`) with quarter-octave
-    buckets (4 MiB floor, 256 MiB cap), LIFO reuse, oldest-first cap eviction,
-    `TrimAll()`, and `Stats` counters.
+    buckets (4 MiB floor, 256 MiB cap), LIFO reuse, oldest-first cap and
+    monotonic idle TTL eviction (`TrimIdle()`, `TrimAll()`, and a persistent
+    background eviction thread), `Stats` counters, and lazy runtime TCMalloc
+    bypass (`TcmallocBypassPolicy::kBypassWhenNotReleasing` bypasses only when
+    TCMalloc is active and its background page release rate is 0 bytes/sec).
 *   `pooled_heap_buffer_allocator_test.cc`: Unit tests for options, rvalue
-    rejection, alignment, LIFO reuse, eviction, outliving buffers, and TSan/ASan
-    concurrency races (`:pooled_heap_buffer_allocator_test`).
+    rejection, alignment, LIFO reuse, eviction, monotonic TTL and background
+    sleeper shrinking, outliving buffers, TSan/ASan concurrency races, and lazy
+    TCMalloc release-rate bypass policies
+    (`:pooled_heap_buffer_allocator_test`).
 
 ## Building and Testing
 
