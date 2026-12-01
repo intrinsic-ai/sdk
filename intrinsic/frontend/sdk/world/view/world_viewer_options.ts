@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {InjectionToken} from '@angular/core';
 import type * as three from 'three';
 
 /**
@@ -44,21 +43,3 @@ export const DEFAULT_WORLD_VIEWER_OPTIONS: WorldViewerOptions = {
   suppressRendering: false,
   noSoftwareRendering: false,
 };
-
-/**
- * Injection token for the world viewer options. Provide it at the application
- * level to override the defaults, e.g.:
- *
- * ```ts
- * providers: [
- *   {
- *     provide: WORLD_VIEWER_OPTIONS,
- *     useValue: {...DEFAULT_WORLD_VIEWER_OPTIONS, showFps: true},
- *   },
- * ]
- * ```
- */
-export const WORLD_VIEWER_OPTIONS = new InjectionToken<WorldViewerOptions>(
-  'WorldViewerOptions',
-  {providedIn: 'root', factory: () => DEFAULT_WORLD_VIEWER_OPTIONS},
-);
