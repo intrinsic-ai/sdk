@@ -58,6 +58,7 @@ go_library(
         "//intrinsic/assets:cmdutils",
         "//intrinsic/assets/errors:report",
         "//intrinsic/assets/proto:asset_deployment_go_proto",
+        "//intrinsic/assets/proto/v1:solution_validation_policy_go_proto",
         "//intrinsic/tools/inctl/util:agents",
         "//intrinsic/tools/inctl/util:color",
         "//intrinsic/util/grpc:lroutil",

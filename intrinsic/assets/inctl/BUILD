@@ -190,6 +190,7 @@ go_library(
         "//intrinsic/assets:idutils",
         "//intrinsic/assets/errors:report",
         "//intrinsic/assets/proto:installed_assets_go_proto",
+        "//intrinsic/assets/proto/v1:solution_validation_policy_go_proto",
         "//intrinsic/tools/inctl/util:color",
         "//intrinsic/util/grpc:lroutil",
         "//intrinsic/util/status:extstatus",
