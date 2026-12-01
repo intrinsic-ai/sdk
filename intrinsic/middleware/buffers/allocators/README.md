@@ -87,6 +87,10 @@ without changing caller signatures.
     sleeper shrinking, outliving buffers, TSan/ASan concurrency races, and lazy
     TCMalloc release-rate bypass policies
     (`:pooled_heap_buffer_allocator_test`).
+*   `pooled_heap_buffer_allocator_model_test.cc`: Fixed-seed shadow-cache
+    stateful model check across 7 option profiles, cross-thread slice handoff
+    and live-sleeper concurrency soak, and barriered lazy-init/teardown race
+    tests (`:pooled_heap_buffer_allocator_model_test`).
 
 ## Building and Testing
 
