@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {NgZone, isDevMode} from '@angular/core';
+import {isDevMode} from '@angular/core';
 import * as three from 'three';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -22,6 +22,10 @@ import {OBJLoader} from 'three/examples/jsm/loaders/OBJLoader.js';
 
 import {LocalShape, Primitive} from '../model/geometry';
 import {isMesh} from '../utils/three_typechecks';
+import {
+  type RunOutsideChangeDetection,
+  runDirectly,
+} from './run_outside_change_detection';
 import * as shapes from './shapes';
 
 /**
@@ -100,10 +104,13 @@ export class GeometryLoaderService {
   private readonly gltfLoader: GLTFLoader;
 
   /**
-   * @param ngZone Zone that the loaders run outside of, so that parsing doesn't
-   *     trigger change detection.
+   * @param runOutsideChangeDetection If set, runs the loaders outside of the
+   *     host app's change detection, so that parsing doesn't trigger it.
+   *     Defaults to running them directly.
    */
-  constructor(private readonly ngZone: NgZone) {
+  constructor(
+    private readonly runOutsideChangeDetection: RunOutsideChangeDetection = runDirectly,
+  ) {
     this.gltfLoader = new GLTFLoader();
     const decoder = new DRACOLoader();
     // NOTE: this path need to be set correcty by the application at run time.
@@ -117,15 +124,13 @@ export class GeometryLoaderService {
     return new Promise((resolve, reject) => {
       // Schedules asynchronous GTLF parsing to not trigger Angular's change
       // detection when the event finishes.
-      this.ngZone.runOutsideAngular(() => {
+      this.runOutsideChangeDetection(() => {
         this.gltfLoader.parse(
           data,
           '',
           // Called when the resource is loaded
           (gltf) => {
-            this.ngZone.run(() => {
-              resolve(shapes.createIntrVisuals(gltf.scene));
-            });
+            resolve(shapes.createIntrVisuals(gltf.scene));
           },
           // Called when loading has errors
           (error) => {
@@ -134,9 +139,7 @@ export class GeometryLoaderService {
                 'An error happened while parsing gltf data from memory!',
               );
             }
-            this.ngZone.run(() => {
-              reject(error);
-            });
+            reject(error);
           },
         );
       });
@@ -178,7 +181,7 @@ export class GeometryLoaderService {
     textures?: Map<string, File>,
   ): Promise<three.Object3D> {
     return new Promise((resolve) => {
-      this.ngZone.runOutsideAngular(() => {
+      this.runOutsideChangeDetection(() => {
         const manager = new three.LoadingManager();
         const objLoader = new OBJLoader();
         const texLoader = new LocalTextureLoader(textures);
@@ -205,9 +208,7 @@ export class GeometryLoaderService {
           }
         });
         void texLoader.getResolved().then(() => {
-          this.ngZone.run(() => {
-            resolve(obj);
-          });
+          resolve(obj);
         });
       });
     });

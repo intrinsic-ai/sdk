@@ -34,6 +34,7 @@ ts_project(
         "pointer_router.ts",
         "renderer.ts",
         "rigid_object_target.ts",
+        "run_outside_change_detection.ts",
         "scene_updater.ts",
         "shapes.ts",
         "signals.ts",

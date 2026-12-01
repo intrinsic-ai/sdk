@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {EffectRef, Injector, NgZone, Signal, computed} from '@angular/core';
+import {EffectRef, Injector, Signal, computed} from '@angular/core';
 import {explicitEffect} from '@intrinsic-ai/angular/signals';
 import {Observable, Subject, Subscription, merge} from 'rxjs';
 import {takeWhile} from 'rxjs/operators';
@@ -41,6 +41,10 @@ import {
   CAMERA_NEAR_PLANE,
   ENVIRONMENT_ROTATION,
 } from './renderer';
+import {
+  type RunOutsideChangeDetection,
+  runDirectly,
+} from './run_outside_change_detection';
 import {FrameAxes, SceneHelper} from './shapes';
 import {IntrVisualMesh, IntrVisualPoints} from './shapes';
 import {Transformer} from './transformer';
@@ -225,7 +229,9 @@ export interface ViewControllerDeps {
   pickerManager: PickerManager;
   objectStateManager: ObjectStateManager;
   worldRendererService: WorldRendererService;
-  ngZone: NgZone;
+  // If set, runs the rendering outside of the host app's change detection.
+  // Defaults to running it directly.
+  runOutsideChangeDetection?: RunOutsideChangeDetection;
   // Injector used to create the view controller's effects.
   injector: Injector;
 }
@@ -310,7 +316,7 @@ export class ViewController {
 
   private readonly container: HTMLElement;
   private readonly injector: Injector;
-  private readonly ngZone: NgZone;
+  private readonly runOutsideChangeDetection: RunOutsideChangeDetection;
   private readonly worldRendererService: WorldRendererService;
   private readonly pickerManager: PickerManager;
   // The effects created by this view controller. Destroyed on dispose.
@@ -335,7 +341,8 @@ export class ViewController {
     this.camera = deps.camera;
     this.container = deps.container;
     this.injector = deps.injector;
-    this.ngZone = deps.ngZone;
+    this.runOutsideChangeDetection =
+      deps.runOutsideChangeDetection ?? runDirectly;
     this.worldRendererService = deps.worldRendererService;
     this.pickerManager = deps.pickerManager;
     this.worldScene = new WorldScene({
@@ -520,7 +527,7 @@ export class ViewController {
         if (!showGimbal) return;
         const viewWidgetCanvas = createViewWidgetCanvas();
         this.container.appendChild(viewWidgetCanvas);
-        const viewWidget = this.ngZone.runOutsideAngular(
+        const viewWidget = this.runOutsideChangeDetection(
           () =>
             new ViewWidget(viewWidgetCanvas, camera, this.worldRendererService),
         );
@@ -1035,7 +1042,7 @@ export class ViewController {
       }
     }
 
-    this.ngZone.runOutsideAngular(() => {
+    this.runOutsideChangeDetection(() => {
       this.frameCallbackHandle = requestAnimationFrame(() => {
         this.mainLoop();
       });

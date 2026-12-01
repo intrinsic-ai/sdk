@@ -16,7 +16,6 @@ import type {
   EffectCleanupRegisterFn,
   EffectRef,
   Injector,
-  NgZone,
   Signal,
 } from '@angular/core';
 import {computed, signal} from '@angular/core';
@@ -31,6 +30,7 @@ import type {IntrinsicCamera} from './camera';
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';
 import {RigidObjectTarget} from './rigid_object_target';
+import type {RunOutsideChangeDetection} from './run_outside_change_detection';
 import {SceneHelper} from './shapes';
 import type {Transformer} from './transformer';
 import {UserInputModeManager} from './user_input_mode_manager';
@@ -94,8 +94,10 @@ export interface WorldViewerDeps {
   worldRendererService: WorldRendererService;
   // Application-wide world viewer options.
   options: WorldViewerOptions;
-  // Zone used to run rendering and event handling outside Angular.
-  ngZone: NgZone;
+  // If set, runs rendering and other continuous work outside of the host app's
+  // change detection, see `RunOutsideChangeDetection`. Defaults to running it
+  // directly.
+  runOutsideChangeDetection?: RunOutsideChangeDetection;
   // Injector used to create the viewer's effects.
   injector: Injector;
 }
@@ -266,7 +268,7 @@ export class WorldViewer {
       objectStateManager: this.objectStateManager,
       worldRendererService: deps.worldRendererService,
       showFps: signal(deps.options.showFps).asReadonly(),
-      ngZone: deps.ngZone,
+      runOutsideChangeDetection: deps.runOutsideChangeDetection,
       injector: this.injector,
     });
 

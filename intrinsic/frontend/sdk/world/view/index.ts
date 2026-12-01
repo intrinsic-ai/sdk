@@ -31,6 +31,7 @@ export * from './picker_manager';
 export * from './pointer_router';
 export * from './renderer';
 export * from './rigid_object_target';
+export * from './run_outside_change_detection';
 export * from './scene_updater';
 export * from './shapes';
 export * from './signals';
