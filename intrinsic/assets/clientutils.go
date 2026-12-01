@@ -23,7 +23,6 @@ import (
 
 	"intrinsic/assets/baseclientutils"
 	"intrinsic/assets/cmdutils"
-	"intrinsic/config/environments"
 	"intrinsic/kubernetes/acl/identity"
 	"intrinsic/tools/inctl/auth/auth"
 
@@ -126,21 +125,25 @@ type DialCatalogOptions struct {
 
 func dialCatalogOptions(ctx context.Context, opts DialCatalogOptions) (context.Context, []grpc.DialOption, string, error) {
 	credProject := opts.Project
-	if credProject == "" && opts.Org != "" {
+	var orgEnv string
+	if opts.Org != "" {
 		info, err := getOrgInfo(opts.Org)
 		if err != nil {
 			return nil, nil, "", fmt.Errorf("cannot resolve organization %q: %w", opts.Org, err)
 		}
-		credProject = info.Project
-	}
-	env := opts.Env
-	if env == "" {
-		if credProject != "" {
-			env = environments.FromAnyProject(credProject)
-		} else {
-			env = environments.Prod
+		if credProject == "" {
+			credProject = info.Project
+		}
+		if opts.Project == "" || opts.Project == info.Project {
+			orgEnv = info.Environment
 		}
 	}
+
+	env := opts.Env
+	if env == "" && auth.IsValidEnv(orgEnv) {
+		env = orgEnv
+	}
+	env = auth.NewStore().ResolveEnv(env, "", credProject)
 
 	address, err := resolveCatalogAddress(resolveCatalogAddressOptions{
 		Address: opts.Address,
@@ -189,16 +192,6 @@ func ResolveCatalogProject(project string) string {
 	return project
 }
 
-// GetAssetCatalogProject returns the AssetCatalog project that the specified project uses.
-func GetAssetCatalogProject(project string) string {
-	// Check whether this is an asset project.
-	if strings.HasPrefix(project, "intrinsic-assets-") {
-		return project
-	}
-
-	return environments.AssetsProjectFromProject(project)
-}
-
 type resolveCatalogAddressOptions struct {
 	Address string
 	Env     string
@@ -209,13 +202,11 @@ func resolveCatalogAddress(opts resolveCatalogAddressOptions) (string, error) {
 	if opts.Address != "" {
 		return opts.Address, nil
 	}
-	env := opts.Env
-	if env == "" {
-		env = environments.Prod
-	}
-	domain := environments.AssetsDomain(env)
+
+	env := auth.DefaultStore.ResolveEnv(opts.Env, "", "")
+	domain := auth.AssetsDomain(env)
 	if domain == "" {
-		return "", fmt.Errorf("unknown environment %q; must be one of %s", env, strings.Join(environments.All, ", "))
+		return "", fmt.Errorf("unknown environment %q; must be one of %s", env, strings.Join(auth.AllEnvs, ", "))
 	}
 	return fmt.Sprintf("dns:///%s:443", domain), nil
 }
@@ -233,12 +224,17 @@ type getDialContextOptionsOptions struct {
 	CredProject    string
 }
 
+func isGlobalProject(project string) bool {
+	return false
+}
+
 // getDialContextOptions returns metadata for dialing a gRPC connection to a cloud/on-prem cluster.
 //
 // It uses the provided ctx to manage the lifecycle of connection created. ctx may be modified, so
 // the caller should use the returned context instead.
 func getDialContextOptions(ctx context.Context, opts getDialContextOptionsOptions) (context.Context, []grpc.DialOption, error) {
 	credProject := opts.CredProject
+	var orgEnv string
 	if opts.CredOrg != "" {
 		info, err := getOrgInfo(opts.CredOrg)
 		if err != nil {
@@ -248,8 +244,11 @@ func getDialContextOptions(ctx context.Context, opts getDialContextOptionsOption
 		if credProject == "" {
 			credProject = info.Project
 		}
+		if opts.CredProject == "" || opts.CredProject == info.Project {
+			orgEnv = info.Environment
+		}
 		computeProject := info.Project
-		if computeProject == "" && opts.CredProject != "" && !environments.IsGlobalProject(opts.CredProject) {
+		if computeProject == "" && opts.CredProject != "" && !isGlobalProject(opts.CredProject) {
 			computeProject = opts.CredProject
 		}
 		identityOpts := []identity.Option{identity.WithOptionalOrg(info.Organization)}
@@ -261,15 +260,22 @@ func getDialContextOptions(ctx context.Context, opts getDialContextOptionsOption
 			return nil, nil, err
 		}
 	}
+
 	resolvedEnv := opts.Env
 	if resolvedEnv == "" {
-		switch {
-		case opts.ClusterProject != "":
-			resolvedEnv = environments.FromAnyProject(opts.ClusterProject)
-		case credProject != "":
-			resolvedEnv = environments.FromAnyProject(credProject)
-		default:
-			resolvedEnv = environments.Prod
+		store := auth.NewStore()
+		if opts.ClusterProject != "" {
+			if env, ok := store.LookupProjectEnv(opts.ClusterProject); ok {
+				resolvedEnv = env
+			} else if opts.ClusterProject == credProject && auth.IsValidEnv(orgEnv) {
+				resolvedEnv = orgEnv
+			}
+			resolvedEnv = store.ResolveEnv(resolvedEnv, "", "")
+		} else {
+			if auth.IsValidEnv(orgEnv) {
+				resolvedEnv = orgEnv
+			}
+			resolvedEnv = store.ResolveEnv(resolvedEnv, "", credProject)
 		}
 	}
 
@@ -304,22 +310,24 @@ func getDialContextOptions(ctx context.Context, opts getDialContextOptionsOption
 }
 
 func getOrgInfo(org string) (auth.OrgInfo, error) {
-	// Try first to parse the org and project directly from the org string, so we don't read the
-	// org info from disk unless we need to.
-	orgAndProject := strings.Split(org, "@")
-	if len(orgAndProject) == 2 {
-		return auth.OrgInfo{
-			Organization: orgAndProject[0],
-			Project:      orgAndProject[1],
-		}, nil
-	}
-
+	orgName, project, hasProject := strings.Cut(org, "@")
 	info, err := auth.NewStore().ReadOrgInfo(org)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return auth.OrgInfo{Organization: org}, nil
+		if errors.Is(err, fs.ErrNotExist) || hasProject {
+			return auth.OrgInfo{
+				Organization: orgName,
+				Project:      project,
+			}, nil
 		}
 		return auth.OrgInfo{}, err
+	}
+	if info.Organization == "" {
+		info.Organization = orgName
+	} else {
+		info.Organization, _, _ = strings.Cut(info.Organization, "@")
+	}
+	if info.Project == "" {
+		info.Project = project
 	}
 	return info, nil
 }
@@ -340,9 +348,6 @@ func getPerRPCCredentials(opts getPerRPCCredentialsOptions) (credentials.PerRPCC
 		cfg, err := store.GetEnvConfiguration(opts.Env)
 		if errors.Is(err, fs.ErrNotExist) {
 			fallbackProject := opts.CredProject
-			if fallbackProject == "" {
-				fallbackProject = environments.AssetsProject(opts.Env)
-			}
 			if fallbackProject != "" {
 				cfg, err = store.GetProjectConfiguration(fallbackProject)
 			}
