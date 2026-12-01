@@ -25,8 +25,6 @@ import (
 	"os"
 	"time"
 
-	"intrinsic/config/environments"
-
 	backoff "github.com/cenkalti/backoff/v4"
 )
 
@@ -71,7 +69,7 @@ func ExchangeIDToken(ctx context.Context, cl *http.Client, env, apiKey string) (
 	// Token exchange uses the HTTP/JSON gRPC-gateway (/api/v1/accountstokens:idtoken)
 	// hosted on the portal domain (flowstate*.intrinsic.ai), which proxies requests
 	// to AccountsTokensService in the accounts service.
-	portal := environments.PortalDomain(env)
+	portal := PortalDomain(env)
 	if portal == "" {
 		return "", fmt.Errorf("unknown environment %q", env)
 	}

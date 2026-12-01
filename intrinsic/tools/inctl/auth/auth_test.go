@@ -17,10 +17,12 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -652,4 +654,448 @@ func TestWriteJSONFile(t *testing.T) {
 	if len(entries) != 1 || entries[0].Name() != "config.json" {
 		t.Errorf("unexpected directory entries: %v", entries)
 	}
+}
+
+func TestStore_ProjectEnvIndexAndOrgInfoEnvironment(t *testing.T) {
+	store := newStoreForTest(t)
+
+	// Unknown project defaults to prod.
+	if got, ok := store.LookupProjectEnv("unknown-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(unknown-proj) = (%q, %v), want (\"\", false)", got, ok)
+	}
+	if got := store.ResolveProjectEnv("unknown-proj"); got != EnvProd {
+		t.Errorf("ResolveProjectEnv(unknown-proj) = %q, want %q", got, EnvProd)
+	}
+
+	// WriteOrgInfo with Environment persists both OrgInfo and the project->env index.
+	wantOrg := OrgInfo{Organization: "myorg@dev-proj", Project: "dev-proj", Environment: EnvDev}
+	if err := store.WriteOrgInfo(&wantOrg); err != nil {
+		t.Fatalf("WriteOrgInfo() failed: %v", err)
+	}
+	gotOrg, err := store.ReadOrgInfo("myorg@dev-proj")
+	if err != nil {
+		t.Fatalf("ReadOrgInfo() failed: %v", err)
+	}
+	if diff := cmp.Diff(wantOrg, gotOrg); diff != "" {
+		t.Errorf("ReadOrgInfo() diff (-want +got):\n%s", diff)
+	}
+	if got, ok := store.LookupProjectEnv("dev-proj"); !ok || got != EnvDev {
+		t.Errorf("LookupProjectEnv(dev-proj) = (%q, %v), want (%q, true)", got, ok, EnvDev)
+	}
+
+	// GetConfiguration uses the indexed environment token.
+	if err := store.UpsertEnvConfig(EnvDev, AliasDefaultToken, "dev-key"); err != nil {
+		t.Fatalf("UpsertEnvConfig(dev) failed: %v", err)
+	}
+	if err := store.UpsertEnvConfig(EnvProd, AliasDefaultToken, "prod-key"); err != nil {
+		t.Fatalf("UpsertEnvConfig(prod) failed: %v", err)
+	}
+	cfg, err := store.GetConfiguration("dev-proj")
+	if err != nil {
+		t.Fatalf("GetConfiguration(dev-proj) failed: %v", err)
+	}
+	cred, err := cfg.GetDefaultCredentials()
+	if err != nil {
+		t.Fatalf("GetDefaultCredentials() failed: %v", err)
+	}
+	if cred.APIKey != "dev-key" {
+		t.Errorf("GetConfiguration(dev-proj) APIKey = %q, want %q", cred.APIKey, "dev-key")
+	}
+
+	// RemoveAllKnownCredentials removes the index file as well.
+	if err := store.RemoveAllKnownCredentials(); err != nil {
+		t.Fatalf("RemoveAllKnownCredentials() failed: %v", err)
+	}
+	if got, ok := store.LookupProjectEnv("dev-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(dev-proj) after RemoveAllKnownCredentials = (%q, %v), want (\"\", false)", got, ok)
+	}
+}
+
+func TestEnvDomainHelpers(t *testing.T) {
+	for _, tc := range []struct {
+		env          string
+		valid        bool
+		wantPortal   string
+		wantAccounts string
+		wantAssets   string
+	}{
+		{EnvProd, true, "flowstate.intrinsic.ai", "accounts.intrinsic.ai", "assets.intrinsic.ai"},
+		{EnvStaging, true, "flowstate-qa.intrinsic.ai", "accounts-qa.intrinsic.ai", "assets-qa.intrinsic.ai"},
+		{EnvDev, true, "flowstate-dev.intrinsic.ai", "accounts-dev.intrinsic.ai", "assets-dev.intrinsic.ai"},
+		{"invalid", false, "", "", ""},
+	} {
+		if got := IsValidEnv(tc.env); got != tc.valid {
+			t.Errorf("IsValidEnv(%q) = %v, want %v", tc.env, got, tc.valid)
+		}
+		if got := PortalDomain(tc.env); got != tc.wantPortal {
+			t.Errorf("PortalDomain(%q) = %q, want %q", tc.env, got, tc.wantPortal)
+		}
+		if got := AccountsDomain(tc.env); got != tc.wantAccounts {
+			t.Errorf("AccountsDomain(%q) = %q, want %q", tc.env, got, tc.wantAccounts)
+		}
+		if got := AssetsDomain(tc.env); got != tc.wantAssets {
+			t.Errorf("AssetsDomain(%q) = %q, want %q", tc.env, got, tc.wantAssets)
+		}
+	}
+	if got, want := ComputeDomain("my-proj"), "www.endpoints.my-proj.cloud.goog"; got != want {
+		t.Errorf("ComputeDomain(my-proj) = %q, want %q", got, want)
+	}
+	if got := ComputeDomain(""); got != "" {
+		t.Errorf("ComputeDomain(\"\") = %q, want \"\"", got)
+	}
+}
+
+func TestStore_LookupProjectEnvFallbackResolver(t *testing.T) {
+	store := newStoreForTest(t)
+	t.Cleanup(func() {
+		RegisterProjectEnvResolver(nil)
+	})
+
+	var calls int
+	RegisterProjectEnvResolver(func(_ context.Context, project string) (string, error) {
+		calls++
+		switch project {
+		case "staging-proj":
+			return EnvStaging, nil
+		case "invalid-env-proj":
+			return "bogus", nil
+		default:
+			return "", errors.New("not found")
+		}
+	})
+
+	// Cache miss queries the fallback resolver and backfills projects.json.
+	if got, ok := store.LookupProjectEnv("staging-proj"); !ok || got != EnvStaging {
+		t.Fatalf("LookupProjectEnv(staging-proj) = (%q, %v), want (%q, true)", got, ok, EnvStaging)
+	}
+	if calls != 1 {
+		t.Fatalf("resolver called %d times, want 1", calls)
+	}
+
+	// Second lookup hits the local index without calling the resolver again.
+	if got, ok := store.LookupProjectEnv("staging-proj"); !ok || got != EnvStaging {
+		t.Fatalf("cached LookupProjectEnv(staging-proj) = (%q, %v), want (%q, true)", got, ok, EnvStaging)
+	}
+	if calls != 1 {
+		t.Fatalf("resolver called %d times after backfill, want 1", calls)
+	}
+
+	// Clearing the resolver still serves the backfilled local index entry.
+	RegisterProjectEnvResolver(nil)
+	if got, ok := store.LookupProjectEnv("staging-proj"); !ok || got != EnvStaging {
+		t.Fatalf("persisted LookupProjectEnv(staging-proj) = (%q, %v), want (%q, true)", got, ok, EnvStaging)
+	}
+
+	// Invalid env or resolver error returns ("", false) without persisting.
+	RegisterProjectEnvResolver(func(_ context.Context, project string) (string, error) {
+		if project == "invalid-env-proj" {
+			return "bogus", nil
+		}
+		return "", errors.New("lookup failed")
+	})
+	if got, ok := store.LookupProjectEnv("invalid-env-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(invalid-env-proj) = (%q, %v), want (\"\", false)", got, ok)
+	}
+	if got, ok := store.LookupProjectEnv("unknown-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(unknown-proj) = (%q, %v), want (\"\", false)", got, ok)
+	}
+	if got, ok := (*Store)(nil).LookupProjectEnv("staging-proj"); ok || got != "" {
+		t.Errorf("(*Store)(nil).LookupProjectEnv(staging-proj) = (%q, %v), want (\"\", false)", got, ok)
+	}
+}
+
+func TestStore_ResolveEnv(t *testing.T) {
+	store := newStoreForTest(t)
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "staging-org@staging-proj",
+		Project:      "staging-proj",
+		Environment:  EnvStaging,
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo() failed: %v", err)
+	}
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "legacy-org",
+		Project:      "staging-proj",
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo(legacy) failed: %v", err)
+	}
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "corrupt-org",
+		Project:      "corrupt-proj",
+		Environment:  "bogus",
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo(corrupt) failed: %v", err)
+	}
+	if err := store.SetProjectEnv("dev-proj", EnvDev); err != nil {
+		t.Fatalf("SetProjectEnv() failed: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		store   *Store
+		env     string
+		org     string
+		project string
+		want    string
+	}{
+		{
+			name:  "default_prod",
+			store: store,
+			want:  EnvProd,
+		},
+		{
+			name:  "nil_store_defaults_to_prod",
+			store: nil,
+			org:   "staging-org@staging-proj",
+			want:  EnvProd,
+		},
+		{
+			name:  "explicit_env_returned_verbatim",
+			store: store,
+			env:   "invalid-env",
+			org:   "staging-org@staging-proj",
+			want:  "invalid-env",
+		},
+		{
+			name:    "qualified_org_overrides_project_index",
+			store:   store,
+			org:     "staging-org@staging-proj",
+			project: "dev-proj",
+			want:    EnvStaging,
+		},
+		{
+			name:    "unqualified_org_matches_qualified_org_info",
+			store:   store,
+			org:     "staging-org",
+			project: "staging-proj",
+			want:    EnvStaging,
+		},
+		{
+			name:    "project_index",
+			store:   store,
+			project: "dev-proj",
+			want:    EnvDev,
+		},
+		{
+			name:  "legacy_org_info_resolves_via_stored_project",
+			store: store,
+			org:   "legacy-org",
+			want:  EnvStaging,
+		},
+		{
+			name:  "unstored_qualified_org_resolves_via_project_suffix",
+			store: store,
+			org:   "other-org@dev-proj",
+			want:  EnvDev,
+		},
+		{
+			name:    "explicit_project_overrides_legacy_org_project",
+			store:   store,
+			org:     "legacy-org",
+			project: "dev-proj",
+			want:    EnvDev,
+		},
+		{
+			name:    "ignores_invalid_stored_env_and_defaults_to_prod",
+			store:   store,
+			org:     "corrupt-org",
+			project: "corrupt-proj",
+			want:    EnvProd,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.store.ResolveEnv(tc.env, tc.org, tc.project); got != tc.want {
+				t.Errorf("ResolveEnv(%q, %q, %q) = %q, want %q", tc.env, tc.org, tc.project, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStore_ResolveEnv_BareOrgDoesNotOverrideDifferentProject(t *testing.T) {
+	store := newStoreForTest(t)
+
+	// Bare org file written by a prod login.
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "myorg",
+		Project:      "prod-proj",
+		Environment:  EnvProd,
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo(bare) failed: %v", err)
+	}
+	// Pre-migration qualified org file for a dev project (no Environment field yet).
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "myorg@dev-proj",
+		Project:      "dev-proj",
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo(qualified) failed: %v", err)
+	}
+	// Legacy qualified org file with neither Environment nor Project populated.
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "empty-org@dev-proj",
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo(empty-qualified) failed: %v", err)
+	}
+	// Bare org file whose stored project matches the requested project.
+	if err := store.WriteOrgInfo(&OrgInfo{
+		Organization: "bare-staging-org",
+		Project:      "bare-staging-proj",
+		Environment:  EnvStaging,
+	}); err != nil {
+		t.Fatalf("WriteOrgInfo(bare-staging) failed: %v", err)
+	}
+	if err := store.SetProjectEnv("dev-proj", EnvDev); err != nil {
+		t.Fatalf("SetProjectEnv(dev-proj) failed: %v", err)
+	}
+	if err := store.SetProjectEnv("other-dev-proj", EnvDev); err != nil {
+		t.Fatalf("SetProjectEnv(other-dev-proj) failed: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		org     string
+		project string
+		want    string
+	}{
+		{
+			name:    "legacy_qualified_org_does_not_fall_through_to_bare_org",
+			org:     "myorg",
+			project: "dev-proj",
+			want:    EnvDev,
+		},
+		{
+			name:    "missing_qualified_org_ignores_bare_org_for_different_project",
+			org:     "myorg",
+			project: "other-dev-proj",
+			want:    EnvDev,
+		},
+		{
+			name:    "bare_org_used_when_project_matches",
+			org:     "bare-staging-org",
+			project: "bare-staging-proj",
+			want:    EnvStaging,
+		},
+		{
+			name: "legacy_qualified_org_without_project_uses_suffix",
+			org:  "empty-org@dev-proj",
+			want: EnvDev,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := store.ResolveEnv("", tc.org, tc.project); got != tc.want {
+				t.Errorf("ResolveEnv(\"\", %q, %q) = %q, want %q", tc.org, tc.project, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStore_ProjectEnvMutationsAndCleanup(t *testing.T) {
+	store := newStoreForTest(t)
+
+	// Validation errors.
+	if err := store.SetProjectEnv("", EnvProd); err == nil {
+		t.Error("SetProjectEnv(\"\", prod) expected error, got nil")
+	}
+	if err := store.SetProjectEnv("my-proj", ""); err == nil {
+		t.Error("SetProjectEnv(my-proj, \"\") expected error, got nil")
+	}
+	if err := store.SetProjectEnv("my-proj", "qa"); err == nil {
+		t.Error("SetProjectEnv(my-proj, qa) expected error, got nil")
+	}
+
+	// JSON null and corrupt JSON in projects.json are handled safely without panic.
+	indexPath, err := store.getProjectEnvIndexFilename()
+	if err != nil {
+		t.Fatalf("getProjectEnvIndexFilename() failed: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(indexPath), directoryMode); err != nil {
+		t.Fatalf("MkdirAll() failed: %v", err)
+	}
+	for _, raw := range []string{"null\n", "{not-json"} {
+		if err := os.WriteFile(indexPath, []byte(raw), fileMode); err != nil {
+			t.Fatalf("WriteFile(%q) failed: %v", raw, err)
+		}
+		if err := store.SetProjectEnv("my-proj", EnvStaging); err != nil {
+			t.Fatalf("SetProjectEnv after %q failed: %v", raw, err)
+		}
+		if got, ok := store.LookupProjectEnv("my-proj"); !ok || got != EnvStaging {
+			t.Errorf("LookupProjectEnv(my-proj) = (%q, %v), want (%q, true)", got, ok, EnvStaging)
+		}
+	}
+
+	// Updating existing env and RemoveProjectEnv (existing, missing, empty).
+	if err := store.SetProjectEnv("my-proj", EnvDev); err != nil {
+		t.Fatalf("SetProjectEnv(update) failed: %v", err)
+	}
+	if got, ok := store.LookupProjectEnv("my-proj"); !ok || got != EnvDev {
+		t.Errorf("LookupProjectEnv(my-proj) = (%q, %v), want (%q, true)", got, ok, EnvDev)
+	}
+	if err := store.RemoveProjectEnv(""); err != nil {
+		t.Errorf("RemoveProjectEnv(\"\") failed: %v", err)
+	}
+	if err := store.RemoveProjectEnv("missing-proj"); err != nil {
+		t.Errorf("RemoveProjectEnv(missing-proj) failed: %v", err)
+	}
+	if err := store.RemoveProjectEnv("my-proj"); err != nil {
+		t.Fatalf("RemoveProjectEnv(my-proj) failed: %v", err)
+	}
+	if got, ok := store.LookupProjectEnv("my-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(my-proj) after remove = (%q, %v), want (\"\", false)", got, ok)
+	}
+
+	// RemoveConfiguration cleans up the project's index entry.
+	if err := store.UpsertProjectConfig("cfg-proj", AliasDefaultToken, "k"); err != nil {
+		t.Fatalf("UpsertProjectConfig() failed: %v", err)
+	}
+	if err := store.SetProjectEnv("cfg-proj", EnvStaging); err != nil {
+		t.Fatalf("SetProjectEnv() failed: %v", err)
+	}
+	if err := store.RemoveConfiguration("cfg-proj"); err != nil {
+		t.Fatalf("RemoveConfiguration() failed: %v", err)
+	}
+	if got, ok := store.LookupProjectEnv("cfg-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(cfg-proj) after RemoveConfiguration = (%q, %v), want (\"\", false)", got, ok)
+	}
+
+	// RemoveOrganization preserves shared project's index entry until the last org is removed.
+	for _, org := range []string{"org-a", "org-b"} {
+		if err := store.WriteOrgInfo(&OrgInfo{Organization: org, Project: "shared-proj", Environment: EnvDev}); err != nil {
+			t.Fatalf("WriteOrgInfo(%s) failed: %v", org, err)
+		}
+	}
+	if err := store.RemoveOrganization("org-a"); err != nil {
+		t.Fatalf("RemoveOrganization(org-a) failed: %v", err)
+	}
+	if got, ok := store.LookupProjectEnv("shared-proj"); !ok || got != EnvDev {
+		t.Errorf("LookupProjectEnv(shared-proj) with org-b remaining = (%q, %v), want (%q, true)", got, ok, EnvDev)
+	}
+	if err := store.RemoveOrganization("org-b"); err != nil {
+		t.Fatalf("RemoveOrganization(org-b) failed: %v", err)
+	}
+	if got, ok := store.LookupProjectEnv("shared-proj"); ok || got != "" {
+		t.Errorf("LookupProjectEnv(shared-proj) after removing last org = (%q, %v), want (\"\", false)", got, ok)
+	}
+
+	// Concurrent SetProjectEnv calls must not lose updates.
+	var wg sync.WaitGroup
+	for i := range 10 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if err := store.SetProjectEnv(fmt.Sprintf("conc-proj-%d", i), EnvStaging); err != nil {
+				t.Errorf("concurrent SetProjectEnv(%d) failed: %v", i, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	for i := range 10 {
+		p := fmt.Sprintf("conc-proj-%d", i)
+		if got, ok := store.LookupProjectEnv(p); !ok || got != EnvStaging {
+			t.Errorf("LookupProjectEnv(%s) after concurrent writes = (%q, %v), want (%q, true)", p, got, ok, EnvStaging)
+		}
+	}
+
 }
