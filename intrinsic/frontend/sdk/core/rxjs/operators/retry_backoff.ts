@@ -30,6 +30,11 @@ export interface ExponentialBackoffConfig {
    * without retrying.
    */
   retryError?: (error: unknown, nextDelayMs: number) => boolean;
+  /**
+   * Whether to reset the retry count and backoff delay when the source emits a
+   * value. Defaults to `false`.
+   */
+  readonly resetOnSuccess?: boolean;
 }
 
 /**
@@ -60,6 +65,7 @@ export function retryBackoff<T>(
     maxDelayMs,
     maxAttempts,
     retryError = () => true,
+    resetOnSuccess = false,
   } = config;
   return retry<T>({
     delay: (error: unknown, retryCount: number) => {
@@ -73,6 +79,7 @@ export function retryBackoff<T>(
         retryError(error, nextDelayMs);
       return shouldRetry ? timer(nextDelayMs) : throwError(() => error);
     },
+    resetOnSuccess,
   });
 }
 
