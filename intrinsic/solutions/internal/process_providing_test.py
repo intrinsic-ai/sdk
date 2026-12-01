@@ -413,45 +413,11 @@ class ProcessProvidingTest(absltest.TestCase):
     with self.assertRaises(KeyError):
       self._processes["non_existent_tree"]  # pylint: disable=pointless-statement
 
-  def test_setitem(self):
+  def test_save_without_asset_metadata_raises(self):
     bt = behavior_tree.BehaviorTree("tree1", root=_default_task())
 
-    self._processes["tree1"] = bt
-
-    self._solution_service.UpdateBehaviorTree.assert_called_once_with(
-        solution_service_pb2.UpdateBehaviorTreeRequest(
-            behavior_tree=bt.proto,
-            allow_missing=True,
-        )
-    )
-
-  def test_save_legacy_process(self):
-    bt = behavior_tree.BehaviorTree("tree1", root=_default_task())
-
-    self._processes.save(bt)
-
-    self._solution_service.UpdateBehaviorTree.assert_called_once_with(
-        solution_service_pb2.UpdateBehaviorTreeRequest(
-            behavior_tree=bt.proto,
-            allow_missing=True,
-        )
-    )
-
-  def test_setitem_warns_about_deprecation_at_caller(self):
-    bt = behavior_tree.BehaviorTree("tree1", root=_default_task())
-
-    with self.assertWarnsRegex(DeprecationWarning, "legacy process") as cm:
-      self._processes["tree1"] = bt
-
-    self.assertEqual(cm.filename, __file__)
-
-  def test_save_legacy_process_warns_about_deprecation_at_caller(self):
-    bt = behavior_tree.BehaviorTree("tree1", root=_default_task())
-
-    with self.assertWarnsRegex(DeprecationWarning, "legacy process") as cm:
+    with self.assertRaisesRegex(ValueError, "set_asset_metadata"):
       self._processes.save(bt)
-
-    self.assertEqual(cm.filename, __file__)
 
   def test_save_process_asset(self):
     # The behavior tree to be saved.

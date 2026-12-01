@@ -122,7 +122,6 @@ py_library(
         ":errors",
         ":execution",
         ":ipython",
-        ":pbt_registration",
         ":pose_estimation",
         ":proto_building",
         ":providers",
@@ -377,20 +376,6 @@ py_test(
         "//intrinsic/solutions/testing:compare",
         "@com_google_absl_py//absl/testing:absltest",
         "@com_google_protobuf//:protobuf_python",
-    ],
-)
-
-py_library(
-    name = "pbt_registration",
-    srcs = ["pbt_registration.py"],
-    deps = [
-        ":behavior_tree",
-        "//intrinsic/executive/proto:behavior_tree_py_pb2",
-        "//intrinsic/skills/proto:behavior_tree_registry_py_pb2",
-        "//intrinsic/skills/proto:behavior_tree_registry_py_pb2_grpc",
-        "//intrinsic/skills/proto:skill_registry_config_py_pb2",
-        "//intrinsic/util/grpc:error_handling",
-        requirement("grpcio"),
     ],
 )
 
