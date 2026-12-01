@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {BehaviorSubject, Observable, Subject} from 'rxjs';
+import {BehaviorSubject, Observable} from 'rxjs';
 
 import {NULL_ENTITY_ID, NULL_OBJECT_ID} from '../model/world_ids';
 
@@ -58,85 +58,43 @@ export interface CustomSelection {
   readonly kind: string;
 }
 
-/** Captures a change to the set of picked objects */
+/**
+ * The complete picker state.
+ *
+ * Invariants, upheld by every transition in `PickerManager`:
+ * - At most one of `pickedObjectIds`, `pickedEntityId` and `customSelection`
+ *   is non-empty: they are mutually exclusive.
+ * - While an object is deep picked, no objects are picked or hovered.
+ * - While no object is deep picked, no entity is picked or hovered.
+ */
 interface PickerState {
-  enabled: boolean;
-  pickedObjectIds: ReadonlySet<number>;
-  pickedEntityId: number;
-  hoverPickedEntityId: number;
-  hoverPickedObjectId: number;
-  deepPickedObjectId: number;
-  customSelection?: CustomSelection;
+  readonly enabled: boolean;
+  readonly pickedObjectIds: ReadonlySet<number>;
+  readonly hoverPickedObjectId: number;
+  readonly pickedEntityId: number;
+  readonly hoverPickedEntityId: number;
+  readonly deepPickedObjectId: number;
+  readonly customSelection: CustomSelection | undefined;
 }
 
-/**
- * Deep picking is a mode where the user 'focuses' on certain objects
- * for closer inspection and editing of its entities. When in deep pick mode,
- * we disallow picking objects and only allow picking entities. Outside of
- * deep pick mode, we only allow picking objects and do not allow picking entities.
- * Custom selections may be made whether in deep pick mode or not.
- */
-function applyPickMode(state: PickerState): PickerState {
-  if (state.deepPickedObjectId !== NULL_OBJECT_ID) {
-    // We do not allow picking objects in deep pick mode, so clear these.
-    return {
-      ...state,
-      pickedObjectIds: new Set<number>(),
-      hoverPickedObjectId: NULL_OBJECT_ID,
-    };
-  }
-  // We do not allow picking entities outside of deep pick mode, so clear these.
-  return {
-    ...state,
-    pickedEntityId: NULL_ENTITY_ID,
-    hoverPickedEntityId: NULL_ENTITY_ID,
-  };
-}
+const NO_OBJECTS: ReadonlySet<number> = new Set<number>();
 
-/** The kinds of selection that are mutually exclusive. */
-type SelectionKind = 'objects' | 'entity' | 'custom';
+const INITIAL_STATE: PickerState = {
+  enabled: true,
+  pickedObjectIds: NO_OBJECTS,
+  hoverPickedObjectId: NULL_OBJECT_ID,
+  pickedEntityId: NULL_ENTITY_ID,
+  hoverPickedEntityId: NULL_ENTITY_ID,
+  deepPickedObjectId: NULL_OBJECT_ID,
+  customSelection: undefined,
+};
 
-/**
- * Returns the kind of selection that the update picked, if any. Clearing a
- * pick (an empty set or null id) doesn't count as picking.
- */
-function pickedSelectionKind(
-  state: PickerState,
-  update: Partial<PickerState>,
-): SelectionKind | undefined {
-  if (update.pickedObjectIds !== undefined && state.pickedObjectIds.size > 0) {
-    return 'objects';
-  }
-  if (
-    update.pickedEntityId !== undefined &&
-    state.pickedEntityId !== NULL_ENTITY_ID
-  ) {
-    return 'entity';
-  }
-  if (update.customSelection !== undefined) {
-    return 'custom';
-  }
-  return undefined;
-}
-
-/**
- * Object picks, entity picks and the custom selection are mutually exclusive:
- * whichever was picked most recently wins, and the others are cleared.
- */
-function applySelectionExclusivity(
-  state: PickerState,
-  update: Partial<PickerState>,
-): PickerState {
-  const picked = pickedSelectionKind(state, update);
-  if (picked === undefined) return state;
-  return {
-    ...state,
-    pickedObjectIds:
-      picked === 'objects' ? state.pickedObjectIds : new Set<number>(),
-    pickedEntityId: picked === 'entity' ? state.pickedEntityId : NULL_ENTITY_ID,
-    customSelection: picked === 'custom' ? state.customSelection : undefined,
-  };
-}
+/** The part of the state that is cleared when a new selection is made. */
+const NO_SELECTION = {
+  pickedObjectIds: NO_OBJECTS,
+  pickedEntityId: NULL_ENTITY_ID,
+  customSelection: undefined,
+} as const;
 
 function setsEqual<T>(first: ReadonlySet<T>, second: ReadonlySet<T>): boolean {
   if (first.size !== second.size) return false;
@@ -146,10 +104,18 @@ function setsEqual<T>(first: ReadonlySet<T>, second: ReadonlySet<T>): boolean {
   return true;
 }
 
-function emitIfChanged<T>(subject: Subject<T>, oldValue: T, newValue: T) {
-  if (oldValue !== newValue) {
-    subject.next(newValue);
-  }
+/**
+ * Emits `value` on `subject` unless it already holds an equal value. Returns
+ * whether it emitted.
+ */
+function emitIfChanged<T>(
+  subject: BehaviorSubject<T>,
+  value: T,
+  equal: (a: T, b: T) => boolean = (a, b) => a === b,
+): boolean {
+  if (equal(subject.value, value)) return false;
+  subject.next(value);
+  return true;
 }
 
 /**
@@ -157,62 +123,75 @@ function emitIfChanged<T>(subject: Subject<T>, oldValue: T, newValue: T) {
  * selection logic for the FlowState application. The global picker uses the
  * pickerManager to apply changes to the selection lists and to notify
  * subscribers of selection changes.
+ *
  * This manager handles picking objects, entities (while an object is deep
  * picked) and custom selections (see `CustomSelection`). The three are mutually
- * exclusive. The logic resides here to ensure they cannot be picked at the same
- * time.
+ * exclusive: making one kind of selection clears the others.
  *
  * Deep picking:
  * Certain components like the object instance editor and type editor
  * set the "deep-picked" object. Deep-picking loosely means that we want to
- * select/focus a specific object for more fine-grained editing (usually at the Entity level).
- * Different components may listen to changes to the deep-picked object and enable
- * special behaviors accordingly.
+ * select/focus a specific object for more fine-grained editing (usually at the
+ * entity level). While an object is deep picked, only entities can be picked
+ * and hovered; otherwise, only objects can be picked and hovered. Requests that
+ * don't fit the current mode are ignored. Custom selections may be made in
+ * either mode.
+ *
+ * Disabling:
+ * While the picker is disabled (e.g. while the user drags the transformer),
+ * all requests other than `setEnabled` are ignored.
+ *
+ * Observables:
+ * All observables replay the current value on subscription, and then emit
+ * whenever that value changes. Updates made from within a subscriber are
+ * queued, so that every subscriber sees the values in the order they were set.
  */
 export class PickerManager {
-  private state: PickerState = {
-    // Whether or not picking is enabled.
-    enabled: true,
-    pickedObjectIds: new Set<number>(),
-    pickedEntityId: NULL_ENTITY_ID,
-    hoverPickedEntityId: NULL_ENTITY_ID,
-    hoverPickedObjectId: NULL_OBJECT_ID,
-    deepPickedObjectId: NULL_OBJECT_ID,
-    customSelection: undefined,
-  };
+  private state: PickerState = INITIAL_STATE;
+  /** Whether `emitChanges` is running, see `setState`. */
+  private emitting = false;
 
-  private readonly newPickSubject = new BehaviorSubject<ReadonlySet<number>>(
+  private readonly pickedObjectIdsSubject = new BehaviorSubject(
     this.state.pickedObjectIds,
   );
-  private readonly newHoverPickSubject = new BehaviorSubject<number>(
+  private readonly hoverPickedObjectIdSubject = new BehaviorSubject(
     this.state.hoverPickedObjectId,
   );
-  private readonly deepPickSubject = new BehaviorSubject<number>(
-    this.state.deepPickedObjectId,
-  );
-  private readonly newEntityPickSubject = new BehaviorSubject<number>(
+  private readonly pickedEntityIdSubject = new BehaviorSubject(
     this.state.pickedEntityId,
   );
-  private readonly newHoverEntityPickSubject = new BehaviorSubject<number>(
+  private readonly hoverPickedEntityIdSubject = new BehaviorSubject(
     this.state.hoverPickedEntityId,
   );
-  private readonly newCustomSelectionSubject = new BehaviorSubject<
-    CustomSelection | undefined
-  >(this.state.customSelection);
+  private readonly deepPickedObjectIdSubject = new BehaviorSubject(
+    this.state.deepPickedObjectId,
+  );
+  private readonly customSelectionSubject = new BehaviorSubject(
+    this.state.customSelection,
+  );
 
-  // Observables that notify subscribers of distinct picking events.
-  // Note newPick is only fired when only a single object is picked.
-  readonly newPick: Observable<ReadonlySet<number>> = this.newPickSubject;
-  readonly newHoverPick: Observable<number> = this.newHoverPickSubject;
-  readonly newEntityPick: Observable<number> = this.newEntityPickSubject;
+  /** The set of picked object ids. */
+  readonly newPick: Observable<ReadonlySet<number>> =
+    this.pickedObjectIdsSubject;
+  /** The hover-picked object id, or `NULL_OBJECT_ID`. */
+  readonly newHoverPick: Observable<number> = this.hoverPickedObjectIdSubject;
+  /** The picked entity id, or `NULL_ENTITY_ID`. */
+  readonly newEntityPick: Observable<number> = this.pickedEntityIdSubject;
+  /** The hover-picked entity id, or `NULL_ENTITY_ID`. */
   readonly newHoverEntityPick: Observable<number> =
-    this.newHoverEntityPickSubject;
-  readonly deepPick: Observable<number> = this.deepPickSubject;
+    this.hoverPickedEntityIdSubject;
+  /** The deep-picked object id, or `NULL_OBJECT_ID`. */
+  readonly deepPick: Observable<number> = this.deepPickedObjectIdSubject;
+  /** The custom selection, or undefined. */
   readonly newCustomSelection: Observable<CustomSelection | undefined> =
-    this.newCustomSelectionSubject;
+    this.customSelectionSubject;
 
   // If you were thinking of adding a constructor parameter here, you should
   // _probably_ reconsider.
+
+  // ---------------------------------------------------------------------------
+  // Getters
+  // ---------------------------------------------------------------------------
 
   isEnabled(): boolean {
     return this.state.enabled;
@@ -220,6 +199,10 @@ export class PickerManager {
 
   getPickedObjectIds(): ReadonlySet<number> {
     return this.state.pickedObjectIds;
+  }
+
+  getHoverPickedObjectId(): number {
+    return this.state.hoverPickedObjectId;
   }
 
   getPickedEntityId(): number {
@@ -230,10 +213,6 @@ export class PickerManager {
     return this.state.hoverPickedEntityId;
   }
 
-  getHoverPickedObjectId(): number {
-    return this.state.hoverPickedObjectId;
-  }
-
   getDeepPickedObjectId(): number {
     return this.state.deepPickedObjectId;
   }
@@ -242,174 +221,231 @@ export class PickerManager {
     return this.state.customSelection;
   }
 
-  private updateState(update: Partial<PickerState>) {
-    const oldState = this.state;
-    const mergedState: PickerState = {...oldState, ...update};
-    // If the picker is disabled, only allow changes to enabled state.
-    if (!mergedState.enabled) {
-      this.state = {...oldState, enabled: false};
-      return;
-    }
+  // ---------------------------------------------------------------------------
+  // Enabling
+  // ---------------------------------------------------------------------------
 
-    const newState = applySelectionExclusivity(
-      applyPickMode(mergedState),
-      update,
-    );
-
-    this.state = newState;
-    this.notifyChanges(oldState, newState);
-  }
-
-  /** Notifies the subscribers of each part of the state that changed. */
-  private notifyChanges(oldState: PickerState, newState: PickerState) {
-    if (!setsEqual(oldState.pickedObjectIds, newState.pickedObjectIds)) {
-      this.newPickSubject.next(newState.pickedObjectIds);
-    }
-    emitIfChanged(
-      this.newHoverPickSubject,
-      oldState.hoverPickedObjectId,
-      newState.hoverPickedObjectId,
-    );
-    emitIfChanged(
-      this.newEntityPickSubject,
-      oldState.pickedEntityId,
-      newState.pickedEntityId,
-    );
-    emitIfChanged(
-      this.newHoverEntityPickSubject,
-      oldState.hoverPickedEntityId,
-      newState.hoverPickedEntityId,
-    );
-    emitIfChanged(
-      this.deepPickSubject,
-      oldState.deepPickedObjectId,
-      newState.deepPickedObjectId,
-    );
-    emitIfChanged(
-      this.newCustomSelectionSubject,
-      oldState.customSelection,
-      newState.customSelection,
-    );
-  }
-
+  /** Enables or disables the picker. See the class docs. */
   setEnabled(enabled: boolean) {
-    this.updateState({enabled});
+    this.state = {...this.state, enabled};
+  }
+
+  // ---------------------------------------------------------------------------
+  // Objects
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Picks just the given object, e.g. when the user clicks an object in the
+   * scene or in a list/tree of objects. Ignored for the null id and while an
+   * object is deep picked.
+   */
+  setPickedObjectId(oid: number) {
+    if (!this.canPickObject(oid)) return;
+    this.update({...NO_SELECTION, pickedObjectIds: new Set([oid])});
   }
 
   /**
-   * Adds the picked object id to the set of picked objects, and makes it the
-   * picked object for single object picker observers.
-   * @param oid Object id of the object to pick.
+   * Adds the given object to the picked objects. Ignored for the null id and
+   * while an object is deep picked.
    */
   addPickedObjectId(oid: number) {
-    const pickedObjectIds = new Set<number>(this.state.pickedObjectIds);
-    if (oid && !pickedObjectIds.has(oid)) {
-      pickedObjectIds.add(oid);
-      this.updateState({pickedObjectIds});
-    }
+    if (!this.canPickObject(oid)) return;
+    if (this.state.pickedObjectIds.has(oid)) return;
+    this.update({
+      ...NO_SELECTION,
+      pickedObjectIds: new Set([...this.state.pickedObjectIds, oid]),
+    });
   }
 
-  /**
-   * Adds the picked object id to the set of picked objects, and if it was the
-   * picked object for single object picker observers, another from the set is
-   * picked instead.
-   * @param oid Object id of the object to pick.
-   */
+  /** Removes the given object from the picked objects, if it is picked. */
   removePickedObjectId(oid: number) {
-    // Ignore removal of objects that are not already picked.
-    if (!this.state.pickedObjectIds.has(oid)) {
-      return;
-    }
-    const pickedObjectIds = new Set<number>(this.state.pickedObjectIds);
+    if (!this.state.pickedObjectIds.has(oid)) return;
+    const pickedObjectIds = new Set(this.state.pickedObjectIds);
     pickedObjectIds.delete(oid);
-    this.updateState({pickedObjectIds});
+    this.update({pickedObjectIds});
+  }
+
+  /** Clears the picked objects and the picked entity. */
+  clearAllPickedObjects() {
+    this.update({
+      pickedObjectIds: NO_OBJECTS,
+      pickedEntityId: NULL_ENTITY_ID,
+    });
   }
 
   /**
-   * Clear picked entity and notify observers.
+   * Sets the hover-picked object. Ignored while an object is deep picked.
+   * Use `NULL_OBJECT_ID` or `clearHoverPicked` to clear it.
    */
-  clearHoverPickedEntity() {
-    this.setHoverPickedEntityId(NULL_ENTITY_ID);
+  setHoverPickedObjectId(oid: number) {
+    if (this.isDeepPicking()) return;
+    this.update({hoverPickedObjectId: oid});
   }
 
-  /**
-   * Set the id of the entity of the hovered entity
-   */
-  setHoverPickedEntityId(eid: number) {
-    this.updateState({hoverPickedEntityId: eid});
-  }
+  // ---------------------------------------------------------------------------
+  // Entities
+  // ---------------------------------------------------------------------------
 
   /**
-   * Clear the current picked entity and notify observers.
-   */
-  clearPickedEntity() {
-    this.updateState({pickedEntityId: NULL_ENTITY_ID});
-  }
-
-  /**
-   * Set the id of the current picked entity and notify observers.
+   * Picks the given entity. Ignored unless an object is deep picked. Use
+   * `NULL_ENTITY_ID` or `clearPickedEntity` to clear it.
    */
   setPickedEntityId(eid: number) {
-    this.updateState({pickedEntityId: eid});
+    if (!this.isDeepPicking()) return;
+    if (eid === NULL_ENTITY_ID) {
+      this.clearPickedEntity();
+      return;
+    }
+    this.update({...NO_SELECTION, pickedEntityId: eid});
   }
 
-  // An object can be deep picked via double clicking (both 3D and tree view).
-  setDeepPickObjectId(ofid: number) {
-    this.updateState({deepPickedObjectId: ofid});
+  /** Clears the picked entity. */
+  clearPickedEntity() {
+    this.update({pickedEntityId: NULL_ENTITY_ID});
   }
 
+  /**
+   * Sets the hover-picked entity. Ignored unless an object is deep picked. Use
+   * `NULL_ENTITY_ID` or `clearHoverPickedEntity` to clear it.
+   */
+  setHoverPickedEntityId(eid: number) {
+    if (!this.isDeepPicking()) return;
+    this.update({hoverPickedEntityId: eid});
+  }
+
+  /** Clears the hover-picked entity. */
+  clearHoverPickedEntity() {
+    this.update({hoverPickedEntityId: NULL_ENTITY_ID});
+  }
+
+  /** Clears both the hover-picked object and the hover-picked entity. */
   clearHoverPicked() {
-    this.updateState({
+    this.update({
       hoverPickedObjectId: NULL_OBJECT_ID,
       hoverPickedEntityId: NULL_ENTITY_ID,
     });
   }
 
-  clearDeepPick() {
-    this.updateState({deepPickedObjectId: NULL_OBJECT_ID});
-  }
+  // ---------------------------------------------------------------------------
+  // Deep picking
+  // ---------------------------------------------------------------------------
 
-  clearAllPickedObjects() {
-    // We also clear the entity id since entities are part of objects
-    this.updateState({
-      pickedObjectIds: new Set<number>(),
+  /**
+   * Deep picks the given object, e.g. when the user double clicks it. This
+   * clears the picked and hovered objects, and any entity picked or hovered
+   * in a previously deep-picked object. Deep picking the null id is the same
+   * as `clearDeepPick`.
+   */
+  setDeepPickObjectId(oid: number) {
+    if (oid === NULL_OBJECT_ID) {
+      this.clearDeepPick();
+      return;
+    }
+    if (oid === this.state.deepPickedObjectId) return;
+    this.update({
+      deepPickedObjectId: oid,
+      pickedObjectIds: NO_OBJECTS,
+      hoverPickedObjectId: NULL_OBJECT_ID,
       pickedEntityId: NULL_ENTITY_ID,
+      hoverPickedEntityId: NULL_ENTITY_ID,
     });
   }
 
-  /**
-   * Set the id of object to be picked. This function can be used to directly
-   * set a picked object. For example, if the app exposes a list/tree of
-   * objects, it can send user selection here to pick a selected object.
-   */
-  setPickedObjectId(oid: number) {
-    // Ignore if the object id is the reserved null id.
-    if (oid === NULL_OBJECT_ID) {
-      return;
-    }
-
-    this.updateState({pickedObjectIds: new Set<number>([oid])});
+  /** Leaves deep pick mode. This clears the picked and hovered entities. */
+  clearDeepPick() {
+    this.update({
+      deepPickedObjectId: NULL_OBJECT_ID,
+      pickedEntityId: NULL_ENTITY_ID,
+      hoverPickedEntityId: NULL_ENTITY_ID,
+    });
   }
+
+  // ---------------------------------------------------------------------------
+  // Custom selection
+  // ---------------------------------------------------------------------------
 
   /**
    * Sets the custom selection (e.g. a service picked in an app panel).
-   * This clears the picked objects.
+   * This clears the picked objects and the picked entity.
    */
   setCustomSelection(selection: CustomSelection) {
-    this.updateState({customSelection: selection});
+    this.update({...NO_SELECTION, customSelection: selection});
   }
 
   /** Clears the picked objects, the picked entity and the custom selection. */
   clearAllPicks() {
-    // We also clear the entity id since entities are part of objects
-    this.updateState({
-      pickedObjectIds: new Set<number>(),
-      pickedEntityId: NULL_ENTITY_ID,
-      customSelection: undefined,
-    });
+    this.update(NO_SELECTION);
   }
 
-  setHoverPickedObjectId(oid: number) {
-    this.updateState({hoverPickedObjectId: oid});
+  // ---------------------------------------------------------------------------
+  // Implementation
+  // ---------------------------------------------------------------------------
+
+  private isDeepPicking(): boolean {
+    return this.state.deepPickedObjectId !== NULL_OBJECT_ID;
+  }
+
+  private canPickObject(oid: number): boolean {
+    return oid !== NULL_OBJECT_ID && !this.isDeepPicking();
+  }
+
+  /**
+   * Applies `changes` to the state and notifies subscribers, unless the picker
+   * is disabled. Callers are responsible for keeping the state invariants.
+   */
+  private update(changes: Partial<Omit<PickerState, 'enabled'>>) {
+    if (!this.state.enabled) return;
+    this.state = {...this.state, ...changes};
+    // A subscriber may update the state while we emit. Rather than emitting
+    // from within the subscriber (which would interleave emissions and let
+    // later subscribers see stale values), the running loop picks it up.
+    if (this.emitting) return;
+    this.emitting = true;
+    try {
+      let changed = true;
+      while (changed) {
+        changed = this.emitChanges();
+      }
+    } finally {
+      this.emitting = false;
+    }
+  }
+
+  /**
+   * Emits each part of the state that differs from its subject's value.
+   * Returns whether anything was emitted.
+   */
+  private emitChanges(): boolean {
+    // Read `this.state` afresh for each subject, since subscribers of earlier
+    // subjects may have changed it.
+    let emitted = false;
+    emitted =
+      emitIfChanged(
+        this.pickedObjectIdsSubject,
+        this.state.pickedObjectIds,
+        setsEqual,
+      ) || emitted;
+    emitted =
+      emitIfChanged(
+        this.hoverPickedObjectIdSubject,
+        this.state.hoverPickedObjectId,
+      ) || emitted;
+    emitted =
+      emitIfChanged(this.pickedEntityIdSubject, this.state.pickedEntityId) ||
+      emitted;
+    emitted =
+      emitIfChanged(
+        this.hoverPickedEntityIdSubject,
+        this.state.hoverPickedEntityId,
+      ) || emitted;
+    emitted =
+      emitIfChanged(
+        this.deepPickedObjectIdSubject,
+        this.state.deepPickedObjectId,
+      ) || emitted;
+    emitted =
+      emitIfChanged(this.customSelectionSubject, this.state.customSelection) ||
+      emitted;
+    return emitted;
   }
 }
