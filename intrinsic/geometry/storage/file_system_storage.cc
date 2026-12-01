@@ -26,6 +26,7 @@
 #include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
 #include "intrinsic/geometry/api/exact_geometry.h"
 #include "intrinsic/geometry/api/geometry.h"
@@ -48,9 +49,40 @@ namespace {
 using ExactGeometryProto = ::intrinsic_proto::geometry::v1::ExactGeometry;
 using ::intrinsic::DataLossErrorBuilder;
 using ::intrinsic::InternalErrorBuilder;
+using ::intrinsic::InvalidArgumentErrorBuilder;
 using ::intrinsic::NotFoundErrorBuilder;
 using ::intrinsic_proto::geometry::v1::GeometryStorageRefs;
 using ::intrinsic_proto::geometry::v1::MaterialProperties;
+
+// Validates that `raw_ref` is a clean relative path (no URI scheme, leading
+// '/', empty segment, '.', '..', or NUL) and resolves it under `prefix`.
+absl::StatusOr<std::filesystem::path> ResolveSafeRelativePath(
+    const std::filesystem::path& prefix, absl::string_view raw_ref) {
+  if (raw_ref.empty()) {
+    return InvalidArgumentErrorBuilder()
+           << "Geometry storage reference must not be empty.";
+  }
+  if (raw_ref.find("://") != absl::string_view::npos) {
+    return InvalidArgumentErrorBuilder()
+           << "URI schemes are not supported in file system geometry storage "
+              "reference '"
+           << raw_ref << "'.";
+  }
+  if (raw_ref.starts_with('/')) {
+    return InvalidArgumentErrorBuilder()
+           << "Geometry storage reference must be a relative path: '" << raw_ref
+           << "'.";
+  }
+  for (const absl::string_view segment : absl::StrSplit(raw_ref, '/')) {
+    if (segment.empty() || segment == "." || segment == ".." ||
+        segment.find('\0') != absl::string_view::npos) {
+      return InvalidArgumentErrorBuilder()
+             << "Invalid path segment in geometry storage reference '"
+             << raw_ref << "'.";
+    }
+  }
+  return prefix / std::filesystem::path(raw_ref);
+}
 
 // Writes the bytes produced by `content_fn` to `file_path`, creating parent
 // directories if absent. Returns OK without invoking `content_fn` or rewriting
@@ -192,9 +224,15 @@ class FileSystemGeometryLibrary : public GeometryLibrary,
   absl::StatusOr<Geometry> GetGeometry(
       const GeometryStorageRefs& geo_storage_refs,
       std::optional<MaterialProperties> material_properties) const override {
-    const std::filesystem::path exact_geo_path =
-        prefix_ / std::filesystem::path(geo_storage_refs.exact_geometry_ref())
-                      .relative_path();
+    INTR_ASSIGN_OR_RETURN(const std::filesystem::path exact_geo_path,
+                          ResolveSafeRelativePath(
+                              prefix_, geo_storage_refs.exact_geometry_ref()));
+    std::filesystem::path renderable_path;
+    if (geo_storage_refs.keep_renderable()) {
+      INTR_ASSIGN_OR_RETURN(
+          renderable_path,
+          ResolveSafeRelativePath(prefix_, geo_storage_refs.renderable_ref()));
+    }
     INTR_ASSIGN_OR_RETURN(
         const ExactGeometryProto exact_geometry_proto,
         ReadBinaryProto<ExactGeometryProto>(
@@ -203,9 +241,6 @@ class FileSystemGeometryLibrary : public GeometryLibrary,
                           ToGeometry(exact_geometry_proto));
     std::shared_ptr<const Renderable> renderable_ptr = nullptr;
     if (geo_storage_refs.keep_renderable()) {
-      const std::filesystem::path renderable_path =
-          prefix_ / std::filesystem::path(geo_storage_refs.renderable_ref())
-                        .relative_path();
       INTR_ASSIGN_OR_RETURN(
           std::string glb_string,
           ReadFileBytes(renderable_path, geo_storage_refs.renderable_ref()));
