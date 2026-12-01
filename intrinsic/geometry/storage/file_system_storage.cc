@@ -49,6 +49,8 @@ using ExactGeometryProto = ::intrinsic_proto::geometry::v1::ExactGeometry;
 using ::intrinsic::DataLossErrorBuilder;
 using ::intrinsic::InternalErrorBuilder;
 using ::intrinsic::NotFoundErrorBuilder;
+using ::intrinsic_proto::geometry::v1::GeometryStorageRefs;
+using ::intrinsic_proto::geometry::v1::MaterialProperties;
 
 // Writes the bytes produced by `content_fn` to `file_path`, creating parent
 // directories if absent. Returns OK without invoking `content_fn` or rewriting
@@ -146,15 +148,14 @@ class FileSystemGeometryLibrary : public GeometryLibrary,
   GeometrySerializer& Serializer() override { return *this; }
   const GeometryDeserializer& Deserializer() const override { return *this; }
 
-  absl::StatusOr<intrinsic_proto::geometry::v1::GeometryStorageRefs>
-  SaveGeometry(const Geometry& geometry,
-               const SaveGeometryOptions& options) override {
+  absl::StatusOr<GeometryStorageRefs> SaveGeometry(
+      const Geometry& geometry, const SaveGeometryOptions& options) override {
     if (options.HasCustomKeys()) {
       return absl::UnimplementedError(
           "Custom storage keys are not yet implemented in "
           "FileSystemGeometryLibrary.");
     }
-    intrinsic_proto::geometry::v1::GeometryStorageRefs geo_storage_refs;
+    GeometryStorageRefs geo_storage_refs;
     INTR_ASSIGN_OR_RETURN(const std::string exact_geo_hash,
                           GenerateFingerprint(geometry.GetExactGeometry()));
     const std::filesystem::path exact_geo_file_path =
@@ -189,10 +190,8 @@ class FileSystemGeometryLibrary : public GeometryLibrary,
   }
 
   absl::StatusOr<Geometry> GetGeometry(
-      const intrinsic_proto::geometry::v1::GeometryStorageRefs&
-          geo_storage_refs,
-      std::optional<intrinsic_proto::geometry::v1::MaterialProperties>
-          material_properties) const override {
+      const GeometryStorageRefs& geo_storage_refs,
+      std::optional<MaterialProperties> material_properties) const override {
     const std::filesystem::path exact_geo_path =
         prefix_ / std::filesystem::path(geo_storage_refs.exact_geometry_ref())
                       .relative_path();
