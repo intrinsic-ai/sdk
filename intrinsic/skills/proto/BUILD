@@ -407,7 +407,6 @@ proto_library(
     name = "behavior_tree_registry_proto",
     srcs = ["behavior_tree_registry.proto"],
     deps = [
-        ":skill_registry_config_proto",
         ":skills_proto",
         "@com_google_protobuf//:empty_proto",
     ],
@@ -434,10 +433,7 @@ go_proto_library(
     ],
     importpath = "intrinsic/skills/proto/behavior_tree_registry_go_proto",
     protos = [":behavior_tree_registry_proto"],
-    deps = [
-        ":skill_registry_config_go_proto",
-        ":skills_go_proto",
-    ],
+    deps = [":skills_go_proto"],
 )
 
 py_proto_library(
