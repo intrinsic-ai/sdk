@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import {create} from '@bufbuild/protobuf';
-import {extractErrorMessage} from '@intrinsic-ai/angular/errors';
 import {ReadonlyPose} from '@intrinsic-ai/core/math';
 import {createPoll} from '@intrinsic-ai/core/rxjs/polling';
 import type {Pose as PoseProto} from '@intrinsic-ai/types/math/proto/pose_pb';
@@ -75,6 +74,24 @@ import {
   WorldStreamingSource,
 } from './object_world_service_backend_interfaces';
 import {buildFromProtoList} from './proto_world_object_builder';
+
+/** Returns the message of `error`, e.g. a rejection reason, for logging. */
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  // Some errors aren't `Error`s but have a message, e.g. Angular's
+  // HttpErrorResponse.
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message;
+  }
+  return String(error);
+}
 
 /**
  * We throttle world state updates to 50ms (20hz) to avoid slowing the
@@ -299,9 +316,7 @@ export class ObjectWorldServiceBackend implements WorldBackend {
         stateUpdated = this.loadStateFromProto(stateProto);
       }
     } catch (e: unknown) {
-      console.warn(
-        `Failed to load world state proto ${extractErrorMessage(e)}`,
-      );
+      console.warn(`Failed to load world state proto ${getErrorMessage(e)}`);
     }
 
     // The state was successfully updated. There is no need to update the world
@@ -365,7 +380,7 @@ export class ObjectWorldServiceBackend implements WorldBackend {
       // It's okay to trigger it on demand when the user enables visualization
       // of collision meshes (and collisions).
     } catch (e: unknown) {
-      console.warn(`Failed to load world proto ${extractErrorMessage(e)}.`);
+      console.warn(`Failed to load world proto ${getErrorMessage(e)}.`);
     }
   }
 
