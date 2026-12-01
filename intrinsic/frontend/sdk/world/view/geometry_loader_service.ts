@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {isDevMode} from '@angular/core';
 import * as three from 'three';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -122,26 +121,29 @@ export class GeometryLoaderService {
   // Load a glTF model from in-memory buffer.
   loadGLTFModelFromMemory(data: ArrayBuffer): Promise<three.Object3D> {
     return new Promise((resolve, reject) => {
+      const fail = (error: unknown) => {
+        console.warn('Failed to parse glTF data from memory:', error);
+        reject(error);
+      };
       // Schedules asynchronous GTLF parsing to not trigger Angular's change
       // detection when the event finishes.
       this.runOutsideChangeDetection(() => {
-        this.gltfLoader.parse(
-          data,
-          '',
-          // Called when the resource is loaded
-          (gltf) => {
-            resolve(shapes.createIntrVisuals(gltf.scene));
-          },
-          // Called when loading has errors
-          (error) => {
-            if (isDevMode()) {
-              console.log(
-                'An error happened while parsing gltf data from memory!',
-              );
-            }
-            reject(error);
-          },
-        );
+        try {
+          this.gltfLoader.parse(
+            data,
+            '',
+            // Called when the resource is loaded
+            (gltf) => {
+              resolve(shapes.createIntrVisuals(gltf.scene));
+            },
+            // Called when loading has errors
+            fail,
+          );
+        } catch (error: unknown) {
+          // Some errors (e.g. data that isn't glTF) are thrown synchronously
+          // instead of being passed to the error callback.
+          fail(error);
+        }
       });
     });
   }
