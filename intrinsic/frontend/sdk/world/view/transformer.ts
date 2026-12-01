@@ -17,6 +17,7 @@ import * as three from 'three';
 
 import {FrameUpdateCallbackType} from './frame_tracker';
 import {IntrTransformControls, TransformSpace} from './intr_transform_controls';
+import {PointerPriority, PointerRouter} from './pointer_router';
 import {TransformTarget} from './transform_target';
 import {WorldScene} from './world_scene';
 
@@ -34,6 +35,8 @@ export interface TransformerView {
     type: FrameUpdateCallbackType,
   ): number;
   unregisterFrameUpdateCallback(id: number): void;
+  /** The router that the transform controls receive pointer input from. */
+  getPointerRouter(): PointerRouter;
 }
 
 /**
@@ -68,7 +71,6 @@ export class Transformer {
   private dragging = false;
 
   // Observables that notify subscribers of distinct events.
-  private readonly transformerTouchedSubject = new Subject<boolean>();
   private readonly transformStartSubject = new Subject<void>();
   private readonly transformStopSubject = new Subject<void>();
   private readonly targetChangedSubject = new Subject<
@@ -76,9 +78,6 @@ export class Transformer {
   >();
   private readonly enabledChangedSubject = new Subject<boolean>();
 
-  // Fires event when one of transformer's axies turned active (hovered).
-  readonly transformerTouched: Observable<boolean> =
-    this.transformerTouchedSubject;
   // Fires event when transformer started getting dragged.
   readonly transformStarted: Observable<void> = this.transformStartSubject;
   // Fires event when transformer stopped getting dragged.
@@ -92,6 +91,7 @@ export class Transformer {
   readonly enabledChanged: Observable<boolean> = this.enabledChangedSubject;
   private readonly frameUpdateCallbackId: number;
   private readonly worldUpdatedSubscription: Subscription;
+  private readonly unregisterControls: () => void;
 
   TEST_ONLY = {
     getTransformControls: () => {
@@ -108,7 +108,12 @@ export class Transformer {
       this.view.getCanvasElement(),
     );
 
-    // Disable camera control when the transformer is being dragged.
+    // The router gives the controls exclusive ownership of the drags of their
+    // handles, so neither the camera controls nor picking react to them.
+    this.unregisterControls = this.view
+      .getPointerRouter()
+      .register(this.transControls, PointerPriority.CONTROLS);
+
     this.transControls.addEventListener('start', () => {
       this.dragging = true;
       // Remember the object pose when action started.
@@ -132,8 +137,7 @@ export class Transformer {
       this.view.requestNewFrame();
     });
 
-    this.transControls.addEventListener('hover-changed', (e) => {
-      this.transformerTouchedSubject.next(e.hovering);
+    this.transControls.addEventListener('hover-changed', () => {
       this.view.requestNewFrame();
     });
 
@@ -260,16 +264,16 @@ export class Transformer {
   }
 
   /**
-   * Detaches the transformer, removes all of its event listeners and frame
+   * Detaches the transformer, unregisters its transform controls and frame
    * callbacks, and completes all of its observables. The transformer must not
    * be used after calling this.
    */
   dispose() {
     this.worldUpdatedSubscription.unsubscribe();
     this.detach();
+    this.unregisterControls();
     this.view.unregisterFrameUpdateCallback(this.frameUpdateCallbackId);
     this.transControls.dispose();
-    this.transformerTouchedSubject.complete();
     this.transformStartSubject.complete();
     this.transformStopSubject.complete();
     this.targetChangedSubject.complete();

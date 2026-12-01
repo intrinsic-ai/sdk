@@ -613,37 +613,6 @@ export class WorldViewer {
       return;
     }
     this.subscriptions.add(
-      transformer.transformerTouched.subscribe((touched: boolean) => {
-        // Disable mouse picking when transformer is hovered over. Stopping to
-        // drag the transformer by releasing the mouse button always sends a
-        // touched=false message and hence will enable the picker.
-        this.pickerManager.setEnabled(!touched);
-      }),
-    );
-
-    this.subscriptions.add(
-      transformer.transformStarted.subscribe(() => {
-        // Disable picking and camera control when transformer is dragged.
-        // Disabling picking on transformer touched above is not enough.
-        // In some cases the user might touch the transfomer axis,
-        // complete a drag and re-start a new drag without moving the
-        // mouse away from the axis. This prevents the 'transformerTouch'
-        // subscriber from being called again to disable the picker.
-        this.pickerManager.setEnabled(false);
-        this.viewController.setFrozen(true);
-      }),
-    );
-
-    this.subscriptions.add(
-      transformer.transformStopped.subscribe(() => {
-        // Resume camera control.
-        this.viewController.setFrozen(false);
-        // Enable mouse-picker at the end of a drag event.
-        this.pickerManager.setEnabled(true);
-      }),
-    );
-
-    this.subscriptions.add(
       transformer.enabledChanged.subscribe((enabled: boolean) => {
         // The transformer detaches when it gets disabled. Re-attach it to the
         // picked objects when it gets enabled again, e.g. after editing is

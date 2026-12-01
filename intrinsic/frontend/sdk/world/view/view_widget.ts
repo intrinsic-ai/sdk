@@ -19,6 +19,7 @@ import {IntrinsicCamera} from './camera';
 import * as colors from './colors';
 import {IntrOrbitControls} from './intr_orbit_controls';
 import {createCircleSpriteMaterial} from './materials';
+import {PointerPriority, PointerRouter} from './pointer_router';
 import {RendererClient, WorldRendererService} from './world_renderer_service';
 
 const VIEW_WIDGET_BASE_PIXEL_SIZE = 65;
@@ -51,6 +52,8 @@ export class ViewWidget {
   // Mouse-click colors.
   private readonly colorHandlesOnClick = new three.Color('#bbbbbb');
   private readonly orbitControls: IntrOrbitControls;
+  // Routes the widget canvas' pointer input to its orbit controls and axes.
+  private readonly pointerRouter: PointerRouter;
   // Raycaster to determine if mouse clicks or location falls on the widget's
   // control elements.
   private readonly raycaster = new three.Raycaster();
@@ -71,8 +74,6 @@ export class ViewWidget {
   private readonly negXAxisHelper: three.Sprite;
   private readonly negYAxisHelper: three.Sprite;
   private readonly negZAxisHelper: three.Sprite;
-  // Used to suppress handling of mouse inside a handle when we are completing a click-drag.
-  private draggingToRotate = false;
 
   private readonly quaternionUpdatedSubject = new Subject<three.Quaternion>();
   /** Emits the camera orientation requested by user interaction. */
@@ -101,7 +102,7 @@ export class ViewWidget {
    * @param worldRendererService Provides the renderer for the canvas.
    */
   constructor(
-    private readonly canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     private readonly externalCamera: IntrinsicCamera,
     worldRendererService: WorldRendererService,
   ) {
@@ -218,18 +219,25 @@ export class ViewWidget {
       },
     );
 
-    canvas.addEventListener('contextmenu', this.handleContextMenu);
-    canvas.addEventListener('pointerup', this.handleMouseClick);
-    canvas.addEventListener('pointermove', this.handleMouseMove);
     this.orbitControls = new IntrOrbitControls(this.camera, canvas);
     this.orbitControls.addEventListener('change', () => {
-      this.draggingToRotate = true;
       this.requestRepaint();
       this.quaternionUpdatedSubject.next(this.camera.quaternion.clone());
     });
     this.orbitControls.enableZoom = false;
     this.orbitControls.enablePan = false;
     this.orbitControls.target.copy(new three.Vector3(0, 0, 0));
+    // Dragging rotates the camera; clicking an axis (without dragging) snaps
+    // the camera to it.
+    this.pointerRouter = new PointerRouter(canvas);
+    this.pointerRouter.register(this.orbitControls, PointerPriority.CAMERA);
+    this.pointerRouter.register(
+      {
+        onHover: (e) => this.handleMouseMove(e),
+        onClick: (e) => this.handleMouseClick(e),
+      },
+      PointerPriority.CONTROLS,
+    );
     this.renderer = worldRendererService.createClient(canvas);
     this.renderer.setSize(
       VIEW_WIDGET_BASE_PIXEL_SIZE,
@@ -247,15 +255,8 @@ export class ViewWidget {
     }
     this.externalCameraSubscription.unsubscribe();
     this.quaternionUpdatedSubject.complete();
-    this.orbitControls.dispose();
-    this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
-    this.canvas.removeEventListener('pointerup', this.handleMouseClick);
-    this.canvas.removeEventListener('pointermove', this.handleMouseMove);
+    this.pointerRouter.dispose();
   }
-
-  private readonly handleContextMenu = (e: Event) => {
-    e.preventDefault();
-  };
 
   private mainLoop() {
     this.update();
@@ -370,15 +371,9 @@ export class ViewWidget {
     }
     const mousePosX = e.offsetX;
     const mousePosY = e.offsetY;
-    // handleMouseClick is called on a mouseUp event
 
     let result = false;
-    // Ignore mouse clicks we if are already animating, or
-    // if we are moving the view.
-    if (this.draggingToRotate) {
-      this.draggingToRotate = false;
-      return result;
-    }
+    // Ignore clicks while we are already animating.
     if (this.animating === true) {
       return result;
     }

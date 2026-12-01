@@ -31,6 +31,7 @@ ts_project(
         "outline_renderer.ts",
         "phantom.ts",
         "picker_manager.ts",
+        "pointer_router.ts",
         "renderer.ts",
         "rigid_object_target.ts",
         "scene_updater.ts",

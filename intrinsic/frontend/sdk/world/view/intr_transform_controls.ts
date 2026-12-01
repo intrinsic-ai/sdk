@@ -16,6 +16,7 @@ import * as three from 'three';
 
 import * as mathUtils from '../utils/math';
 import * as colors from './colors';
+import {PointerClaim, PointerHandler} from './pointer_router';
 import {BVHMesh, createRingGeometry} from './shapes';
 import {IntrEntityNode} from './world_scene_nodes';
 
@@ -215,8 +216,16 @@ export interface IntrTransformControlsEventMap extends three.Object3DEventMap {
 
 /**
  * A custom TransformControls that places objects to be flush with the hover-dragged surface.
+ *
+ * The controls receive pointer input as a `PointerHandler`: register them with
+ * the `PointerRouter` of their canvas (with `PointerPriority.CONTROLS`). They
+ * capture drags of their handles exclusively and consume hovers over them, so
+ * that neither the camera controls nor picking react to those.
  */
-export class IntrTransformControls extends three.Object3D<IntrTransformControlsEventMap> {
+export class IntrTransformControls
+  extends three.Object3D<IntrTransformControlsEventMap>
+  implements PointerHandler
+{
   private objectBox = new three.Box3(new three.Vector3(), new three.Vector3());
   private draggingHandle?: Handle;
   private hoveringHandle?: Handle;
@@ -228,8 +237,6 @@ export class IntrTransformControls extends three.Object3D<IntrTransformControlsE
   private surfacePlacementEnabled = false;
   private readonly initialQuaternion = new three.Quaternion();
   private surfaceGenerator?: () => Iterable<three.Object3D>;
-  // Aborted on `dispose()` to remove all DOM event listeners.
-  private readonly listenerAbortController = new AbortController();
 
   private readonly centerHandle = new Handle(new three.Vector3()).add(
     new HandleMesh(OCTOHEDRON_GEOMETRY, GREY_MAT),
@@ -260,57 +267,42 @@ export class IntrTransformControls extends three.Object3D<IntrTransformControlsE
       });
     }
     this.add(this.centerHandle);
+  }
 
-    const listenerOptions = {signal: this.listenerAbortController.signal};
-    this.canvas.addEventListener(
-      'pointerdown',
-      (e: PointerEvent) => {
-        this.prevMouseCoords.copy(this.getNdcFromInput(e));
+  onPointerDown(e: PointerEvent): PointerClaim {
+    if (!this.enabled) return PointerClaim.NONE;
+    const handle = this.getHandleFromRaycast(e);
+    if (!handle) return PointerClaim.NONE;
+    this.prevMouseCoords.copy(this.getNdcFromInput(e));
+    this.draggingHandle = handle;
+    this.fadeAllExcept(handle);
+    this.dispatchEvent({type: 'start'});
+    return PointerClaim.CAPTURE_EXCLUSIVE;
+  }
 
-        if (!this.enabled) return;
-        const handle = this.getHandleFromRaycast(e);
-        if (handle) {
-          this.draggingHandle = handle;
-          for (const child of this.children) {
-            if (child instanceof Handle && child !== handle) {
-              child.fade(true);
-            }
-          }
-          this.dispatchEvent({type: 'start'});
-        }
-      },
-      listenerOptions,
-    );
+  onPointerMove(e: PointerEvent) {
+    if (this.draggingHandle) {
+      this.doHandleDrag(e);
+    }
+  }
 
-    this.canvas.addEventListener(
-      'pointerup',
-      () => {
-        if (!this.enabled) return;
-        if (this.draggingHandle) {
-          this.stopDrag();
-        }
-      },
-      listenerOptions,
-    );
+  onPointerUp() {
+    if (this.draggingHandle) {
+      this.stopDrag();
+    }
+  }
 
-    this.canvas.addEventListener(
-      'pointermove',
-      (e: PointerEvent) => {
-        if (!this.enabled) return;
-        // If the mouse button is not pressed, we should stop dragging. This is
-        // necessary for the case where the user clicks on a handle, moves the
-        // mouse out of the canvas, and then releases the mouse button.
-        if (e.buttons === 0 && this.draggingHandle) {
-          this.stopDrag();
-        }
-        if (this.draggingHandle) {
-          this.doHandleDrag(e);
-        } else {
-          this.doHandleHover(e);
-        }
-      },
-      listenerOptions,
-    );
+  onPointerCancel() {
+    if (this.draggingHandle) {
+      this.stopDrag();
+    }
+  }
+
+  /** Highlights the hovered handle, if any. Consumes hovers over handles. */
+  onHover(e: PointerEvent): boolean {
+    if (!this.enabled) return false;
+    this.doHandleHover(e);
+    return this.hoveringHandle !== undefined;
   }
 
   /** Makes the controls work with the given camera from now on. */
@@ -659,11 +651,9 @@ export class IntrTransformControls extends three.Object3D<IntrTransformControlsE
   }
 
   /**
-   * Detaches the controls and removes all event listeners registered on the
-   * canvas. The controls must not be used after calling this.
+   * Detaches the controls. The controls must not be used after calling this.
    */
   override dispose() {
-    this.listenerAbortController.abort();
     this.draggingHandle = undefined;
     this.hoveringHandle = undefined;
     this.detach();

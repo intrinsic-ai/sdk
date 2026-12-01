@@ -31,6 +31,12 @@ import {
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';
 import {
+  PointerClaim,
+  PointerHandler,
+  PointerPriority,
+  PointerRouter,
+} from './pointer_router';
+import {
   CAMERA_FAR_PLANE,
   CAMERA_NEAR_PLANE,
   ENVIRONMENT_ROTATION,
@@ -259,6 +265,9 @@ export class ViewController {
 
   // The canvas the view renders into. Added to the container.
   private readonly canvas: HTMLCanvasElement;
+  // Routes the canvas' pointer and keyboard input to the camera controls,
+  // picking, the transform controls and the active user input mode.
+  private readonly pointerRouter: PointerRouter;
 
   private renderClient!: RendererClient;
   // Controls of the current camera. Created by the camera effect.
@@ -338,6 +347,8 @@ export class ViewController {
       injector: deps.injector,
     });
 
+    this.pointerRouter = new PointerRouter(this.canvas);
+
     // Keep the view sized to the container.
     this.resizeObserver = new ResizeObserver(() => {
       this.refreshSize();
@@ -389,6 +400,10 @@ export class ViewController {
     this.addEffect([this.camera], ([camera], onCleanup) => {
       const orbitControls = this.createOrbitControls(camera);
       this.orbitControls = orbitControls;
+      const unregisterOrbitControls = this.pointerRouter.register(
+        orbitControls,
+        PointerPriority.CAMERA,
+      );
       this.transformer?.setCamera(camera);
       if (this.canvas.offsetHeight > 0) {
         this.updateAspectRatio(
@@ -398,7 +413,7 @@ export class ViewController {
       this.handleCameraChange();
       this.cameraReady = true;
       onCleanup(() => {
-        orbitControls.dispose();
+        unregisterOrbitControls();
       });
     });
   }
@@ -459,6 +474,7 @@ export class ViewController {
     this.transformer = undefined;
     cancelAnimationFrame(this.frameCallbackHandle);
     this.pickerSubscription.unsubscribe();
+    this.pointerRouter.dispose();
     this.worldScene.teardown();
     this.tooltip.element.remove();
     this.canvas.remove();
@@ -480,21 +496,10 @@ export class ViewController {
       this.worldRendererService.logRenderingStatsPeriodically();
     }
 
-    // Prevent the context menu from popping up for right click or cltr-left
-    this.canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-    });
-    this.canvas.addEventListener('pointerdown', (e: PointerEvent) => {
-      if (e.button === 0 && e.shiftKey) {
-        const coords = this.getNdcFromInputCoord(e.offsetX, e.offsetY);
-        this.setTargetFromRaycast(coords);
-      }
-    });
-    this.canvas.addEventListener('pointermove', this.handleMouseMoveEvent);
-    this.canvas.addEventListener('pointerup', this.handleMouseClickEvent);
+    this.pointerRouter.register(this.pickingHandler, PointerPriority.PICKING);
 
     // Create the transformer associated with this view. Note that this should only
-    // be created after the canvas is ready because it registers canvas event listeners.
+    // be created after the canvas is ready.
     this.transformer = new Transformer(this);
 
     // Kick off the main loop.
@@ -1057,6 +1062,38 @@ export class ViewController {
     this.renderClient.render(this.worldScene, this.camera());
   }
 
+  /**
+   * Returns the router of the canvas' pointer and keyboard input. Register a
+   * `PointerHandler` with it to react to input in this view, e.g. a tool that
+   * handles clicks itself (see `PointerPriority`).
+   */
+  getPointerRouter(): PointerRouter {
+    return this.pointerRouter;
+  }
+
+  /**
+   * Picks scene nodes on hover and click (see `nodeHovered` and
+   * `nodeClicked`), and sets the camera target on Shift + left click.
+   */
+  private readonly pickingHandler: PointerHandler = {
+    onPointerDown: (e) => {
+      this.setTooltipVisible(false);
+      if (e.button === 0 && e.shiftKey) {
+        const coords = this.getNdcFromInputCoord(e.offsetX, e.offsetY);
+        this.setTargetFromRaycast(coords);
+      }
+      return PointerClaim.NONE;
+    },
+    onHover: (e) => {
+      this.handleMouseMoveEvent(e);
+      return true;
+    },
+    onClick: (e) => {
+      this.handleMouseClickEvent(e);
+      return true;
+    },
+  };
+
   private readonly handleMouseMoveEvent = (e: MouseEvent) => {
     // Skip hover picking while camera is moving, this improves frame rate.
     if (this.isMoving() || !this.pickingEnabled()) {
@@ -1081,11 +1118,8 @@ export class ViewController {
   /**
    * Mouse click would pick the first viewray-intersected object.
    * @param e A mouse event object that contains picked location.
-   * @returns Returns true if actually intersectioned object.
    */
-  private readonly handleMouseClickEvent = async (
-    e: MouseEvent,
-  ): Promise<void> => {
+  private readonly handleMouseClickEvent = (e: MouseEvent) => {
     this.setTooltipVisible(false);
     if (this.isMoving() || !this.pickingEnabled()) {
       return;

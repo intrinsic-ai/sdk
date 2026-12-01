@@ -15,6 +15,8 @@
 import {clamp} from '@intrinsic-ai/core/math';
 import * as three from 'three';
 
+import {PointerClaim, PointerHandler} from './pointer_router';
+
 const UP = new three.Vector3(0, 0, 1);
 const RIGHT = new three.Vector3(1, 0, 0);
 const DELTA_SCALE = Math.PI * 2;
@@ -72,8 +74,14 @@ export interface IntrOrbitControlsEventMap {
 
 /**
  * Custom OrbitControls that removes useless threejs logic and makes the API sane.
+ *
+ * The controls receive pointer input as a `PointerHandler`: register them with
+ * the `PointerRouter` of their canvas (with `PointerPriority.CAMERA`).
  */
-export class IntrOrbitControls extends three.EventDispatcher<IntrOrbitControlsEventMap> {
+export class IntrOrbitControls
+  extends three.EventDispatcher<IntrOrbitControlsEventMap>
+  implements PointerHandler
+{
   private enabled = true;
   readonly target = new three.Vector3();
   private moving = false;
@@ -98,15 +106,6 @@ export class IntrOrbitControls extends three.EventDispatcher<IntrOrbitControlsEv
     },
   ) {
     super();
-    this.canvas.addEventListener('pointerdown', this.onPointerDown);
-    this.canvas.addEventListener('pointermove', this.onPointerMove);
-    this.canvas.addEventListener('pointerup', this.onPointerUp);
-    // Passive must be false for preventDefault to take effect.
-    this.canvas.addEventListener('wheel', this.onWheel, {passive: false});
-    this.canvas.addEventListener(
-      'lostpointercapture',
-      this.onLostPointerCapture,
-    );
     this.initTarget();
     if (buttonMapping) {
       this.buttonToMotionType.set(buttonMapping.pan, MotionType.PAN);
@@ -139,74 +138,21 @@ export class IntrOrbitControls extends three.EventDispatcher<IntrOrbitControlsEv
     return motionType;
   }
 
-  /** Removes the controls' listeners from the canvas. */
-  dispose() {
-    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
-    this.canvas.removeEventListener('pointermove', this.onPointerMove);
-    this.canvas.removeEventListener('pointerup', this.onPointerUp);
-    this.canvas.removeEventListener('wheel', this.onWheel);
-    this.canvas.removeEventListener(
-      'lostpointercapture',
-      this.onLostPointerCapture,
-    );
-  }
-
-  private readonly onPointerDown = (e: PointerEvent) => {
-    if (e.shiftKey) return;
-    this.handlePointerDown(e);
-  };
-
-  private readonly onPointerMove = (e: PointerEvent) => {
-    this.handlePointerMove(e);
-  };
-
-  private readonly onPointerUp = (e: PointerEvent) => {
-    this.handlePointerUp(e);
-  };
-
-  private readonly onWheel = (e: WheelEvent) => {
-    if (!this.enabled || !this.enableZoom) return;
-    // Prevent the page from scrolling, and the browser from zooming the
-    // page on trackpad pinch (reported as wheel events with ctrlKey).
-    e.preventDefault();
-    const oldPos = this.camera.position.clone();
-    const oldTarget = this.target.clone();
-    this.zoomCamera(this.wheelEventToZoomDelta(e));
-    this.dispatchEvent({
-      type: 'change',
-      'motionType': MotionType.ZOOM,
-      oldPos,
-      oldTarget,
-    });
-  };
-
-  // Pointer capture (see `handlePointerDown`) keeps delivering events while
-  // dragging outside of the canvas. Only stop if the capture is lost for
-  // another reason (e.g. the pointer is cancelled or the window loses focus).
-  private readonly onLostPointerCapture = () => {
-    if (this.motionType !== MotionType.NONE) {
-      this.stopMoving();
-    }
-  };
-
-  private stopMoving() {
-    this.motionType = MotionType.NONE;
-    this.moving = false;
-    this.dispatchEvent({type: 'end'});
-  }
-
-  handlePointerDown(e: PointerEvent) {
-    if (!this.enabled) return;
-    if (this.motionType !== MotionType.NONE) return;
+  /**
+   * Starts moving the camera if the pressed button is mapped to a motion.
+   * Shift + click is left for others, e.g. to set the camera target.
+   */
+  onPointerDown(e: PointerEvent): PointerClaim {
+    if (!this.enabled || e.shiftKey) return PointerClaim.NONE;
+    if (this.motionType !== MotionType.NONE) return PointerClaim.NONE;
     this.motionType = this.mapButtonToMotionType(e);
+    if (this.motionType === MotionType.NONE) return PointerClaim.NONE;
     this.startingMouseCoords.set(e.offsetX, e.offsetY);
-    if (this.motionType !== MotionType.NONE) {
-      // Keep receiving pointer events while the drag leaves the canvas.
-      this.canvas.setPointerCapture(e.pointerId);
-    }
+    // A press that doesn't move the camera is still a click, e.g. to pick.
+    return PointerClaim.CAPTURE;
   }
 
-  handlePointerMove(e: PointerEvent) {
+  onPointerMove(e: PointerEvent) {
     if (!this.enabled) return;
     if (this.motionType === MotionType.NONE) return;
     const oldPos = this.camera.position.clone();
@@ -245,11 +191,36 @@ export class IntrOrbitControls extends three.EventDispatcher<IntrOrbitControlsEv
     });
   }
 
-  handlePointerUp(e: PointerEvent) {
+  onPointerUp() {
     this.stopMoving();
-    if (this.canvas.hasPointerCapture(e.pointerId)) {
-      this.canvas.releasePointerCapture(e.pointerId);
-    }
+  }
+
+  onPointerCancel() {
+    this.stopMoving();
+  }
+
+  onWheel(e: WheelEvent): boolean {
+    if (!this.enabled || !this.enableZoom) return false;
+    // Prevent the page from scrolling, and the browser from zooming the
+    // page on trackpad pinch (reported as wheel events with ctrlKey).
+    e.preventDefault();
+    const oldPos = this.camera.position.clone();
+    const oldTarget = this.target.clone();
+    this.zoomCamera(this.wheelEventToZoomDelta(e));
+    this.dispatchEvent({
+      type: 'change',
+      'motionType': MotionType.ZOOM,
+      oldPos,
+      oldTarget,
+    });
+    return true;
+  }
+
+  private stopMoving() {
+    if (this.motionType === MotionType.NONE) return;
+    this.motionType = MotionType.NONE;
+    this.moving = false;
+    this.dispatchEvent({type: 'end'});
   }
 
   setEnabled(enabled: boolean) {

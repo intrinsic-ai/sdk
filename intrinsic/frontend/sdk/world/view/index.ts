@@ -28,6 +28,7 @@ export * from './object_state_manager';
 export * from './outline_renderer';
 export * from './phantom';
 export * from './picker_manager';
+export * from './pointer_router';
 export * from './renderer';
 export * from './rigid_object_target';
 export * from './scene_updater';
