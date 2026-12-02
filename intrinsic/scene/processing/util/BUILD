@@ -30,7 +30,9 @@ cc_library(
         "//intrinsic/util/status:status_macros",
         "//intrinsic/world/proto:geometry_component_cc_proto",
         "//intrinsic/world/proto:kinematics_component_cc_proto",
+        "//intrinsic/world/proto:physics_component_cc_proto",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
     ],
 )
