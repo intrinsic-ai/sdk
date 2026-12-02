@@ -17,8 +17,6 @@ import type {SceneObjectInstanceUpdate} from '@intrinsic-ai/types/scene/proto/v1
 import type {WorldStateUpdate} from '@intrinsic-ai/types/world/proto/world_state_pb';
 import type {Observable} from 'rxjs';
 
-import type {CollisionPair} from '../../model/world_backend';
-
 /**
  * A snapshot of the entity poses and joint positions of a world. It doesn't
  * describe the whole world, e.g. its objects and their structure.
@@ -66,15 +64,6 @@ export interface AssetInstanceDeleter {
    * Resolves once the deletion is complete, and rejects if it fails.
    */
   deleteAssetInstance(name: string, worldId: string): Promise<void>;
-}
-
-/** Checks worlds for collisions between entities. */
-export interface CollisionChecker {
-  /**
-   * Checks the world with the given id for collisions. Resolves to the pairs of
-   * entities that are in collision.
-   */
-  checkCollisions(worldId: string): Promise<readonly CollisionPair[]>;
 }
 
 /** Computes inverse kinematics (IK) solutions for robots in worlds. */

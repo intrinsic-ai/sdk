@@ -26,7 +26,6 @@ import {Geometry} from './geometry';
 import {JointLimits, JointLimitsUpdate} from './joint_limits';
 import {PhysicsUpdate} from './physics';
 import {
-  CollisionPair,
   CreatedFrame,
   DeleteEntityPolicy,
   DeleteObjectPolicy,
@@ -194,13 +193,6 @@ export class WorldModel {
    */
   refresh(force = false): Observable<void> {
     return defer(() => this.sync(force));
-  }
-
-  /**
-   * Checks the world for collisions. Returns every pair of colliding entities.
-   */
-  checkCollisions(): Promise<readonly CollisionPair[]> {
-    return this.worldBackend.checkCollisions();
   }
 
   /**

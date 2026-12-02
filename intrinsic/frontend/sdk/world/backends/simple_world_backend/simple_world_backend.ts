@@ -20,7 +20,6 @@ import {GeometryUpdate} from '../../model/geometry';
 import {JointLimits, JointLimitsUpdate} from '../../model/joint_limits';
 import {PhysicsUpdate} from '../../model/physics';
 import {
-  CollisionPair,
   CreatedFrame,
   DeleteEntityPolicy,
   DeleteObjectPolicy,
@@ -225,11 +224,6 @@ export class SimpleWorldBackend implements WorldBackend {
     collisionsRules: WorldCollisionRule[],
   ): Promise<void> {
     this.collisionRules = collisionsRules;
-  }
-
-  async checkCollisions(): Promise<readonly CollisionPair[]> {
-    // Collisions are not computed for simple worlds.
-    return [];
   }
 
   async updateObjectPhysics(

@@ -41,7 +41,6 @@ import {GeometryUpdate} from '../../model/geometry';
 import {JointLimits, JointLimitsUpdate} from '../../model/joint_limits';
 import {PhysicsUpdate} from '../../model/physics';
 import {
-  CollisionPair,
   CreatedFrame,
   DeleteEntityPolicy,
   DeleteObjectPolicy,
@@ -67,7 +66,6 @@ import {
 import {poseProtoToMatrix, poseToProto} from '../proto/pose_proto';
 import {
   AssetInstanceDeleter,
-  CollisionChecker,
   IkSolver,
   SceneObjectUpdater,
   WorldStateUpdate,
@@ -125,11 +123,6 @@ export interface ObjectWorldServiceBackendDeps {
    */
   readonly ikSolver?: IkSolver;
   /**
-   * Used to check the world for collisions. If not provided, `checkCollisions`
-   * is unsupported and throws an error.
-   */
-  readonly collisionChecker?: CollisionChecker;
-  /**
    * Used to apply geometry and simulation property updates to objects. If not
    * provided, `updateEntityGeometry` and `updateObjectPhysics` are unsupported
    * and throw an error.
@@ -171,7 +164,6 @@ export class ObjectWorldServiceBackend implements WorldBackend {
   private readonly worldStreamingSource?: WorldStreamingSource;
   private readonly liveUpdates: boolean;
   private readonly ikSolver?: IkSolver;
-  private readonly collisionChecker?: CollisionChecker;
   private readonly sceneObjectUpdater?: SceneObjectUpdater;
   private readonly assetInstanceDeleter?: AssetInstanceDeleter;
 
@@ -188,7 +180,6 @@ export class ObjectWorldServiceBackend implements WorldBackend {
     this.worldStreamingSource = deps.worldStreamingSource;
     this.liveUpdates = deps.liveUpdates ?? true;
     this.ikSolver = deps.ikSolver;
-    this.collisionChecker = deps.collisionChecker;
     this.sceneObjectUpdater = deps.sceneObjectUpdater;
     this.assetInstanceDeleter = deps.assetInstanceDeleter;
   }
@@ -791,16 +782,6 @@ export class ObjectWorldServiceBackend implements WorldBackend {
       this.id,
       collisionsRules,
     );
-  }
-
-  async checkCollisions(): Promise<readonly CollisionPair[]> {
-    if (!this.collisionChecker) {
-      throw new Error(
-        'checkCollisions is not supported: no CollisionChecker was passed to ' +
-          'ObjectWorldServiceBackend.',
-      );
-    }
-    return this.collisionChecker.checkCollisions(this.id);
   }
 
   async updateObjectPhysics(

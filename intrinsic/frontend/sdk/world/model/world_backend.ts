@@ -19,14 +19,8 @@ import {WorldCollisionRule} from './collision_rules';
 import {GeometryUpdate} from './geometry';
 import {JointLimits, JointLimitsUpdate} from './joint_limits';
 import {PhysicsUpdate} from './physics';
-import {EntityId, ObjectId, ObjectOrFrameId} from './world_ids';
+import {ObjectId, ObjectOrFrameId} from './world_ids';
 import {WorldObject} from './world_object';
-
-/** A pair of entities that collide with each other. */
-export interface CollisionPair {
-  readonly leftEntityId: EntityId;
-  readonly rightEntityId: EntityId;
-}
 
 /**
  * Used to indicate the type of update received from the backend. Listeners
@@ -275,14 +269,6 @@ export interface WorldBackend {
   updateWorldCollisionSettings(
     collisionsRules: WorldCollisionRule[],
   ): Promise<void>;
-
-  /**
-   * Checks the world for collisions. Returns every pair of colliding entities.
-   *
-   * TODO(b/507945794) - It seems like there is probably a better place for this, but
-   * for now putting it here for compatibility with the existing WorldModel interface.
-   */
-  checkCollisions(): Promise<readonly CollisionPair[]>;
 
   /**
    * Update the physics properties for the given object

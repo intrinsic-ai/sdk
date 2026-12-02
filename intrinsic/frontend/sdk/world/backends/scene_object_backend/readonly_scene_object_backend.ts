@@ -21,7 +21,6 @@ import {GeometryUpdate} from '../../model/geometry';
 import {JointLimits, JointLimitsUpdate} from '../../model/joint_limits';
 import {PhysicsUpdate} from '../../model/physics';
 import {
-  CollisionPair,
   CreatedFrame,
   DeleteEntityPolicy,
   DeleteObjectPolicy,
@@ -205,10 +204,6 @@ export class ReadonlySceneObjectBackend implements WorldBackend {
     collisionsRules: WorldCollisionRule[],
   ): Promise<void> {
     throw readonlyError('updateWorldCollisionSettings');
-  }
-
-  checkCollisions(): Promise<readonly CollisionPair[]> {
-    throw new Error('Method not yet implemented.');
   }
 
   async updateObjectPhysics(

@@ -82,7 +82,6 @@ export class WorldRootNode extends IntrRootEntityNode {
 
   // Map of objects based on the object name.
   private deepPickedObjectId = WorldModel.NULL_OBJECT_ID;
-  private entityCollisions: number[] = [];
   entitiesShowingMargin: ReadonlySet<number> = new Set<number>();
   collisionGeometryVisible = false;
   private readonly marginShapes = new Map<three.Mesh, shapes.MarginShape>();
@@ -154,9 +153,6 @@ export class WorldRootNode extends IntrRootEntityNode {
       [this.objectStateManager.collisionGeometryVisibility, this.worldId],
       ([visibilityMap, worldId]) => {
         const visible = !!visibilityMap.get(worldId);
-        if (visible) {
-          void this.checkCollisions(worldId);
-        }
         this.setShowCollisionGeometry(visible);
         for (const rootEntity of this.traverseObjectRoots()) {
           for (const entity of rootEntity.traverseOwnEntities()) {
@@ -172,11 +168,10 @@ export class WorldRootNode extends IntrRootEntityNode {
     this.effects.push(collisionGeometryVisibilityEffect);
 
     // Nodes are recreated when the scene graph is rebuilt (e.g. when the model
-    // changes or another world is shown), which drops their colliding, hidden
-    // and margin state. Re-apply the current state afterwards.
+    // changes or another world is shown), which drops their hidden and margin
+    // state. Re-apply the current state afterwards.
     this.mutated.pipe(takeUntil(this.destroyed)).subscribe(() => {
       this.reapplyHiddenObjectsAndMargins();
-      this.updateSceneEntityCollisions();
     });
 
     // If the scene is loaded, set the picked object again and
@@ -425,47 +420,6 @@ export class WorldRootNode extends IntrRootEntityNode {
   async sync() {
     if (!this.model) return;
     await this.model.sync();
-  }
-
-  /** Checks the world for collisions and marks the colliding entities. */
-  private async checkCollisions(worldId: string) {
-    const model = this.model;
-    if (!model) return;
-    // This is called without awaiting it, so don't let errors escape.
-    const collisionPairs = await model
-      .checkCollisions()
-      .catch((error: unknown) => {
-        console.error('Failed to check collisions:', error);
-        return undefined;
-      });
-    if (!collisionPairs) return;
-    // Ignore results for a world that is no longer shown.
-    if (this.model !== model || this.worldId() !== worldId) return;
-    const collidingEntityIds = new Set<number>();
-    for (const {leftEntityId, rightEntityId} of collisionPairs) {
-      collidingEntityIds.add(leftEntityId);
-      collidingEntityIds.add(rightEntityId);
-    }
-    this.entityCollisions = [...collidingEntityIds];
-    this.updateSceneEntityCollisions();
-  }
-
-  private updateSceneEntityCollisions() {
-    this.traverse((node) => {
-      if (node instanceof shapes.CollisionShape) {
-        node.markAsColliding(false);
-      }
-    });
-
-    for (const eid of this.entityCollisions) {
-      const group = this.getNodeByEntityId(eid)?.collisionNode;
-      group?.traverse((node) => {
-        if (node instanceof shapes.CollisionShape) {
-          node.markAsColliding(true);
-        }
-      });
-    }
-    this.updatedSubject.next();
   }
 
   private outlineObjects(oids: number[]) {

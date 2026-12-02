@@ -298,16 +298,6 @@ export class CollisionShape extends BVHMesh {
     }
   }
 
-  markAsColliding(colliding: boolean) {
-    if (colliding) {
-      this.material.color = new three.Color(1, 0, 0);
-      this.linesMaterial.color = new three.Color(1, 0, 0);
-    } else {
-      this.material.color = colors.PRIMARY_LIGHT;
-      this.linesMaterial.color = colors.PRIMARY_LIGHT;
-    }
-  }
-
   static applyToSubtree(graph: three.Object3D) {
     // Create a dummy parent to make traversal easier
     if (!graph.parent) {
