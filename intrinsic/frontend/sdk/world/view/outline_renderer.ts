@@ -127,7 +127,6 @@ export class OutlineRenderer {
       alpha: true,
       antialias: true,
       canvas: this.canvas,
-      preserveDrawingBuffer: true,
       failIfMajorPerformanceCaveat,
     });
     this.renderer.localClippingEnabled = true;
@@ -141,7 +140,7 @@ export class OutlineRenderer {
 
     const size = this.renderer.getSize(new three.Vector2());
 
-    this.mainTarget = this.maybeCreateMSAARenderTarget(size.x, size.y);
+    this.mainTarget = this.createRenderTarget(size.x, size.y);
     const depthTexture = this.mainTarget.depthTexture;
     if (!depthTexture) {
       throw new Error('OutlineRenderer: mainTarget.depthTexture is null');
@@ -304,7 +303,7 @@ export class OutlineRenderer {
     this.renderer.render(this.outlineScene, this.orthoCamera);
   }
 
-  private maybeCreateMSAARenderTarget(
+  private createRenderTarget(
     width: number,
     height: number,
   ): three.WebGLRenderTarget {
