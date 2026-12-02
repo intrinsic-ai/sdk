@@ -123,9 +123,8 @@ const (
 	storeDirectory      = "intrinsic/projects"
 	orgStoreDirectory   = "intrinsic/organizations"
 	envStoreDirectory   = "intrinsic/environments"
-	authConfigExtension = ".user-token"
-
 	projectEnvIndexFile = "projects.json"
+	authConfigExtension = ".user-token"
 
 	directoryMode os.FileMode = 0o700
 	fileMode      os.FileMode = 0o600

@@ -75,6 +75,25 @@ class DialerutilTest(absltest.TestCase):
     self.assertIsInstance(channel, grpc.Channel)
 
   @mock.patch.object(grpc, "secure_channel", autospec=True)
+  @mock.patch.object(auth, "get_id_token_credentials", autospec=True)
+  def test_dial_channel_passes_org_info_environment(
+      self, mock_get_id_token_credentials, mock_secure_channel
+  ):
+    mock_get_id_token_credentials.return_value = auth.APIKeyTokenSource(
+        api_key="dev-key", portal_domain="flowstate-dev.intrinsic.ai"
+    )
+    dialerutil.create_channel_from_cluster(
+        org_info=auth.OrgInfo(
+            organization="test-org", project="dev-project", environment="dev"
+        ),
+        cluster="test-cluster",
+    )
+    mock_get_id_token_credentials.assert_called_once_with(
+        "dev-project", env="dev"
+    )
+    self.assertTrue(mock_secure_channel.called)
+
+  @mock.patch.object(grpc, "secure_channel", autospec=True)
   @mock.patch.object(grpc, "metadata_call_credentials", autospec=True)
   @mock.patch.object(auth, "parse_info_from_string", autospec=True)
   def test_create_channel_from_token(
