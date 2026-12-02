@@ -329,7 +329,7 @@ bazel_dep(name = "eigen", version = "5.0.1.bcr.3", repo_name = "com_gitlab_libei
 bazel_dep(name = "envoy_api", version = "0.0.0-20260901-005c18a.bcr.1")
 bazel_dep(name = "etherlab-ethercat", version = "1.6.7.bcr.1")
 bazel_dep(name = "flatbuffers", version = "25.12.19.bcr.1", repo_name = "com_github_google_flatbuffers")
-bazel_dep(name = "fuzztest", version = "20250805.0", repo_name = "com_google_fuzztest")
+bazel_dep(name = "fuzztest", version = "20260219.0", repo_name = "com_google_fuzztest")
 
 bazel_dep(name = "google_benchmark", version = "1.10.0", repo_name = "com_google_benchmark")
 bazel_dep(name = "google_cloud_cpp", version = "3.7.0")
