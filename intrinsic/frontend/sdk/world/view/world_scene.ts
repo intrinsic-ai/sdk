@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type {Injector, Signal} from '@angular/core';
-import {signal} from '@angular/core';
+import type {Injector} from '@angular/core';
 import type {Observable} from 'rxjs';
 import {Subject} from 'rxjs';
 import * as three from 'three';
 
 import type {AssetDepot} from '../loaders/asset_depot';
 import type {WorldModel} from '../model/world_model';
+import {type Signal, signal} from '../utils/reactivity';
 import {DebugObjects} from './debug';
 import type {ObjectStateManager} from './object_state_manager';
 import type {PickerManager} from './picker_manager';

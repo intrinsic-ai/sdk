@@ -12,14 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {EffectRef, Injector, Signal, computed} from '@angular/core';
-import {explicitEffect} from '@intrinsic-ai/angular/signals';
+import {Injector} from '@angular/core';
 import {Observable, Subject, Subscription, merge} from 'rxjs';
 import {takeWhile} from 'rxjs/operators';
 import * as three from 'three';
 
 import {AssetDepot} from '../loaders/asset_depot';
 import type {WorldModel} from '../model/world_model';
+import {
+  type EffectRef,
+  type Signal,
+  computed,
+  explicitEffect,
+} from '../utils/reactivity';
 import {isMesh, isPoints} from '../utils/three_typechecks';
 import {IntrinsicCamera} from './camera';
 import {FrameTracker, FrameUpdateCallbackType} from './frame_tracker';

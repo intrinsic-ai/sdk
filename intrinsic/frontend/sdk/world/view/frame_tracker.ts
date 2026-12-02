@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {signal} from '@angular/core';
+import {signal} from '../utils/reactivity';
 
 /**
  * The callback interface allows any class that needs to update its internal

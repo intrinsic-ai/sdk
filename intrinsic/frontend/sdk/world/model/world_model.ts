@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {Signal, computed, signal} from '@angular/core';
 import {Pose, ReadonlyPose} from '@intrinsic-ai/core/math';
 import {Observable, ReplaySubject, Subject, defer} from 'rxjs';
 import {finalize, map, share} from 'rxjs/operators';
 import * as three from 'three';
 
 import * as mathUtils from '../utils/math';
+import {type Signal, computed, signal} from '../utils/reactivity';
 import {WorldCollisionRule} from './collision_rules';
 import {CameraSensor, Entity, FrameEntity} from './entity';
 import {GeometryUpdate} from './geometry';

@@ -12,19 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  EnvironmentInjector,
-  Signal,
-  WritableSignal,
-  effect,
-  signal,
-  untracked,
-} from '@angular/core';
+import {EnvironmentInjector} from '@angular/core';
 
 import {NoopWorldEditor} from '../editor/noop_world_editor';
 import {WorldEditor} from '../editor/world_editor';
 import {waitForWorldModelToLoad} from '../model/wait_for_world_model';
 import {WorldModel} from '../model/world_model';
+import {
+  type Signal,
+  type WritableSignal,
+  effect,
+  signal,
+  untracked,
+} from '../utils/reactivity';
 import {ViewController} from './view_controller';
 
 /**

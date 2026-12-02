@@ -12,20 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type {
-  EffectCleanupRegisterFn,
-  EffectRef,
-  Injector,
-  Signal,
-} from '@angular/core';
-import {computed, signal} from '@angular/core';
-import {explicitEffect} from '@intrinsic-ai/angular/signals';
+import type {Injector} from '@angular/core';
 import {ReplaySubject, Subscription, merge} from 'rxjs';
 import type * as three from 'three';
 
 import type {WorldEditor} from '../editor/world_editor';
 import {AssetDepot} from '../loaders/asset_depot';
 import {WorldModel} from '../model/world_model';
+import {
+  type EffectCleanupRegisterFn,
+  type EffectRef,
+  type Signal,
+  computed,
+  explicitEffect,
+  signal,
+} from '../utils/reactivity';
 import type {IntrinsicCamera} from './camera';
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';

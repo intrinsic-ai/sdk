@@ -12,8 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type {EffectRef, Injector, Signal} from '@angular/core';
-import {explicitEffect} from '@intrinsic-ai/angular/signals';
+import type {Injector} from '@angular/core';
 import {Observable, Subject, merge} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
 import * as three from 'three';
@@ -22,6 +21,7 @@ import {AssetDepot} from '../loaders/asset_depot';
 import * as worldIdUtils from '../model/world_ids';
 import {WorldModel} from '../model/world_model';
 import * as mathUtils from '../utils/math';
+import {type EffectRef, type Signal, explicitEffect} from '../utils/reactivity';
 import {isMesh} from '../utils/three_typechecks';
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';

@@ -12,10 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {Signal, computed} from '@angular/core';
-
 import {ObjectId} from '../model/world_ids';
 import {WorldObject} from '../model/world_object';
+import {type Signal, computed} from '../utils/reactivity';
 import {WorldViewer} from './world_viewer';
 
 /**

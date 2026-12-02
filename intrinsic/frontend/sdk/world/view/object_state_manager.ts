@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {Signal, computed, signal} from '@angular/core';
+import {type Signal, computed, signal} from '../utils/reactivity';
 
 /**
  * Holds per-object view and edit flags of the world viewer: which objects or

@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {Injector, computed, runInInjectionContext, signal} from '@angular/core';
+import {Injector, runInInjectionContext} from '@angular/core';
 import {Subscription} from 'rxjs';
 
+import {computed, signal} from '../utils/reactivity';
 import {PointerPriority, PointerRouter} from './pointer_router';
 import {UserInputMode} from './user_input_mode';
 
