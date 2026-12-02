@@ -4,6 +4,10 @@
   "description": "Intrinsic core client libraries and foundational SDK components",
   "type": "module",
   "exports": {
+    "./executive": {
+      "types": "./executive/dist/index.d.ts",
+      "default": "./executive/dist/index.js"
+    },
     "./pubsub": {
       "types": "./pubsub/dist/index.d.ts",
       "default": "./pubsub/dist/index.js"
