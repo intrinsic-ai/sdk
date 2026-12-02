@@ -19,6 +19,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "sceneobject",
     srcs = [
+        "export.go",
         "import.go",
         "sceneobject.go",
     ],
@@ -26,6 +27,8 @@ go_library(
     deps = [
         "//intrinsic/assets:clientutils",
         "//intrinsic/assets:cmdutils",
+        "//intrinsic/scene/proto/v1:export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_export_go_proto",
         "//intrinsic/scene/proto/v1:scene_object_go_proto",
         "//intrinsic/scene/proto/v1:scene_object_import_go_proto",
         "//intrinsic/tools/inctl/cmd:root",
@@ -34,8 +37,34 @@ go_library(
         "@com_github_spf13_cobra//:go_default_library",
         "@com_google_cloud_go_longrunning//autogen/longrunningpb",
         "@org_golang_google_grpc//:go_default_library",
+        "@org_golang_google_protobuf//encoding/protojson:go_default_library",
         "@org_golang_google_protobuf//encoding/prototext:go_default_library",
         "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/descriptorpb",
+    ],
+)
+
+go_test(
+    name = "export_test",
+    size = "small",
+    srcs = ["export_test.go"],
+    embed = [":sceneobject"],
+    importpath = "intrinsic/tools/inctl/cmd/scene_object/export_test",
+    deps = [
+        "//intrinsic/scene/proto/v1:export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_go_proto",
+        "@com_github_google_go_cmp//cmp:go_default_library",
+        "@org_golang_google_grpc//:go_default_library",
+        "@org_golang_google_grpc//codes:go_default_library",
+        "@org_golang_google_grpc//credentials/insecure:go_default_library",
+        "@org_golang_google_grpc//status:go_default_library",
+        "@org_golang_google_grpc//test/bufconn:go_default_library",
+        "@org_golang_google_protobuf//encoding/protojson:go_default_library",
+        "@org_golang_google_protobuf//encoding/prototext:go_default_library",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//testing/protocmp",
+        "@org_golang_google_protobuf//types/descriptorpb",
     ],
 )
 
