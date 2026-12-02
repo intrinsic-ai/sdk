@@ -50,10 +50,17 @@ TEST(ZenohHandleTest, AddTopicPrefix) {
   EXPECT_EQ(*ZenohHandle::add_topic_prefix("foo"), "in/foo");
   EXPECT_EQ(*ZenohHandle::add_topic_prefix("/foo"), "in/foo");
   EXPECT_EQ(ZenohHandle::add_topic_prefix("").ok(), false);
+  EXPECT_FALSE(ZenohHandle::add_topic_prefix("/").ok());
   EXPECT_EQ(*ZenohHandle::add_topic_prefix("interipc_something/tf"),
             "in/interipc_something/tf");
   EXPECT_EQ(*ZenohHandle::add_topic_prefix("/interipc_something/tf"),
             "in/interipc_something/tf");
+  EXPECT_EQ(*ZenohHandle::add_topic_prefix("interipc_ps"), "in/interipc_ps");
+  EXPECT_EQ(*ZenohHandle::add_topic_prefix("/interipc_ps"), "in/interipc_ps");
+  EXPECT_EQ(*ZenohHandle::add_topic_prefix("interipc_ps_evil/tf"),
+            "in/interipc_ps_evil/tf");
+  EXPECT_EQ(*ZenohHandle::add_topic_prefix("/interipc_ps_evil/tf"),
+            "in/interipc_ps_evil/tf");
   EXPECT_EQ(*ZenohHandle::add_topic_prefix("/interipc_ps/tf"),
             "interipc_ps/tf");
   EXPECT_EQ(*ZenohHandle::add_topic_prefix("interipc_ps/tf"), "interipc_ps/tf");
