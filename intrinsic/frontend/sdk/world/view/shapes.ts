@@ -30,9 +30,6 @@ import * as colors from './colors';
 import * as materials from './materials';
 import {createCircleSpriteMaterial} from './materials';
 
-const ROBOT_WORK_AREA_HELPER_ALPHA = 0.2;
-const ROBOT_WORK_AREA_OUTLINE_STEPS = 64;
-const ROBOT_WORK_AREA_NUM_LAT_LON_LINES = 8;
 const FRAME_AXIS_LENGTH = 0.04;
 
 /** Material properties used to style collision shapes. */
@@ -157,70 +154,6 @@ export function createArrow(
 
   arrow.updateMatrixWorld(true);
   return arrow;
-}
-
-/**
- * Create a translucent sphere used to display the work area of a robot.
- * Includes latitude and longitude lines along the surface.
- */
-export class RobotWorkAreaHelper extends three.Mesh {
-  constructor(radius: number) {
-    const sphere = createSphere(
-      radius,
-      new three.MeshBasicMaterial({
-        color: colors.PRIMARY_LIGHT,
-        opacity: ROBOT_WORK_AREA_HELPER_ALPHA,
-        transparent: true,
-      }),
-    );
-    super(sphere.geometry, sphere.material);
-
-    const lineMaterial = new three.LineBasicMaterial({
-      color: colors.PRIMARY_LIGHT,
-      transparent: true,
-      opacity: 0.5,
-      linewidth: 1,
-      side: three.DoubleSide,
-    });
-
-    // Create a line circle to outline the circumference of the sphere.
-    const points = [];
-    const extent = Math.PI * 2.0;
-    const step = extent / ROBOT_WORK_AREA_OUTLINE_STEPS;
-
-    for (let i = 0; i <= ROBOT_WORK_AREA_OUTLINE_STEPS; i += 1) {
-      const a = i * step;
-      points.push(
-        new three.Vector3(Math.sin(a) * radius, 0, Math.cos(a) * radius),
-      );
-    }
-
-    // Use it to create longitude lines.
-    const geometry = new three.BufferGeometry().setFromPoints(points);
-    const lineGeo = new three.Line(geometry, lineMaterial);
-    for (let i = 0; i <= ROBOT_WORK_AREA_NUM_LAT_LON_LINES; i++) {
-      this.add(
-        lineGeo
-          .clone()
-          .rotateZ((Math.PI / ROBOT_WORK_AREA_NUM_LAT_LON_LINES) * i),
-      );
-    }
-
-    // Create latitude lines.
-    for (let z = 0; z <= ROBOT_WORK_AREA_NUM_LAT_LON_LINES; z++) {
-      const latPoints = [];
-      for (let i = 0; i <= ROBOT_WORK_AREA_OUTLINE_STEPS; i += 1) {
-        const a = i * step;
-        const phi = (Math.PI * z) / ROBOT_WORK_AREA_NUM_LAT_LON_LINES;
-        latPoints.push(
-          new three.Vector3().setFromSphericalCoords(radius, phi, a),
-        );
-      }
-      const geometry = new three.BufferGeometry().setFromPoints(latPoints);
-      const lineGeo = new three.Line(geometry, lineMaterial);
-      this.add(lineGeo.rotateX(Math.PI / 2));
-    }
-  }
 }
 
 /**
