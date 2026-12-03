@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"intrinsic/kubernetes/acl/cookies"
@@ -490,12 +491,44 @@ func TestCanonicalizeEmailInvalid(t *testing.T) {
 		"@gmail.com",
 		"@",
 		"a@b@c",
+		"+tag@gmail.com",
+		"...@gmail.com",
+		"...@yahoo.com",
+		"Admin <victim@gmail.com>",
+		"<victim@gmail.com>",
+		" user@gmail.com",
 	}
 
 	for _, tc := range tests {
 		_, err := CanonicalizeEmail(tc)
 		if err == nil {
 			t.Errorf("CanonicalizeEmail(%q) did not return error", tc)
+		}
+	}
+}
+
+func TestUserConcurrentLazyUnmarshal(t *testing.T) {
+	u, err := UserFromJWT(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const goroutines = 8
+	var wg sync.WaitGroup
+	errs := make([]error, goroutines)
+	for i := range goroutines {
+		wg.Add(1)
+		go func(slot int) {
+			defer wg.Done()
+			_ = u.FirebaseUserID()
+			_, errs[slot] = u.JWTData()
+		}(i)
+	}
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("goroutine %d: JWTData() unexpected error: %v", i, err)
 		}
 	}
 }
