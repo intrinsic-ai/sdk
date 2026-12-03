@@ -151,13 +151,6 @@ export function xpit<T>(
   runParameterizedIt(cases, itSpecFn, itFn);
 }
 
-/**
- * Runs a test for each of the given cases.
- *
- * @deprecated Use `pit` instead.
- */
-export const pitMigration = pit;
-
 function runParameterizedDescribe<T>(
   cases: TestCases<T>,
   describeSpecFn: DescribeSpecFn<T>,
