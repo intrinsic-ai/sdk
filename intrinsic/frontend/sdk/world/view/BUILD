@@ -78,5 +78,6 @@ ts_project(
         "//intrinsic/frontend/sdk/world/model:lib",
         "//intrinsic/frontend/sdk/world/service_interfaces:lib",
         "//intrinsic/frontend/sdk/world/utils:lib",
+        "//intrinsic/frontend/sdk/world/view/selection_manager:lib",
     ],
 )
