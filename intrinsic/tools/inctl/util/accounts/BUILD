@@ -20,6 +20,7 @@ go_library(
         "accounts.go",
         "clients.go",
         "operations.go",
+        "protoprint.go",
     ],
     importpath = "intrinsic/tools/inctl/util/accounts/accounts",
     visibility = [
@@ -35,5 +36,7 @@ go_library(
         "@com_github_spf13_viper//:go_default_library",
         "@com_google_cloud_go_longrunning//autogen/longrunningpb",
         "@org_golang_google_grpc//:go_default_library",
+        "@org_golang_google_protobuf//encoding/protojson:go_default_library",
+        "@org_golang_google_protobuf//proto",
     ],
 )
