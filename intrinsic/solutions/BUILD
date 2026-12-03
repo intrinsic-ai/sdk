@@ -358,10 +358,13 @@ py_library(
     deps = [
         ":errors",
         ":provided",
+        ":utils",
+        "//intrinsic/assets:id_utils_py",
         "//intrinsic/executive/proto:proto_builder_py_pb2",
         "//intrinsic/executive/proto:proto_builder_py_pb2_grpc",
         "//intrinsic/solutions/internal:skill_utils",
         "//intrinsic/util/grpc:error_handling",
+        "//intrinsic/util/status:extended_status_py_pb2",
         requirement("grpcio"),
         "@com_google_protobuf//:protobuf_python",
     ],
