@@ -188,7 +188,6 @@ cc_library(
     visibility = [
         "//intrinsic/apps:__subpackages__",
         "//intrinsic/assets/services:__subpackages__",
-        "//intrinsic/executive:__subpackages__",
         "//intrinsic/frontend:__subpackages__",
         "//intrinsic/icon/skills:__subpackages__",
         "//intrinsic/manipulation:__subpackages__",
@@ -222,7 +221,6 @@ cc_library(
     visibility = [
         "//intrinsic/apps:__subpackages__",
         "//intrinsic/assets/services:__subpackages__",
-        "//intrinsic/executive:__subpackages__",
         "//intrinsic/frontend:__subpackages__",
         "//intrinsic/icon/skills:__subpackages__",
         "//intrinsic/manipulation:__subpackages__",
@@ -594,7 +592,6 @@ cc_library(
     visibility = [
         "//intrinsic/apps:__subpackages__",
         "//intrinsic/assets/services:__subpackages__",
-        "//intrinsic/executive:__subpackages__",
         "//intrinsic/frontend:__subpackages__",
         "//intrinsic/icon/skills:__subpackages__",
         "//intrinsic/manipulation:__subpackages__",
