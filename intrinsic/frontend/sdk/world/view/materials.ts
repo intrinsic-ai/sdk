@@ -67,29 +67,6 @@ export function createCircleSpriteMaterial(
   return material;
 }
 
-// Three.js r134's GLTFLoader uses a custom, unexported material type.  We
-// detect it so we can coerce it to a standard physical material;
-interface CustomSpecGlossMat {
-  color: three.Color;
-  glossiness: number;
-  glossinessMap: three.Texture | null;
-  specular: three.Color;
-  specularMap: three.Texture | null;
-}
-
-// Bespoke properties defined in GLTFMeshStandardSGMaterial
-function isCustomSpecGlossMat(mat: object): mat is CustomSpecGlossMat {
-  if (
-    'glossiness' in mat &&
-    'glossinessMap' in mat &&
-    'specular' in mat &&
-    'specularMap' in mat
-  ) {
-    return true;
-  }
-  return false;
-}
-
 interface IntrMaterial {
   enableDiffHighlight: (enabled: boolean) => void;
   enableHighlight: (enabled: boolean) => void;
@@ -134,18 +111,10 @@ export class IntrVisualMaterial
     if (source instanceof three.MeshPhysicalMaterial) {
       super.copy(source);
     } else if (source instanceof three.MeshStandardMaterial) {
-      // gross hack because our version of threejs's MeshStandardMaterial
-      // doesn't play well with MeshPhysicalMaterial's copy method, despite
-      // being the parent class.  This calls the grandparent class's copy
-      // method.
+      // MeshPhysicalMaterial's copy also copies the physical-only properties
+      // (e.g. clearcoat), which a MeshStandardMaterial doesn't have, so copy
+      // only the MeshStandardMaterial properties.
       three.MeshStandardMaterial.prototype.copy.call(this, source);
-      if (isCustomSpecGlossMat(source)) {
-        this.metalness = 0;
-        this.roughness = 1 - source.glossiness;
-        // Don't attempt to handle glossinessMap as it's non-trivial
-        this.specularColor = source.specular;
-        this.specularColorMap = source.specularMap;
-      }
     } else if (source instanceof three.MeshBasicMaterial) {
       this.color.copy(source.color);
       this.map = source.map;
