@@ -54,6 +54,7 @@ npm_package(
         "//intrinsic/frontend/sdk/world/services:lib",
         "//intrinsic/frontend/sdk/world/utils:lib",
         "//intrinsic/frontend/sdk/world/view:lib",
+        "//intrinsic/frontend/sdk/world/view/selection_manager:lib",
     ],
     package = "@intrinsic-ai/world",
     publishable = False,

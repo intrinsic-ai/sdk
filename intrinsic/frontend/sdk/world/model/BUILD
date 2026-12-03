@@ -49,6 +49,7 @@ ts_project(
         "//intrinsic/frontend/sdk/world/service_interfaces:__pkg__",
         "//intrinsic/frontend/sdk/world/services:__pkg__",
         "//intrinsic/frontend/sdk/world/view:__pkg__",
+        "//intrinsic/frontend/sdk/world/view/selection_manager:__pkg__",
     ],
     deps = [
         "//intrinsic/frontend/sdk/world:node_modules/@angular/core",

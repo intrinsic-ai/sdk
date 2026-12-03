@@ -53,6 +53,10 @@
     "./view": {
       "types": "./view/index.d.ts",
       "default": "./view/index.js"
+    },
+    "./view/selection_manager": {
+      "types": "./view/selection_manager/index.d.ts",
+      "default": "./view/selection_manager/index.js"
     }
   },
   "dependencies": {
