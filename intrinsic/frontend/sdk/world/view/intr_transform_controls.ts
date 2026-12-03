@@ -468,10 +468,12 @@ export class IntrTransformControls
   }
 
   private emitChange(matrix: three.Matrix4) {
-    this.dispatchEvent({type: 'change', 'worldMatrix': matrix});
     if (this.parent) {
+      // Update the attached handle before emitting so onDrag listeners observe
+      // the new world transform rather than the previous step's matrix.
       mathUtils.updateObjectWorldTransform(this.parent, matrix.clone());
     }
+    this.dispatchEvent({type: 'change', 'worldMatrix': matrix});
   }
 
   private doSurfacePlacement(e: PointerEvent) {

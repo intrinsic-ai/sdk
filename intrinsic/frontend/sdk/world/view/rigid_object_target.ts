@@ -16,7 +16,7 @@ import * as three from 'three';
 
 import {WorldEditor} from '../editor/world_editor';
 import * as mathUtil from '../utils/math';
-import {createPhantomForNode, syncPhantom} from './phantom';
+import {syncPhantom} from './phantom';
 import {computeDistanceToSurfaceBelow} from './snapping';
 import {TransformTarget} from './transform_target';
 import {WorldScene} from './world_scene';
@@ -38,9 +38,11 @@ export interface RigidObjectTargetOptions {
 /**
  * A `TransformTarget` that applies a rigid transform to a set of objects.
  *
- * The transform controls attach to a phantom copy of the active object. The
- * real objects are only moved when a drag ends: the same relative transform is
- * then applied to every object in the set and committed via the `WorldEditor`.
+ * The transform controls attach to a phantom copy of the active object, and
+ * phantom copies of the remaining selected objects move with it during a drag.
+ * The real objects are only moved when a drag ends: the same relative transform
+ * is then applied to every object in the set and committed via the
+ * `WorldEditor`.
  */
 export class RigidObjectTarget implements TransformTarget {
   /** The ID of the object that the transform controls attach to. */
@@ -51,6 +53,7 @@ export class RigidObjectTarget implements TransformTarget {
 
   private readonly objectIds: readonly number[];
   private readonly editor: WorldEditor;
+  private readonly secondaryPhantoms: ReadonlyMap<number, IntrEntityNode>;
 
   /**
    * Creates a target for the given objects, or returns `undefined` if the
@@ -73,11 +76,80 @@ export class RigidObjectTarget implements TransformTarget {
     this.activeObjectId = options.activeObjectId;
     this.objectIds = [...options.objectIds];
     this.editor = options.editor;
-    this.node = createPhantomForNode(activeNode);
+    const {activePhantom, secondaryPhantoms} = this.createPhantoms(activeNode);
+    this.node = activePhantom;
+    this.secondaryPhantoms = secondaryPhantoms;
+  }
+
+  private createPhantoms(activeNode: IntrEntityNode): {
+    activePhantom: IntrEntityNode;
+    secondaryPhantoms: Map<number, IntrEntityNode>;
+  } {
+    const selectedNodes: Array<{oid: number; node: IntrEntityNode}> = [
+      {oid: this.activeObjectId, node: activeNode},
+    ];
+    const seenIds = new Set<number>([this.activeObjectId]);
+    for (const oid of this.objectIds) {
+      if (seenIds.has(oid)) {
+        continue;
+      }
+      seenIds.add(oid);
+      const node = this.scene.getNodeById(oid);
+      if (node !== undefined) {
+        selectedNodes.push({oid, node});
+      }
+    }
+    const selectedEntityIds = new Set(
+      selectedNodes.map(({node}) => node.entityId),
+    );
+    // Clone every selected node before attaching any phantom to the scene so an
+    // ancestor clone never captures already-attached phantoms, and prune
+    // separately selected descendants so each selected node has one phantom.
+    const createdPhantoms = selectedNodes.map(({oid, node}) => {
+      const phantom = node.createPhantom();
+      for (const entity of [...phantom.traverseEntities()]) {
+        if (entity !== phantom && selectedEntityIds.has(entity.entityId)) {
+          entity.removeFromParent();
+        }
+      }
+      return {oid, node, phantom};
+    });
+    const secondaryPhantoms = new Map<number, IntrEntityNode>();
+    for (const {oid, node, phantom} of createdPhantoms) {
+      node.parent?.add(phantom);
+      mathUtil.updateObjectLocalTransform(phantom, node.matrix);
+      if (oid !== this.activeObjectId) {
+        secondaryPhantoms.set(oid, phantom);
+      }
+    }
+    return {activePhantom: createdPhantoms[0].phantom, secondaryPhantoms};
   }
 
   get handle(): three.Object3D {
     return this.node;
+  }
+
+  onDrag(worldTHandle: three.Matrix4) {
+    const worldTActive = this.scene.getNodeById(
+      this.activeObjectId,
+    )?.matrixWorld;
+    if (worldTActive === undefined) {
+      return;
+    }
+    const activeToNode = mathUtil.getRelativeTransform(
+      worldTHandle,
+      worldTActive,
+    );
+    for (const [oid, phantom] of this.secondaryPhantoms) {
+      const worldMatrix = this.scene.getNodeById(oid)?.matrixWorld;
+      if (worldMatrix === undefined) {
+        continue;
+      }
+      mathUtil.updateObjectWorldTransform(
+        phantom,
+        worldMatrix.clone().multiply(activeToNode),
+      );
+    }
   }
 
   onDragEnd(changed: boolean) {
@@ -139,8 +211,11 @@ export class RigidObjectTarget implements TransformTarget {
   }
 
   onWorldUpdated() {
-    // Move the phantom back onto the objects it represents.
+    // Move the phantoms back onto the objects they represent.
     syncPhantom(this.node, this.scene);
+    for (const phantom of this.secondaryPhantoms.values()) {
+      syncPhantom(phantom, this.scene);
+    }
   }
 
   *snappingSurfaces(): Generator<three.Object3D> {
@@ -151,7 +226,10 @@ export class RigidObjectTarget implements TransformTarget {
       // meshes, not to the collision meshes. Reason being the user expects
       // the objects to be visually snapped together. Also the collision meshes
       // may not be tight.
-      if (entity.parentObjectId !== this.node.parentObjectId) {
+      if (
+        !entity.isPhantom &&
+        entity.parentObjectId !== this.node.parentObjectId
+      ) {
         for (const child of entity.visualNode.children) {
           if (child.visible) {
             yield child;
@@ -163,5 +241,8 @@ export class RigidObjectTarget implements TransformTarget {
 
   dispose() {
     this.node.removeFromParent();
+    for (const phantom of this.secondaryPhantoms.values()) {
+      phantom.removeFromParent();
+    }
   }
 }
