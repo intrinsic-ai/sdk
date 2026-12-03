@@ -171,6 +171,12 @@ inline absl::StatusOr<eigenmath::Matrix4d> toAffineMatrix4d(
   return affine_matrix;
 }
 
+// Attempts to decompose a affine_transform into equivalent pose and scale.
+// Returns an error if the matrix can't be decomposed into an equivalent pose
+// and scale
+absl::StatusOr<std::pair<Pose3d, eigenmath::Vector3d>> matrixToPoseAndScale(
+    const eigenmath::Matrix4d& affine_transform);
+
 }  // namespace intrinsic
 
 #endif  // INTRINSIC_UTIL_EIGEN_H_

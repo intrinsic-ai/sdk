@@ -112,10 +112,12 @@ py_library(
 
 cc_library(
     name = "eigen",
+    srcs = ["eigen.cc"],
     hdrs = ["eigen.h"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/eigenmath:rotation_utils",
+        "//intrinsic/eigenmath:so3",
         "//intrinsic/math:pose3",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/log",
