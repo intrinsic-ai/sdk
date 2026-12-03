@@ -276,22 +276,6 @@ interface IntrMaterial {
 }
 
 function patchIntrMaterialShaders(shader: three.ShaderLibShader) {
-  // Vertex shader to support material invisibility. This is used
-  // to control per-object visibility independently from the parent.
-  // If a material is marked as invisible, the corresponding object's
-  // vertices are collapsed to the same location as a way to suppress
-  // rendering.
-  shader.vertexShader = shader.vertexShader.replace(
-    '#include <begin_vertex>',
-    [
-      '#ifdef MAKE_INVISIBLE',
-      'vec3 transformed = vec3(0);',
-      '#else',
-      '#include <begin_vertex>',
-      '#endif',
-    ].join('\n'),
-  );
-
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <common>',
     ['#include <common>', 'uniform vec3 uHighlightColor;'].join('\n'),
@@ -343,14 +327,9 @@ export class IntrVisualMaterial
   private colorHighlighted: three.Color | false = false;
   private dimmed = false;
   private hatch = false;
-  private invisible = false;
 
   override customProgramCacheKey() {
-    return (
-      (this.hatch ? '1' : '0') +
-      (this.dimmed ? '1' : '0') +
-      (this.invisible ? '1' : '0')
-    );
+    return (this.hatch ? '1' : '0') + (this.dimmed ? '1' : '0');
   }
 
   override onBeforeCompile(shader: three.ShaderLibShader) {
@@ -450,22 +429,13 @@ export class IntrVisualMaterial
   }
 
   isInvisible(): boolean {
-    return this.invisible;
+    return !this.visible;
   }
 
   makeInvisible(enabled: boolean) {
-    this.invisible = enabled;
-    if (!this.defines) {
-      this.defines = {};
-    }
-    if (this.invisible) {
-      this.defines['MAKE_INVISIBLE'] = '';
-    } else {
-      delete this.defines['MAKE_INVISIBLE'];
-    }
-    // Recompile the shader (this should be guarded by our
-    // customProgramCacheKey)
-    this.needsUpdate = true;
+    // Hides only the meshes with this material, not their children (unlike
+    // `Object3D.visible`).
+    this.visible = !enabled;
   }
 }
 
@@ -481,13 +451,8 @@ export class IntrBasicMaterial
   private diffHighlighted = false;
   private hatch = false;
   private dimmed = false;
-  private invisible = false;
   override customProgramCacheKey() {
-    return (
-      (this.hatch ? '1' : '0') +
-      (this.dimmed ? '1' : '0') +
-      (this.invisible ? '1' : '0')
-    );
+    return (this.hatch ? '1' : '0') + (this.dimmed ? '1' : '0');
   }
 
   override onBeforeCompile(shader: three.ShaderLibShader) {
@@ -532,23 +497,13 @@ export class IntrBasicMaterial
   }
 
   makeInvisible(enabled: boolean) {
-    this.invisible = enabled;
-    if (!this.defines) {
-      this.defines = {};
-    }
-    if (this.invisible) {
-      this.defines['MAKE_INVISIBLE'] = '';
-    } else {
-      delete this.defines['MAKE_INVISIBLE'];
-    }
-
-    // Recompile the shader (this should be guarded by our
-    // customProgramCacheKey)
-    this.needsUpdate = true;
+    // Hides only the meshes with this material, not their children (unlike
+    // `Object3D.visible`).
+    this.visible = !enabled;
   }
 
   isInvisible(): boolean {
-    return this.invisible;
+    return !this.visible;
   }
 
   enableDiffHighlight(enabled: boolean) {
