@@ -38,7 +38,10 @@ go_library(
     visibility = [
         "//intrinsic/tools/inbuild:__subpackages__",
     ],
-    deps = ["//intrinsic/skills/proto:skill_manifest_go_proto"],
+    deps = [
+        "//intrinsic/assets:idutils",
+        "//intrinsic/skills/proto:skill_manifest_go_proto",
+    ],
 )
 
 proto_source_code_info_transitive_descriptor_set(

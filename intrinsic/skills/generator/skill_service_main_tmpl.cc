@@ -83,7 +83,6 @@ using ::intrinsic_proto::skills::SkillServiceConfig;
 
 int main(int argc, char** argv) {
   InitIntrinsic(argv[0], argc, argv);
-
   absl::StatusOr<SkillServiceConfig> service_config =
       GetSkillServiceConfig(absl::GetFlag(FLAGS_skill_service_config_filename));
   QCHECK_OK(service_config.status())
