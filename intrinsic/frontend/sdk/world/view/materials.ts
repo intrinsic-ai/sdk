@@ -68,7 +68,6 @@ export function createCircleSpriteMaterial(
 }
 
 interface IntrMaterial {
-  enableDiffHighlight: (enabled: boolean) => void;
   enableHighlight: (enabled: boolean) => void;
   enableDimming: (enabled: boolean) => void;
   makeInvisible: (enabled: boolean) => void;
@@ -92,7 +91,6 @@ export class IntrVisualMaterial
   implements IntrMaterial
 {
   private selectionHighlighted = false;
-  private diffHighlighted = false;
   private colorHighlighted: three.Color | false = false;
   private dimmed = false;
   // The material's own values, which the highlight and dimming are applied on
@@ -147,8 +145,6 @@ export class IntrVisualMaterial
       color.copy(this.colorHighlighted);
     } else if (this.selectionHighlighted) {
       color.copy(colors.PRIMARY_LIGHT);
-    } else if (this.diffHighlighted) {
-      color.copy(colors.OVERLAY_DIFF.clone().multiplyScalar(0.5));
     }
     return color;
   }
@@ -164,11 +160,6 @@ export class IntrVisualMaterial
       .add(this.getHighlightColor().multiplyScalar(HIGHLIGHT_STRENGTH));
     this.emissiveIntensity = this.baseEmissiveIntensity * dimming;
     this.envMapIntensity = this.baseEnvMapIntensity * dimming;
-  }
-
-  enableDiffHighlight(enabled: boolean) {
-    this.diffHighlighted = enabled;
-    this.applyLightEffects();
   }
 
   enableHighlight(enabled: boolean) {
@@ -205,7 +196,6 @@ export class IntrBasicMaterial
   implements IntrMaterial
 {
   private selectionHighlighted = false;
-  private diffHighlighted = false;
   private dimmed = false;
   // The material's own color, which the highlight and dimming are applied on
   // top of.
@@ -233,8 +223,6 @@ export class IntrBasicMaterial
     const color = new three.Color(0, 0, 0);
     if (this.selectionHighlighted) {
       color.copy(colors.PRIMARY_LIGHT);
-    } else if (this.diffHighlighted) {
-      color.copy(colors.OVERLAY_DIFF.clone().multiplyScalar(0.2));
     }
     return color;
   }
@@ -258,11 +246,6 @@ export class IntrBasicMaterial
 
   isInvisible(): boolean {
     return !this.visible;
-  }
-
-  enableDiffHighlight(enabled: boolean) {
-    this.diffHighlighted = enabled;
-    this.applyColorEffects();
   }
 
   enableHighlight(enabled: boolean) {

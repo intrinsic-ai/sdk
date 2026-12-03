@@ -444,8 +444,13 @@ export abstract class IntrEntityNode extends three.Group {
     }
   }
 
+  /**
+   * Highlights this entity's world object with `enabled`, or removes the
+   * highlight if false. This isn't recursive: other world objects attached
+   * below this one (e.g. a gripper on a robot) aren't highlighted.
+   */
   enableColorHighlight(enabled: three.Color | false) {
-    for (const entity of this.traverseEntities()) {
+    for (const entity of this.traverseSelf()) {
       entity.visualNode.traverse((child) => {
         if (child instanceof IntrVisualMesh) {
           child.enableColorHighlight(enabled);
@@ -514,16 +519,6 @@ export abstract class IntrEntityNode extends three.Group {
       entity.visualNode.traverse((child) => {
         if (child instanceof IntrVisualMesh) {
           child.material.enableDimming(enabled);
-        }
-      });
-    }
-  }
-
-  enableDiffHighlight(enabled: boolean) {
-    for (const entity of this.traverseSelf()) {
-      entity.visualNode.traverse((child) => {
-        if (child instanceof IntrVisualMesh) {
-          child.enableDiffHighlight(enabled);
         }
       });
     }

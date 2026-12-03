@@ -429,10 +429,6 @@ export class IntrVisualMesh extends three.Mesh {
     this.material.enableColorHighlight(enabled);
   }
 
-  enableDiffHighlight(enabled: boolean) {
-    this.material.enableDiffHighlight(enabled);
-  }
-
   makeInvisible(enabled: boolean) {
     this.material.makeInvisible(enabled);
   }
