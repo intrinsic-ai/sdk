@@ -1141,3 +1141,177 @@ func TestStore_ProjectEnvMutationsAndCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestReadOrgInfoForProject(t *testing.T) {
+	tests := []struct {
+		name         string
+		setup        func(t *testing.T, store *Store)
+		org          string
+		project      string
+		wantInfo     OrgInfo
+		wantErr      bool
+		wantNotExist bool
+	}{
+		{
+			name: "prefers qualified org@project over bare org for different project",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg",
+					Project:      "dev-proj",
+					Environment:  EnvDev,
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(bare) failed: %v", err)
+				}
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg@staging-proj",
+					Project:      "staging-proj",
+					Environment:  EnvStaging,
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(qualified) failed: %v", err)
+				}
+			},
+			org:     "myorg",
+			project: "staging-proj",
+			wantInfo: OrgInfo{
+				Organization: "myorg@staging-proj",
+				Project:      "staging-proj",
+				Environment:  EnvStaging,
+			},
+		},
+		{
+			name: "reads qualified org@project when bare org does not exist",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg@myproj",
+					Project:      "myproj",
+					Environment:  EnvProd,
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(qualified) failed: %v", err)
+				}
+			},
+			org:     "myorg",
+			project: "myproj",
+			wantInfo: OrgInfo{
+				Organization: "myorg@myproj",
+				Project:      "myproj",
+				Environment:  EnvProd,
+			},
+		},
+		{
+			name: "falls back to bare org when qualified is absent and project matches",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "legacyorg",
+					Project:      "legacyproj",
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(bare) failed: %v", err)
+				}
+			},
+			org:     "legacyorg",
+			project: "legacyproj",
+			wantInfo: OrgInfo{
+				Organization: "legacyorg",
+				Project:      "legacyproj",
+			},
+		},
+		{
+			name: "rejects bare org fallback when bare org belongs to another project",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg",
+					Project:      "dev-proj",
+					Environment:  EnvDev,
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(bare) failed: %v", err)
+				}
+			},
+			org:          "myorg",
+			project:      "other-proj",
+			wantErr:      true,
+			wantNotExist: true,
+		},
+		{
+			name: "propagates corrupt qualified org file error without falling back",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg",
+					Project:      "myproj",
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(bare) failed: %v", err)
+				}
+				corruptPath, err := store.orgFilename("myorg@myproj")
+				if err != nil {
+					t.Fatalf("orgFilename() failed: %v", err)
+				}
+				if err := os.WriteFile(corruptPath, []byte("{corrupt"), 0o600); err != nil {
+					t.Fatalf("WriteFile(%q) failed: %v", corruptPath, err)
+				}
+			},
+			org:     "myorg",
+			project: "myproj",
+			wantErr: true,
+		},
+		{
+			name: "reads bare org directly when project is empty",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg",
+					Project:      "myproj",
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(bare) failed: %v", err)
+				}
+			},
+			org:     "myorg",
+			project: "",
+			wantInfo: OrgInfo{
+				Organization: "myorg",
+				Project:      "myproj",
+			},
+		},
+		{
+			name: "reads already-qualified org directly",
+			setup: func(t *testing.T, store *Store) {
+				if err := store.WriteOrgInfo(&OrgInfo{
+					Organization: "myorg@myproj",
+					Project:      "myproj",
+					Environment:  EnvStaging,
+				}); err != nil {
+					t.Fatalf("WriteOrgInfo(qualified) failed: %v", err)
+				}
+			},
+			org:     "myorg@myproj",
+			project: "myproj",
+			wantInfo: OrgInfo{
+				Organization: "myorg@myproj",
+				Project:      "myproj",
+				Environment:  EnvStaging,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newStoreForTest(t)
+			if tc.setup != nil {
+				tc.setup(t, store)
+			}
+
+			gotInfo, err := store.ReadOrgInfoForProject(tc.org, tc.project)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("ReadOrgInfoForProject(%q, %q) succeeded (%+v), want error", tc.org, tc.project, gotInfo)
+				}
+				if gotNotExist := errors.Is(err, os.ErrNotExist); gotNotExist != tc.wantNotExist {
+					t.Errorf("errors.Is(err, os.ErrNotExist) = %v (err=%v), want %v", gotNotExist, err, tc.wantNotExist)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ReadOrgInfoForProject(%q, %q) unexpected error: %v", tc.org, tc.project, err)
+			}
+			if diff := cmp.Diff(tc.wantInfo, gotInfo); diff != "" {
+				t.Errorf("OrgInfo diff (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
