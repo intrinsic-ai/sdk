@@ -268,7 +268,6 @@ function isCustomSpecGlossMat(mat: object): mat is CustomSpecGlossMat {
 }
 
 interface IntrMaterial {
-  enableHatching: (enabled: boolean) => void;
   enableDiffHighlight: (enabled: boolean) => void;
   enableHighlight: (enabled: boolean) => void;
   enableDimming: (enabled: boolean) => void;
@@ -279,17 +278,6 @@ function patchIntrMaterialShaders(shader: three.ShaderLibShader) {
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <common>',
     ['#include <common>', 'uniform vec3 uHighlightColor;'].join('\n'),
-  );
-
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <clipping_planes_fragment>',
-    [
-      '#include <clipping_planes_fragment>',
-      '#ifdef USE_HATCH',
-      'ivec2 c = ivec2(gl_FragCoord.xy);',
-      'if ((c.x + c.y) % 2 == 0) { discard; }',
-      '#endif',
-    ].join('\n'),
   );
 
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -326,10 +314,9 @@ export class IntrVisualMaterial
   private diffHighlighted = false;
   private colorHighlighted: three.Color | false = false;
   private dimmed = false;
-  private hatch = false;
 
   override customProgramCacheKey() {
-    return (this.hatch ? '1' : '0') + (this.dimmed ? '1' : '0');
+    return this.dimmed ? '1' : '0';
   }
 
   override onBeforeCompile(shader: three.ShaderLibShader) {
@@ -384,22 +371,6 @@ export class IntrVisualMaterial
     }
   }
 
-  enableHatching(enabled: boolean) {
-    this.hatch = enabled;
-    if (!this.defines) {
-      this.defines = {};
-    }
-    if (this.hatch) {
-      this.defines['USE_HATCH'] = '';
-    } else {
-      delete this.defines['USE_HATCH'];
-    }
-
-    // Recompile the shader (this should be guarded by our
-    // customProgramCacheKey)
-    this.needsUpdate = true;
-  }
-
   enableDiffHighlight(enabled: boolean) {
     this.diffHighlighted = enabled;
     this.updateShaderInputs();
@@ -449,10 +420,9 @@ export class IntrBasicMaterial
   private shader?: three.ShaderLibShader;
   private selectionHighlighted = false;
   private diffHighlighted = false;
-  private hatch = false;
   private dimmed = false;
   override customProgramCacheKey() {
-    return (this.hatch ? '1' : '0') + (this.dimmed ? '1' : '0');
+    return this.dimmed ? '1' : '0';
   }
 
   override onBeforeCompile(shader: three.ShaderLibShader) {
@@ -478,22 +448,6 @@ export class IntrBasicMaterial
         value: this.getHighlightColor(),
       };
     }
-  }
-
-  enableHatching(enabled: boolean) {
-    this.hatch = enabled;
-    if (!this.defines) {
-      this.defines = {};
-    }
-    if (this.hatch) {
-      this.defines['USE_HATCH'] = '';
-    } else {
-      delete this.defines['USE_HATCH'];
-    }
-
-    // Recompile the shader (this should be guarded by our
-    // customProgramCacheKey)
-    this.needsUpdate = true;
   }
 
   makeInvisible(enabled: boolean) {

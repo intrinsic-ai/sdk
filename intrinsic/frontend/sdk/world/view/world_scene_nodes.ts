@@ -529,16 +529,6 @@ export abstract class IntrEntityNode extends three.Group {
     }
   }
 
-  enableHatching(enabled: boolean) {
-    for (const entity of this.traverseSelf()) {
-      entity.visualNode.traverse((child) => {
-        if (child instanceof IntrVisualMesh) {
-          child.material.enableHatching(enabled);
-        }
-      });
-    }
-  }
-
   // Shader-level visibility control. Unlike the threejs 'visible' flag, this
   // property allows is to control the visibility of parent and children nodes
   // independently.
