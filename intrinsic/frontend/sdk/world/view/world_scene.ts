@@ -23,7 +23,7 @@ import {type Signal, signal} from '../utils/reactivity';
 import {DebugObjects} from './debug';
 import type {ObjectStateManager} from './object_state_manager';
 import type {PickerManager} from './picker_manager';
-import * as shapes from './shapes';
+import {createGrid} from './shapes/primitives';
 import {WorldRootNode} from './world_root_node';
 import type {
   IntrEntityNode,
@@ -84,7 +84,7 @@ export class WorldScene extends three.Scene {
     equal: () => false,
   });
 
-  private static readonly grid = shapes.createGrid(GROUND_PLANE_SIZE, 100);
+  private static readonly grid = createGrid(GROUND_PLANE_SIZE, 100);
   readonly grid = WorldScene.grid.clone();
 
   // Create an invisible ground plane to be used for object placement

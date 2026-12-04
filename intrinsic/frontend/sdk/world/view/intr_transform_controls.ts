@@ -17,7 +17,8 @@ import * as three from 'three';
 import * as mathUtils from '../utils/math';
 import * as colors from './colors';
 import {PointerClaim, PointerHandler} from './pointer_router';
-import {createBvhTree, createRingGeometry} from './shapes';
+import {createBvhTree} from './shapes/bvh';
+import {createRingGeometry} from './shapes/primitives';
 import {IntrEntityNode} from './world_scene_nodes';
 
 /**

@@ -25,7 +25,8 @@ import {
   type RunOutsideChangeDetection,
   runDirectly,
 } from './run_outside_change_detection';
-import * as shapes from './shapes';
+import {createIntrVisuals} from './shapes/intr_visual_shapes';
+import {frustumBufferGeometry} from './shapes/primitives';
 
 /**
  * Generally all loaders in Three.js assume resources are loaded over http. We
@@ -134,7 +135,7 @@ export class GeometryLoaderService {
             '',
             // Called when the resource is loaded
             (gltf) => {
-              resolve(shapes.createIntrVisuals(gltf.scene));
+              resolve(createIntrVisuals(gltf.scene));
             },
             // Called when loading has errors
             fail,
@@ -173,7 +174,7 @@ export class GeometryLoaderService {
       primitiveMesh.applyMatrix4(transformedPrimitive.refTShape);
       scene.add(primitiveMesh);
     }
-    return shapes.createIntrVisuals(scene);
+    return createIntrVisuals(scene);
   }
 
   // Load an OBJ model from text.
@@ -245,7 +246,7 @@ function threeObjectFromPrimitive(p: Primitive): three.Object3D {
     return new three.Mesh(geo, mat);
   }
   if (p.isFrustum()) {
-    const geo = shapes.frustumBufferGeometry(
+    const geo = frustumBufferGeometry(
       p.minZDistance,
       p.maxZDistance,
       p.xAngle,

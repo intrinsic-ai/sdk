@@ -26,7 +26,8 @@ import {isMesh} from '../utils/three_typechecks';
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';
 import {SceneUpdater} from './scene_updater';
-import * as shapes from './shapes';
+import {MarginShape} from './shapes/margin_shape';
+import {SceneHelper} from './shapes/scene_helper';
 import {
   IntrEntityNode,
   IntrKinematicRootEntityNode,
@@ -84,7 +85,7 @@ export class WorldRootNode extends IntrRootEntityNode {
   private deepPickedObjectId = WorldModel.NULL_OBJECT_ID;
   entitiesShowingMargin: ReadonlySet<number> = new Set<number>();
   collisionGeometryVisible = false;
-  private readonly marginShapes = new Map<three.Mesh, shapes.MarginShape>();
+  private readonly marginShapes = new Map<three.Mesh, MarginShape>();
   entityCollisionMarginValue = 0;
   hiddenObjects: ReadonlySet<string> = new Set<string>();
   private pickedObjectIds: ReadonlySet<number> = new Set<number>();
@@ -356,10 +357,10 @@ export class WorldRootNode extends IntrRootEntityNode {
     this.sceneUpdater.updateSceneFromModel(posesOnly);
   }
 
-  *getHelpers(): Generator<shapes.SceneHelper> {
+  *getHelpers(): Generator<SceneHelper> {
     for (const root of this.traverseObjectRoots()) {
       for (const child of root.children) {
-        if (child instanceof shapes.SceneHelper) {
+        if (child instanceof SceneHelper) {
           yield child;
         }
       }
@@ -456,7 +457,7 @@ export class WorldRootNode extends IntrRootEntityNode {
       if (isMesh(node)) {
         let marginShape = this.marginShapes.get(node);
         if (!marginShape) {
-          marginShape = new shapes.MarginShape(node);
+          marginShape = new MarginShape(node);
           this.marginShapes.set(node, marginShape);
         }
         marginShape.removeFromParent();

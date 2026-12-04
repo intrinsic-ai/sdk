@@ -50,8 +50,9 @@ import {
   type RunOutsideChangeDetection,
   runDirectly,
 } from './run_outside_change_detection';
-import {FrameAxes, SceneHelper} from './shapes';
-import {IntrVisualMesh, IntrVisualPoints} from './shapes';
+import {FrameAxes} from './shapes/frame_axes';
+import {IntrVisualMesh, IntrVisualPoints} from './shapes/intr_visual_shapes';
+import {SceneHelper} from './shapes/scene_helper';
 import {Transformer} from './transformer';
 import {ViewWidget} from './view_widget';
 import {RendererClient, WorldRendererService} from './world_renderer_service';

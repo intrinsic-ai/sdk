@@ -26,13 +26,10 @@ import type {Geometry} from '../model/geometry';
 import * as mathUtils from '../utils/math';
 import {isMesh, isPoints} from '../utils/three_typechecks';
 import {RenderLayers} from './outline_renderer';
-import {
-  CollisionShape,
-  FrameAxes,
-  IntrVisualMesh,
-  SceneHelper,
-  applyMaterialToNode,
-} from './shapes';
+import {CollisionShape} from './shapes/collision_shape';
+import {FrameAxes} from './shapes/frame_axes';
+import {IntrVisualMesh, applyMaterialToNode} from './shapes/intr_visual_shapes';
+import {SceneHelper} from './shapes/scene_helper';
 
 /** All possible entity node types. */
 export const ALL_ENTITY_NODE_TYPES = [

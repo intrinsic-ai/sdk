@@ -32,7 +32,7 @@ import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';
 import {RigidObjectTarget} from './rigid_object_target';
 import type {RunOutsideChangeDetection} from './run_outside_change_detection';
-import {SceneHelper} from './shapes';
+import {SceneHelper} from './shapes/scene_helper';
 import type {Transformer} from './transformer';
 import {UserInputModeManager} from './user_input_mode_manager';
 import type {NodePickEvent} from './view_controller';

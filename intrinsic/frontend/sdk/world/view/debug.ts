@@ -18,7 +18,7 @@
 import * as three from 'three';
 
 import {isMesh} from '../utils/three_typechecks';
-import {IntrVisualMesh} from './shapes';
+import {IntrVisualMesh} from './shapes/intr_visual_shapes';
 
 /**
  * A class to manage and display debug objects in the scene.
