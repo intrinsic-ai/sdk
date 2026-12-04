@@ -203,6 +203,60 @@ func runTraceIDHandlerTest(t *testing.T, test *TraceIDHandlerTest) {
 	}
 }
 
+func newRequestWithFixedTraceID(t *testing.T, traceIDHex string) *http.Request {
+	t.Helper()
+	traceID, err := oteltrace.TraceIDFromHex(traceIDHex)
+	if err != nil {
+		t.Fatalf("oteltrace.TraceIDFromHex(%q) returned unexpected error: %v", traceIDHex, err)
+	}
+	spanID, err := oteltrace.SpanIDFromHex("0102030405060708")
+	if err != nil {
+		t.Fatalf("oteltrace.SpanIDFromHex() returned unexpected error: %v", err)
+	}
+	sc := oteltrace.NewSpanContext(oteltrace.SpanContextConfig{
+		TraceID:    traceID,
+		SpanID:     spanID,
+		TraceFlags: oteltrace.FlagsSampled,
+	})
+	return httptest.NewRequestWithContext(oteltrace.ContextWithSpanContext(t.Context(), sc), http.MethodGet, "/", nil)
+}
+
+func TestTraceIDHandlerRestoresHeaderOnWriteHeader(t *testing.T) {
+	const wantTraceID = "0102030405060708090a0b0c0d0e0f10"
+	req := newRequestWithFixedTraceID(t, wantTraceID)
+	rr := httptest.NewRecorder()
+	h := TraceIDHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Del(IDHeader)
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	h.ServeHTTP(rr, req)
+
+	res := rr.Result()
+	defer res.Body.Close()
+	if got := res.Header.Get(IDHeader); got != wantTraceID {
+		t.Errorf("TraceIDHandler() after WriteHeader set %q = %q, want %q", IDHeader, got, wantTraceID)
+	}
+}
+
+func TestTraceIDHandlerRestoresHeaderOnWrite(t *testing.T) {
+	const wantTraceID = "0102030405060708090a0b0c0d0e0f10"
+	req := newRequestWithFixedTraceID(t, wantTraceID)
+	rr := httptest.NewRecorder()
+	h := TraceIDHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Del(IDHeader)
+		w.Write([]byte("ok"))
+	}))
+
+	h.ServeHTTP(rr, req)
+
+	res := rr.Result()
+	defer res.Body.Close()
+	if got := res.Header.Get(IDHeader); got != wantTraceID {
+		t.Errorf("TraceIDHandler() after Write set %q = %q, want %q", IDHeader, got, wantTraceID)
+	}
+}
+
 func TestHijacker(t *testing.T) {
 	tid := &TraceIDWriter{}
 	if _, ok := any(tid).(http.Hijacker); !ok {
