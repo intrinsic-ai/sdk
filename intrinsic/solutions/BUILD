@@ -365,6 +365,7 @@ py_library(
         "//intrinsic/solutions/internal:skill_utils",
         "//intrinsic/util/grpc:error_handling",
         "//intrinsic/util/status:extended_status_py_pb2",
+        "//intrinsic/util/status:status_exception",
         requirement("grpcio"),
         "@com_google_protobuf//:protobuf_python",
     ],
