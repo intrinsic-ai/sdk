@@ -122,3 +122,32 @@ cc_library(
         "@abseil-cpp//absl/status",
     ],
 )
+
+cc_library(
+    name = "scene_object_directory",
+    srcs = ["scene_object_directory.cc"],
+    hdrs = ["scene_object_directory.h"],
+    deps = [
+        ":reserialize_geometries",
+        "//intrinsic/geometry/proto/v1:geometry_cc_proto",
+        "//intrinsic/geometry/proto/v1:transformed_geometry_cc_proto",
+        "//intrinsic/geometry/storage:file_system_storage",
+        "//intrinsic/geometry/storage:geometry_deserializer",
+        "//intrinsic/geometry/storage:geometry_library",
+        "//intrinsic/scene/conversion:user_data",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/proto:descriptors",
+        "//intrinsic/util/proto:dynamic_message_parser",
+        "//intrinsic/util/proto:parse_text_proto",
+        "//intrinsic/util/status:ret_check",
+        "//intrinsic/util/status:status_builder",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/world/proto:geometry_component_cc_proto",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+        "@com_google_protobuf//:protobuf",
+    ],
+)
