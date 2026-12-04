@@ -21,7 +21,7 @@ import * as three from 'three';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {OutlinePass} from 'three/examples/jsm/postprocessing/OutlinePass.js';
 
-import * as colors from './colors';
+import * as colors from '../colors';
 
 /** Default camera near plane distance. */
 export const CAMERA_NEAR_PLANE = 0.1;

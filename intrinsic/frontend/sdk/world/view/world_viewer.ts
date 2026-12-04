@@ -30,6 +30,7 @@ import {
 import type {IntrinsicCamera} from './camera';
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';
+import {WorldRendererService} from './rendering/world_renderer_service';
 import {RigidObjectTarget} from './rigid_object_target';
 import type {RunOutsideChangeDetection} from './run_outside_change_detection';
 import {SceneHelper} from './shapes/scene_helper';
@@ -37,7 +38,6 @@ import type {Transformer} from './transformer';
 import {UserInputModeManager} from './user_input_mode_manager';
 import type {NodePickEvent} from './view_controller';
 import {ViewController} from './view_controller';
-import {WorldRendererService} from './world_renderer_service';
 import {WorldScene} from './world_scene';
 import {IntrEntityNode, IntrFrameNode} from './world_scene_nodes';
 import type {WorldViewerOptions} from './world_viewer_options';

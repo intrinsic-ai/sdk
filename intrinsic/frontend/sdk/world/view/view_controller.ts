@@ -45,7 +45,11 @@ import {
   CAMERA_FAR_PLANE,
   CAMERA_NEAR_PLANE,
   ENVIRONMENT_ROTATION,
-} from './renderer';
+} from './rendering/renderer';
+import {
+  RendererClient,
+  WorldRendererService,
+} from './rendering/world_renderer_service';
 import {
   type RunOutsideChangeDetection,
   runDirectly,
@@ -55,7 +59,6 @@ import {IntrVisualMesh, IntrVisualPoints} from './shapes/intr_visual_shapes';
 import {SceneHelper} from './shapes/scene_helper';
 import {Transformer} from './transformer';
 import {ViewWidget} from './view_widget';
-import {RendererClient, WorldRendererService} from './world_renderer_service';
 import {WorldScene} from './world_scene';
 import {IntrEntityNode} from './world_scene_nodes';
 import {IntrFrameNode, IntrRootEntityNode} from './world_scene_nodes';

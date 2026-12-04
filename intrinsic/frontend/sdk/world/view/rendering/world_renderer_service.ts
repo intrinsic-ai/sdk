@@ -16,10 +16,10 @@ import * as three from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
 
-import * as colors from './colors';
+import * as colors from '../colors';
+import type {WorldViewerOptions} from '../world_viewer_options';
 import {OutlineRenderer} from './outline_renderer';
 import {createPMREMGenerator} from './renderer';
-import type {WorldViewerOptions} from './world_viewer_options';
 
 // The room environment is the default environment map, used only when the
 // `environmentMap` option isn't set.

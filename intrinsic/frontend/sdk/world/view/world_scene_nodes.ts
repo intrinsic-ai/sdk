@@ -25,7 +25,7 @@ import {
 import type {Geometry} from '../model/geometry';
 import * as mathUtils from '../utils/math';
 import {isMesh, isPoints} from '../utils/three_typechecks';
-import {RenderLayers} from './outline_renderer';
+import {RenderLayers} from './rendering/outline_renderer';
 import {CollisionShape} from './shapes/collision_shape';
 import {FrameAxes} from './shapes/frame_axes';
 import {IntrVisualMesh, applyMaterialToNode} from './shapes/intr_visual_shapes';

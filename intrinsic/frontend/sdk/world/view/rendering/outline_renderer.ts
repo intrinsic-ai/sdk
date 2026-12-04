@@ -14,7 +14,7 @@
 
 import * as three from 'three';
 
-import * as colors from './colors';
+import * as colors from '../colors';
 import {DEFAULT_EXPOSURE} from './renderer';
 
 /** Layers for use in OutlineRenderer. Layers control what objects get rendered */

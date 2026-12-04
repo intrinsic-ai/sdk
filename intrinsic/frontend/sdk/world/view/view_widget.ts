@@ -20,7 +20,10 @@ import * as colors from './colors';
 import {IntrOrbitControls} from './intr_orbit_controls';
 import {createCircleSpriteMaterial} from './materials';
 import {PointerPriority, PointerRouter} from './pointer_router';
-import {RendererClient, WorldRendererService} from './world_renderer_service';
+import {
+  RendererClient,
+  WorldRendererService,
+} from './rendering/world_renderer_service';
 
 const VIEW_WIDGET_BASE_PIXEL_SIZE = 65;
 // Speed of animation. Will be scaled by delta time in update.
