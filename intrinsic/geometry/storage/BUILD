@@ -201,3 +201,19 @@ cc_library(
         "@com_google_protobuf//:protobuf",
     ],
 )
+
+cc_library(
+    name = "reserialize_geometry",
+    srcs = ["reserialize_geometry.cc"],
+    hdrs = ["reserialize_geometry.h"],
+    deps = [
+        ":geometry_deserializer",
+        ":geometry_serializer",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/api:io",
+        "//intrinsic/geometry/proto/v1:geometry_cc_proto",
+        "//intrinsic/geometry/proto/v1:transformed_geometry_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+    ],
+)

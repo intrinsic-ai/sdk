@@ -105,3 +105,20 @@ cc_library(
         "@com_google_protobuf//:protobuf",
     ],
 )
+
+cc_library(
+    name = "reserialize_geometries",
+    srcs = ["reserialize_geometries.cc"],
+    hdrs = ["reserialize_geometries.h"],
+    deps = [
+        "//intrinsic/geometry/storage:geometry_deserializer",
+        "//intrinsic/geometry/storage:geometry_serializer",
+        "//intrinsic/geometry/storage:reserialize_geometry",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/status:status_builder",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/world/proto:geometry_component_cc_proto",
+        "@abseil-cpp//absl/status",
+    ],
+)
