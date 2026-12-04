@@ -363,6 +363,7 @@ py_library(
         "//intrinsic/executive/proto:proto_builder_py_pb2",
         "//intrinsic/executive/proto:proto_builder_py_pb2_grpc",
         "//intrinsic/solutions/internal:skill_utils",
+        "//intrinsic/solutions/internal:text_formatting",
         "//intrinsic/util/grpc:error_handling",
         "//intrinsic/util/status:extended_status_py_pb2",
         "//intrinsic/util/status:status_exception",
