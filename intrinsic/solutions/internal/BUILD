@@ -433,3 +433,17 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+py_library(
+    name = "text_formatting",
+    srcs = ["text_formatting.py"],
+)
+
+py_test(
+    name = "text_formatting_test",
+    srcs = ["text_formatting_test.py"],
+    deps = [
+        ":text_formatting",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
