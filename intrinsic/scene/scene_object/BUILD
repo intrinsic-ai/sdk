@@ -26,6 +26,7 @@ cc_library(
         "//intrinsic/math:pose3",
         "//intrinsic/math:proto_conversion",
         "//intrinsic/scene/conversion:scene_object_model_utils",
+        "//intrinsic/scene/proto/v1:collision_rules_cc_proto",
         "//intrinsic/scene/proto/v1:entity_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
         "//intrinsic/scene/validate:scene_object_validation",

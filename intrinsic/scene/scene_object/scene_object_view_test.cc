@@ -1099,6 +1099,245 @@ TEST(SceneObjectViewTest, RemainsValidAfterMove) {
                           EntityNamed("tool_frame")));
 }
 
+// Returns a multi-branch tree without explicit CollisionRules for testing
+// default self, non-link, missing-entity, and kinematic-adjacency collision
+// exclusion behavior.
+SceneObject MakeCollisionTopologySceneObject() {
+  return ParseTextProtoOrDie(R"pb(
+    name: "collision_topology"
+    entities {
+      name: "base"
+      link {}
+    }
+    entities {
+      name: "direct_cover"
+      parent_name: "base"
+      link {}
+    }
+    entities {
+      name: "j1"
+      parent_name: "base"
+      joint { kinematics_component { motion_type: MOTION_TYPE_REVOLUTE } }
+    }
+    entities {
+      name: "arm_1"
+      parent_name: "j1"
+      link {}
+    }
+    entities {
+      name: "j2"
+      parent_name: "arm_1"
+      joint { kinematics_component { motion_type: MOTION_TYPE_REVOLUTE } }
+    }
+    entities {
+      name: "arm_2"
+      parent_name: "j2"
+      link {}
+    }
+    entities {
+      name: "tip_frame"
+      parent_name: "arm_2"
+      frame {}
+    }
+  )pb");
+}
+
+// Returns four non-adjacent links with ordered wildcard and concrete exclusion
+// rules, exercising wildcard cancellation and later-rule precedence.
+SceneObject MakeCollisionRulesSceneObject() {
+  return ParseTextProtoOrDie(R"pb(
+    name: "collision_rules_scene"
+    entities {
+      name: "world_root"
+      link {}
+    }
+    entities {
+      name: "j1"
+      parent_name: "world_root"
+      joint { kinematics_component { motion_type: MOTION_TYPE_FIXED } }
+    }
+    entities {
+      name: "box_1"
+      parent_name: "j1"
+      link {}
+    }
+    entities {
+      name: "j2"
+      parent_name: "world_root"
+      joint { kinematics_component { motion_type: MOTION_TYPE_FIXED } }
+    }
+    entities {
+      name: "box_2"
+      parent_name: "j2"
+      link {}
+    }
+    entities {
+      name: "j3"
+      parent_name: "world_root"
+      joint { kinematics_component { motion_type: MOTION_TYPE_FIXED } }
+    }
+    entities {
+      name: "box_3"
+      parent_name: "j3"
+      link {}
+    }
+    entities {
+      name: "j4"
+      parent_name: "world_root"
+      joint { kinematics_component { motion_type: MOTION_TYPE_FIXED } }
+    }
+    entities {
+      name: "box_4"
+      parent_name: "j4"
+      link {}
+    }
+    collision_rules {
+      exclusion_rules {
+        entity_pair {
+          left_entity { entity_name: "" }
+          right_entity { entity_name: "" }
+        }
+        is_excluded: true
+      }
+      exclusion_rules {
+        entity_pair {
+          left_entity { entity_name: "box_1" }
+          right_entity { entity_name: "box_2" }
+        }
+        is_excluded: false
+      }
+      exclusion_rules {
+        entity_pair {
+          left_entity { entity_name: "box_3" }
+          right_entity { entity_name: "" }
+        }
+        is_excluded: false
+      }
+      exclusion_rules {
+        entity_pair {
+          left_entity { entity_name: "box_4" }
+          right_entity { entity_name: "box_3" }
+        }
+        is_excluded: true
+      }
+    }
+  )pb");
+}
+
+struct CollisionPairCase {
+  std::string name;
+  SceneObject scene_object;
+  std::string link_a;
+  std::string link_b;
+  bool expected_excluded;
+};
+
+// IsCollisionExcluded excludes self, non-link, and adjacent link pairs
+// unconditionally, and evaluates ordered CollisionExclusionRules for
+// non-adjacent link pairs.
+class SceneObjectViewCollisionExclusionTest
+    : public ::testing::TestWithParam<CollisionPairCase> {};
+
+TEST_P(SceneObjectViewCollisionExclusionTest, EvaluatesPairExclusion) {
+  const CollisionPairCase& test_case = GetParam();
+  ASSERT_OK_AND_ASSIGN(const SceneObjectView view,
+                       SceneObjectView::Create(test_case.scene_object));
+
+  EXPECT_THAT(view.IsCollisionExcluded(test_case.link_a, test_case.link_b),
+              IsOkAndHolds(test_case.expected_excluded));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    TopologyPairs, SceneObjectViewCollisionExclusionTest,
+    ::testing::Values(
+        CollisionPairCase{"SelfLinkPair", MakeCollisionTopologySceneObject(),
+                          "base", "base", true},
+        CollisionPairCase{"JointEntity", MakeCollisionTopologySceneObject(),
+                          "j1", "arm_2", true},
+        CollisionPairCase{"FrameEntity", MakeCollisionTopologySceneObject(),
+                          "base", "tip_frame", true},
+        CollisionPairCase{"DirectParentChildLinks",
+                          MakeCollisionTopologySceneObject(), "base",
+                          "direct_cover", true},
+        CollisionPairCase{"JointConnectedParentToChildLink",
+                          MakeCollisionTopologySceneObject(), "base", "arm_1",
+                          true},
+        CollisionPairCase{"JointConnectedChildToParentLink",
+                          MakeCollisionTopologySceneObject(), "arm_1", "base",
+                          true},
+        CollisionPairCase{"NonAdjacentLinksDefaultCollidable",
+                          MakeCollisionTopologySceneObject(), "base", "arm_2",
+                          false},
+        CollisionPairCase{"SiblingBranchesDefaultCollidable",
+                          MakeCollisionTopologySceneObject(), "direct_cover",
+                          "arm_1", false}),
+    [](const ::testing::TestParamInfo<CollisionPairCase>& info) {
+      return info.param.name;
+    });
+
+INSTANTIATE_TEST_SUITE_P(
+    OrderedExclusionRules, SceneObjectViewCollisionExclusionTest,
+    ::testing::Values(
+        CollisionPairCase{"GlobalWildcardRemainsExcludedForUnmentionedPair",
+                          MakeCollisionRulesSceneObject(), "box_1", "box_4",
+                          true},
+        CollisionPairCase{"ConcreteFalseCancelsEarlierGlobalWildcard",
+                          MakeCollisionRulesSceneObject(), "box_1", "box_2",
+                          false},
+        CollisionPairCase{"ConcreteFalseCancellationIsSymmetric",
+                          MakeCollisionRulesSceneObject(), "box_2", "box_1",
+                          false},
+        CollisionPairCase{"SingleSidedWildcardFalseReEnablesPair",
+                          MakeCollisionRulesSceneObject(), "box_1", "box_3",
+                          false},
+        CollisionPairCase{"LaterConcreteTrueOverridesEarlierWildcardFalse",
+                          MakeCollisionRulesSceneObject(), "box_3", "box_4",
+                          true}),
+    [](const ::testing::TestParamInfo<CollisionPairCase>& info) {
+      return info.param.name;
+    });
+
+struct MissingCollisionEntityCase {
+  std::string name;
+  std::string link_a;
+  std::string link_b;
+  std::string expected_message_substring;
+};
+
+// IsCollisionExcluded returns NOT_FOUND naming the missing entity when either
+// entity name does not exist in the scene object.
+class SceneObjectViewCollisionExclusionMissingEntityTest
+    : public ::testing::TestWithParam<MissingCollisionEntityCase> {};
+
+TEST_P(SceneObjectViewCollisionExclusionMissingEntityTest,
+       ReturnsNotFoundWhenEntityDoesNotExist) {
+  const MissingCollisionEntityCase& test_case = GetParam();
+  ASSERT_OK_AND_ASSIGN(
+      const SceneObjectView view,
+      SceneObjectView::Create(MakeCollisionTopologySceneObject()));
+
+  EXPECT_THAT(view.IsCollisionExcluded(test_case.link_a, test_case.link_b),
+              StatusIs(absl::StatusCode::kNotFound,
+                       HasSubstr(test_case.expected_message_substring)));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    MissingCollisionEntities,
+    SceneObjectViewCollisionExclusionMissingEntityTest,
+    ::testing::Values(
+        MissingCollisionEntityCase{"UnknownLeftEntity", "missing", "base",
+                                   "Entity 'missing'"},
+        MissingCollisionEntityCase{"UnknownRightEntity", "base", "missing",
+                                   "Entity 'missing'"},
+        MissingCollisionEntityCase{"BothUnknownIdentical", "missing", "missing",
+                                   "Entity 'missing'"},
+        MissingCollisionEntityCase{"NonLinkLeftWithUnknownRight", "j1",
+                                   "missing", "Entity 'missing'"},
+        MissingCollisionEntityCase{"EmptyEntityName", "", "base", "Entity ''"}),
+    [](const ::testing::TestParamInfo<MissingCollisionEntityCase>& info) {
+      return info.param.name;
+    });
+
 static_assert(!std::is_copy_constructible_v<SceneObjectView>);
 static_assert(!std::is_copy_assignable_v<SceneObjectView>);
 static_assert(std::is_nothrow_move_constructible_v<SceneObjectView>);
