@@ -626,6 +626,36 @@ func TestEditDistance(t *testing.T) {
 	}
 }
 
+func TestWrapCmdEnvFlagHidden(t *testing.T) {
+	tests := []struct {
+		name string
+		wrap func(*cobra.Command, *viper.Viper) *cobra.Command
+	}{
+		{
+			name: "WrapCmd",
+			wrap: func(cmd *cobra.Command, v *viper.Viper) *cobra.Command { return WrapCmd(cmd, v) },
+		},
+		{
+			name: "WrapCmdOptional",
+			wrap: func(cmd *cobra.Command, v *viper.Viper) *cobra.Command { return WrapCmdOptional(cmd, v) },
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cmd := tc.wrap(&cobra.Command{Use: "test"}, viper.New())
+			flag := cmd.PersistentFlags().Lookup(KeyEnvironment)
+			if flag == nil {
+				t.Fatalf("expected --%s persistent flag to be registered", KeyEnvironment)
+			}
+			if !flag.Hidden {
+				t.Errorf("expected --%s persistent flag to be hidden", KeyEnvironment)
+			}
+		})
+	}
+}
+
 func TestValidateEnvironmentErrors(t *testing.T) {
 	tests := []struct {
 		desc    string
