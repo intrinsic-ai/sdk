@@ -126,8 +126,6 @@ class ProtoEnumTest(absltest.TestCase):
     )
 
   def test_from_proto(self):
-    """Tests from_proto method of wrapped enum."""
-
     @utils.protoenum(
         proto_enum_type=test_message_pb2.TestEnum,
         unspecified_proto_enum_map_to_none=test_message_pb2.TestEnum.TEST_ENUM_UNSPECIFIED,
@@ -155,8 +153,6 @@ class ProtoEnumTest(absltest.TestCase):
     )
 
   def test_from_proto_with_alias(self):
-    """Tests from_proto method of wrapped enum with aliases."""
-
     @utils.protoenum(
         proto_enum_type=test_message_pb2.TestAliasedEnum,
         unspecified_proto_enum_map_to_none=test_message_pb2.TestAliasedEnum.TEST_ALIASED_ENUM_UNSPECIFIED,
@@ -196,6 +192,22 @@ class ProtoEnumTest(absltest.TestCase):
         ),
         TestAliasedEnum.TEST_ALIASED_ENUM_2,
     )
+
+  def test_from_name(self):
+    @utils.protoenum(
+        proto_enum_type=test_message_pb2.TestEnum,
+        unspecified_proto_enum_map_to_none=test_message_pb2.TestEnum.TEST_ENUM_UNSPECIFIED,
+        strip_prefix='TEST_',
+    )
+    class TestEnum(enum.Enum):
+      pass
+
+    self.assertEqual(TestEnum.from_name('ENUM_1'), TestEnum.ENUM_1)
+    self.assertEqual(TestEnum.from_name('ENUM_2'), TestEnum.ENUM_2)
+    with self.assertRaises(ValueError):
+      TestEnum.from_name('TEST_ENUM_1')
+    with self.assertRaises(ValueError):
+      TestEnum.from_name('ENUM_UNSPECIFIED')
 
 
 if __name__ == '__main__':

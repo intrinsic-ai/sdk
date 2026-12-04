@@ -510,7 +510,6 @@ py_library(
 py_library(
     name = "utils",
     srcs = ["utils.py"],
-    deps = [":errors"],
 )
 
 py_test(
