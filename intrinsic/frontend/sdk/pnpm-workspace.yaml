@@ -17,6 +17,7 @@ packages:
   - "types"
   - "core"
   - "testing"
+  - "testing_jasmine"
   - "world"
 
 # Enforce a minimum release age to prevent trivial supply chain attacks.

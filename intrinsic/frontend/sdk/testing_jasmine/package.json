@@ -1,0 +1,19 @@
+{
+  "name": "@intrinsic-ai/testing-jasmine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Internal Jasmine test helpers for the Intrinsic frontend SDK packages. Not published.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "peerDependencies": {
+    "@types/jasmine": ">=5.1.8 <8"
+  },
+  "devDependencies": {
+    "@types/jasmine": "6.0.0"
+  }
+}
