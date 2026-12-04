@@ -26,17 +26,27 @@ import (
 	"testing"
 	"time"
 
+	"intrinsic/testing/grpctest"
+
 	"github.com/google/go-cmp/cmp"
 	"go.opencensus.io/stats"
 	"go.opencensus.io/stats/view"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata/metricdatatest"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	oteltrace "go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc"
 	grpccodes "google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health"
+	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 )
 
@@ -57,6 +67,20 @@ func newRecordingTracerProvider(t *testing.T) (*sdktrace.TracerProvider, *tracet
 		}
 	})
 	return tp, recorder
+}
+
+// newRecordingMeterProvider returns a MeterProvider backed by a ManualReader
+// so tests can inspect recorded metrics synchronously.
+func newRecordingMeterProvider(t *testing.T) (*metric.MeterProvider, *metric.ManualReader) {
+	t.Helper()
+	reader := metric.NewManualReader()
+	mp := metric.NewMeterProvider(metric.WithReader(reader))
+	t.Cleanup(func() {
+		if err := mp.Shutdown(context.Background()); err != nil {
+			t.Errorf("MeterProvider.Shutdown() returned an unexpected error: %v", err)
+		}
+	})
+	return mp, reader
 }
 
 // newRecordingTracer returns a tracer for starting spans and a recorder for collecting them.
@@ -517,6 +541,74 @@ func TestOtelHTTPHelpersPropagateTraceContext(t *testing.T) {
 	if clientSpan.Name() != "/items/list" {
 		t.Errorf("client span is named %q, want %q", clientSpan.Name(), "/items/list")
 	}
+}
+
+func TestOtelGRPCHelpersPropagateTraceContext(t *testing.T) {
+	serverTP, serverRecorder := newRecordingTracerProvider(t)
+	clientTP, clientRecorder := newRecordingTracerProvider(t)
+	serverMP, metricReader := newRecordingMeterProvider(t)
+
+	srv := grpc.NewServer(NewOtelGRPCServerOptions(
+		otelgrpc.WithTracerProvider(serverTP),
+		otelgrpc.WithMeterProvider(serverMP),
+	)...)
+	grpc_health_v1.RegisterHealthServer(srv, health.NewServer())
+	addr := grpctest.StartServerT(t, srv)
+
+	conn, err := grpc.NewClient(addr, append(
+		NewOtelGRPCClientOptions(otelgrpc.WithTracerProvider(clientTP)),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)...)
+	if err != nil {
+		t.Fatalf("grpc.NewClient(%q) returned unexpected error: %v", addr, err)
+	}
+	t.Cleanup(func() { conn.Close() })
+
+	if _, err := grpc_health_v1.NewHealthClient(conn).Check(t.Context(), &grpc_health_v1.HealthCheckRequest{}); err != nil {
+		t.Fatalf("Health.Check() returned unexpected error: %v", err)
+	}
+	srv.GracefulStop()
+
+	serverSpan := onlyEndedSpan(t, serverRecorder)
+	clientSpan := onlyEndedSpan(t, clientRecorder)
+	if got, want := serverSpan.Parent().SpanID(), clientSpan.SpanContext().SpanID(); got != want {
+		t.Errorf("serverSpan.Parent().SpanID() = %v, want %v", got, want)
+	}
+	if got, want := serverSpan.SpanContext().TraceID(), clientSpan.SpanContext().TraceID(); got != want {
+		t.Errorf("serverSpan.SpanContext().TraceID() = %v, want %v", got, want)
+	}
+
+	const wantMethod = "grpc.health.v1.Health/Check"
+	if got := serverSpan.Name(); got != wantMethod {
+		t.Errorf("serverSpan.Name() = %q, want %q", got, wantMethod)
+	}
+	if got := clientSpan.Name(); got != wantMethod {
+		t.Errorf("clientSpan.Name() = %q, want %q", got, wantMethod)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := metricReader.Collect(t.Context(), &rm); err != nil {
+		t.Fatalf("metricReader.Collect() returned unexpected error: %v", err)
+	}
+	if len(rm.ScopeMetrics) != 1 || len(rm.ScopeMetrics[0].Metrics) != 1 {
+		t.Fatalf("metricReader.Collect() returned %d scopes, want 1 metric in 1 scope", len(rm.ScopeMetrics))
+	}
+	gotMetric := rm.ScopeMetrics[0].Metrics[0]
+	if got, want := gotMetric.Name, "rpc.server.call.duration"; got != want {
+		t.Errorf("metric name = %q, want %q", got, want)
+	}
+	wantData := metricdata.Histogram[float64]{
+		Temporality: metricdata.CumulativeTemporality,
+		DataPoints: []metricdata.HistogramDataPoint[float64]{{
+			Attributes: attribute.NewSet(
+				attribute.String("rpc.method", wantMethod),
+				attribute.String("rpc.response.status_code", "OK"),
+				attribute.String("rpc.system.name", "grpc"),
+			),
+		}},
+	}
+	metricdatatest.AssertAggregationsEqual(t, wantData, gotMetric.Data,
+		metricdatatest.IgnoreTimestamp(), metricdatatest.IgnoreValue(), metricdatatest.IgnoreExemplars())
 }
 
 func TestTelemetryMetrics(t *testing.T) {
