@@ -33,7 +33,6 @@ ts_project(
         "clean_state.ts",
         "defer_promise.ts",
         "index.ts",
-        "observable.ts",
         "parameterize.ts",
     ],
     declaration = True,
@@ -43,7 +42,6 @@ ts_project(
     transpiler = "tsc",
     tsconfig = "//intrinsic/frontend/sdk:tsconfig",
     visibility = ["//intrinsic:internal_api_users"],
-    deps = [":node_modules/rxjs"],
 )
 
 # Linked into other workspace packages (e.g. `"@intrinsic-ai/testing":

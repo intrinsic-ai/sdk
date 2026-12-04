@@ -52,8 +52,6 @@ npm_package(
         "//intrinsic/frontend/sdk/core/hash:lib",
         "//intrinsic/frontend/sdk/core/math:lib",
         "//intrinsic/frontend/sdk/core/pubsub:lib",
-        "//intrinsic/frontend/sdk/core/rxjs/operators:lib",
-        "//intrinsic/frontend/sdk/core/rxjs/polling:lib",
         "//intrinsic/frontend/sdk/core/typescript:lib",
     ],
     package = "@intrinsic-ai/core",

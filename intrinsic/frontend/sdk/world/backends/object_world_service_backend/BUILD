@@ -33,6 +33,7 @@ ts_project(
     deps = [
         "//intrinsic/frontend/sdk/world:node_modules/@bufbuild/protobuf",
         "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/core",
+        "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/rxjs",
         "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/types",
         "//intrinsic/frontend/sdk/world:node_modules/@types/three",
         "//intrinsic/frontend/sdk/world:node_modules/rxjs",

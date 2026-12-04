@@ -23,20 +23,11 @@
     "./hash": {
       "types": "./hash/index.d.ts",
       "default": "./hash/index.js"
-    },
-    "./rxjs/operators": {
-      "types": "./rxjs/operators/index.d.ts",
-      "default": "./rxjs/operators/index.js"
-    },
-    "./rxjs/polling": {
-      "types": "./rxjs/polling/index.d.ts",
-      "default": "./rxjs/polling/index.js"
     }
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
-    "@intrinsic-ai/types": "workspace:*",
-    "rxjs": "^7.8.0"
+    "@intrinsic-ai/types": "workspace:*"
   },
   "peerDependencies": {
     "three": "~0.186.0",

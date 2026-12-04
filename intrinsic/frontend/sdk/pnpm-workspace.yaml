@@ -16,6 +16,7 @@ packages:
   - "angular"
   - "types"
   - "core"
+  - "rxjs"
   - "testing"
   - "testing_jasmine"
   - "world"

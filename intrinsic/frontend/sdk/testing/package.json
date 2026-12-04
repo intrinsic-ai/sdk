@@ -9,8 +9,5 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
-  },
-  "dependencies": {
-    "rxjs": "7.8.2"
   }
 }

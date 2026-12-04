@@ -14,7 +14,7 @@
 
 import {create} from '@bufbuild/protobuf';
 import {ReadonlyPose} from '@intrinsic-ai/core/math';
-import {createPoll} from '@intrinsic-ai/core/rxjs/polling';
+import {createPoll} from '@intrinsic-ai/rxjs/polling';
 import type {Pose as PoseProto} from '@intrinsic-ai/types/math/proto/pose_pb';
 import {SceneObjectInstanceUpdateSchema} from '@intrinsic-ai/types/scene/proto/v1/scene_object_updates_pb';
 import {

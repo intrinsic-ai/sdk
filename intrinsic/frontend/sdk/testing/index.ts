@@ -18,5 +18,4 @@
  */
 export * from './clean_state';
 export * from './defer_promise';
-export * from './observable';
 export * from './parameterize';

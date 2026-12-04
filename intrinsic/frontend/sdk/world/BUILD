@@ -29,6 +29,7 @@ stamped_package_json(
     stamp_dependencies = [
         "@intrinsic-ai/angular",
         "@intrinsic-ai/core",
+        "@intrinsic-ai/rxjs",
         "@intrinsic-ai/types",
     ],
     stamp_var = "STABLE_SEMVER",

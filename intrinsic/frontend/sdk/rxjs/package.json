@@ -1,0 +1,27 @@
+{
+  "name": "@intrinsic-ai/rxjs",
+  "version": "0.0.1",
+  "description": "Intrinsic RxJS operators and utilities",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./operators": {
+      "types": "./operators/index.d.ts",
+      "default": "./operators/index.js"
+    },
+    "./polling": {
+      "types": "./polling/index.d.ts",
+      "default": "./polling/index.js"
+    },
+    "./testing": {
+      "types": "./testing/index.d.ts",
+      "default": "./testing/index.js"
+    }
+  },
+  "peerDependencies": {
+    "rxjs": "^7.3.0"
+  },
+  "devDependencies": {
+    "rxjs": "7.8.2"
+  }
+}
