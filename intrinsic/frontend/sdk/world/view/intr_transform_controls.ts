@@ -17,7 +17,7 @@ import * as three from 'three';
 import * as mathUtils from '../utils/math';
 import * as colors from './colors';
 import {PointerClaim, PointerHandler} from './pointer_router';
-import {BVHMesh, createRingGeometry} from './shapes';
+import {createBvhTree, createRingGeometry} from './shapes';
 import {IntrEntityNode} from './world_scene_nodes';
 
 /**
@@ -38,29 +38,36 @@ const WIDTH = 0.003;
 const OCTOHEDRON_SIZE = 0.025;
 const ARC_OFFSET = 0.15;
 
-const CYLINDER_GEOMETRY = new three.CylinderGeometry(WIDTH, WIDTH, SIZE, 8);
-const CYLINDER_COLLISION_GEOMETRY = new three.CylinderGeometry(
-  WIDTH + 0.005,
-  WIDTH + 0.005,
-  SIZE,
-  8,
+const CYLINDER_GEOMETRY = createBvhTree(
+  new three.CylinderGeometry(WIDTH, WIDTH, SIZE, 8),
 );
-const CONE_GEOMETRY = new three.ConeGeometry(0.01, 0.04, 16);
-const CONE_COLLISION_GEOMETRY = new three.ConeGeometry(0.015, 0.05, 16);
-const OCTOHEDRON_GEOMETRY = new three.OctahedronGeometry(OCTOHEDRON_SIZE);
-const ARC_GEOMETRY = new three.TorusGeometry(
-  SIZE * ARC_SCALE,
-  WIDTH,
-  8,
-  16,
-  Math.PI / 2 - 2 * ARC_OFFSET,
+const CYLINDER_COLLISION_GEOMETRY = createBvhTree(
+  new three.CylinderGeometry(WIDTH + 0.005, WIDTH + 0.005, SIZE, 8),
 );
-const ARC_COLLISION_GEOMETRY = new three.TorusGeometry(
-  SIZE * ARC_SCALE,
-  WIDTH + 0.005,
-  8,
-  16,
-  Math.PI / 2 - 2 * ARC_OFFSET,
+const CONE_GEOMETRY = createBvhTree(new three.ConeGeometry(0.01, 0.04, 16));
+const CONE_COLLISION_GEOMETRY = createBvhTree(
+  new three.ConeGeometry(0.015, 0.05, 16),
+);
+const OCTOHEDRON_GEOMETRY = createBvhTree(
+  new three.OctahedronGeometry(OCTOHEDRON_SIZE),
+);
+const ARC_GEOMETRY = createBvhTree(
+  new three.TorusGeometry(
+    SIZE * ARC_SCALE,
+    WIDTH,
+    8,
+    16,
+    Math.PI / 2 - 2 * ARC_OFFSET,
+  ),
+);
+const ARC_COLLISION_GEOMETRY = createBvhTree(
+  new three.TorusGeometry(
+    SIZE * ARC_SCALE,
+    WIDTH + 0.005,
+    8,
+    16,
+    Math.PI / 2 - 2 * ARC_OFFSET,
+  ),
 );
 const RING_GUIDE_GEOMETRY = createRingGeometry(SIZE * ARC_SCALE, 64);
 const ARROW_GUIDE_GEOMETRY = new three.BufferGeometry().setFromPoints([
@@ -118,7 +125,7 @@ class HandleMaterial extends three.MeshBasicMaterial {
   }
 }
 
-class HandleMesh extends BVHMesh {
+class HandleMesh extends three.Mesh {
   constructor(
     geometry: three.BufferGeometry,
     override material: HandleMaterial,

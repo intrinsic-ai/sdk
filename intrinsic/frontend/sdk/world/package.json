@@ -63,14 +63,14 @@
     "@bufbuild/protobuf": "2.17.0",
     "@intrinsic-ai/angular": "workspace:*",
     "@intrinsic-ai/core": "workspace:*",
-    "@intrinsic-ai/types": "workspace:*"
+    "@intrinsic-ai/types": "workspace:*",
+    "three-mesh-bvh": "~0.9.18"
   },
   "peerDependencies": {
     "@angular/core": "^22.2.0",
     "@types/three": "~0.186.0",
     "rxjs": "^7.8.0",
-    "three": "~0.186.0",
-    "three-mesh-bvh": "~0.9.18"
+    "three": "~0.186.0"
   },
   "peerDependenciesMeta": {
     "@types/three": {
