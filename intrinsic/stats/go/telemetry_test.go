@@ -426,6 +426,18 @@ func TestEnableMetrics(t *testing.T) {
 	}
 }
 
+func TestMetricsConfigString(t *testing.T) {
+	mc := &metricsConfig{
+		Enabled:     true,
+		MetricsPath: "/metrics",
+		MetricsPort: 9101,
+	}
+	want := "{\n\t\tEnabled: true\n\t\tMetricsPath: \"/metrics\"\n\t\tMetricsPort: 9101\n\t}"
+	if diff := cmp.Diff(want, mc.String()); diff != "" {
+		t.Errorf("metricsConfig.String() diff (-want +got):\n%s", diff)
+	}
+}
+
 func TestAddSpanAttributes(t *testing.T) {
 	tracer, recorder := newRecordingTracer(t)
 
