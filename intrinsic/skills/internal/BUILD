@@ -440,6 +440,7 @@ cc_library(
         "//intrinsic/skills/proto:skill_service_config_cc_proto",
         "//intrinsic/skills/proto:skills_cc_proto",
         "//intrinsic/util/status:status_macros",
+        "//intrinsic/util/thread",
         "//intrinsic/world/proto:object_world_service_cc_grpc_proto",
         "@abseil-cpp//absl/algorithm:container",
         "@abseil-cpp//absl/flags:flag",

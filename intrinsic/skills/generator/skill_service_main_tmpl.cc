@@ -14,7 +14,9 @@
 
 // Server with single-skill based services.
 
+#include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 #include "absl/flags/flag.h"
@@ -83,6 +85,10 @@ using ::intrinsic_proto::skills::SkillServiceConfig;
 
 int main(int argc, char** argv) {
   InitIntrinsic(argv[0], argc, argv);
+  // Handle SIGTERM/SIGINT during startup when running as PID 1; SkillInit
+  // replaces these with graceful gRPC shutdown once the server starts.
+  std::signal(SIGTERM, [](int) { std::_Exit(0); });
+  std::signal(SIGINT, [](int) { std::_Exit(0); });
   absl::StatusOr<SkillServiceConfig> service_config =
       GetSkillServiceConfig(absl::GetFlag(FLAGS_skill_service_config_filename));
   QCHECK_OK(service_config.status())
