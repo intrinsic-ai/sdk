@@ -19,7 +19,7 @@ import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
 import * as colors from '../colors';
 import type {WorldViewerOptions} from '../world_viewer_options';
 import {OutlineRenderer} from './outline_renderer';
-import {createPMREMGenerator} from './renderer';
+import {DEFAULT_EXPOSURE, createPMREMGenerator} from './renderer';
 
 // The room environment is the default environment map, used only when the
 // `environmentMap` option isn't set.
@@ -100,7 +100,14 @@ class RendererClientImpl implements RendererClient {
  */
 export class WorldRendererService {
   private readonly offscreenCanvas = new OffscreenCanvas(1, 1);
-  private readonly renderer?: OutlineRenderer;
+  private readonly renderer?: three.WebGLRenderer;
+  private readonly outlineRenderer?: OutlineRenderer;
+  private clearColor = colors.VIEWER_BACKGROUND_COLOR_LIGHT;
+  private clearAlpha = 1;
+  // Size of the drawing buffer in CSS pixels.
+  private readonly capacity = new three.Vector2();
+  // Device pixel ratio that the drawing buffer was allocated for.
+  private capacityPixelRatio = 0;
   private envMapPromise?: Promise<three.Texture>;
   private pmremGenerator?: three.PMREMGenerator;
   private placeholderEnvMap?: three.Texture;
@@ -112,11 +119,13 @@ export class WorldRendererService {
     }
 
     try {
-      const failIfMajorPerformanceCaveat = this.options.noSoftwareRendering;
-      this.renderer = new OutlineRenderer(
+      this.renderer = createWebGLRenderer(
         this.offscreenCanvas,
-        failIfMajorPerformanceCaveat,
+        this.options.noSoftwareRendering,
       );
+      this.outlineRenderer = new OutlineRenderer(this.renderer);
+      const size = this.renderer.getSize(new three.Vector2());
+      this.setSize(size.x, size.y);
     } catch (e) {
       // Ignore
     }
@@ -134,7 +143,8 @@ export class WorldRendererService {
     const originalLayersMask = camera.layers.mask;
     this.maybeResize(context);
 
-    this.renderer?.render(scene, camera);
+    this.renderer?.setClearColor(this.clearColor, this.clearAlpha);
+    this.outlineRenderer?.render(scene, camera);
     // Do not call transferFromImageBitmap if there is no renderer
     // or some frontend components crash and do not render correctly.
     if (this.renderer) {
@@ -149,12 +159,59 @@ export class WorldRendererService {
     // Client canvas sizes are in CSS pixels.
     const width = context.canvas.width;
     const height = context.canvas.height;
-    this.renderer?.ensureCapacity(width, height);
-    this.renderer?.setScissor(0, 0, width, height);
+    this.ensureCapacity(width, height);
+    this.setScissor(0, 0, width, height);
+  }
+
+  /**
+   * Resizes the drawing buffer to `width` x `height` CSS pixels at the current
+   * device pixel ratio.
+   */
+  private setSize(width: number, height: number) {
+    if (!this.renderer) {
+      return;
+    }
+    width = Math.max(1, width);
+    height = Math.max(1, height);
+    const ratio = window.devicePixelRatio;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    const buffer = this.renderer.getDrawingBufferSize(new three.Vector2());
+    this.outlineRenderer?.setSize(buffer.x, buffer.y);
+    this.capacity.set(width, height);
+    this.capacityPixelRatio = ratio;
+  }
+
+  /**
+   * Grows the drawing buffer to fit the given CSS pixel size, if needed. The
+   * buffer never shrinks, so that it can serve the largest client, and it is
+   * reallocated when the device pixel ratio changes.
+   */
+  private ensureCapacity(width: number, height: number) {
+    if (
+      width <= this.capacity.x &&
+      height <= this.capacity.y &&
+      this.capacityPixelRatio === window.devicePixelRatio
+    ) {
+      return;
+    }
+    this.setSize(
+      Math.max(width, this.capacity.x),
+      Math.max(height, this.capacity.y),
+    );
+  }
+
+  private setScissor(x: number, y: number, width: number, height: number) {
+    width = Math.max(1, width);
+    height = Math.max(1, height);
+    // The pixel ratio is applied by the renderer.
+    this.renderer?.setScissor(x, y, width, height);
+    this.outlineRenderer?.setScissor(x, y, width, height);
   }
 
   setClearColor(color: three.Color, alpha: number) {
-    this.renderer?.setClearColor(color, alpha);
+    this.clearColor = color.clone();
+    this.clearAlpha = alpha;
   }
 
   /**
@@ -165,9 +222,7 @@ export class WorldRendererService {
     if (!this.renderer) {
       return undefined;
     }
-    this.pmremGenerator ??= createPMREMGenerator(
-      this.renderer.getThreeRenderer(),
-    );
+    this.pmremGenerator ??= createPMREMGenerator(this.renderer);
     return this.pmremGenerator;
   }
 
@@ -241,8 +296,60 @@ export class WorldRendererService {
   }
 
   logRenderingStatsPeriodically() {
-    this.renderer?.logRenderingStatsPeriodically();
+    const renderer = this.renderer;
+    if (!renderer) {
+      return;
+    }
+    // Logs stats on overall memory use and renderer-specific stats every couple seconds, for debugging
+    setInterval(() => {
+      // Overall JS stats (note - perf.memory is not available on all browsers)
+      let stats_msg = '';
+      const perf = performance as Performance & {
+        memory?: {usedJSHeapSize: number; jsHeapSizeLimit: number};
+      };
+      if (perf.memory) {
+        const {usedJSHeapSize, jsHeapSizeLimit} = perf.memory;
+        const usedSizeMB = (usedJSHeapSize / 1024 / 1024).toFixed(0);
+        const limitSizeMB = (jsHeapSizeLimit / 1024 / 1024).toFixed(0);
+        stats_msg += `Memory Used: ${usedSizeMB} MB (limit=${limitSizeMB} MB)\n`;
+      }
+
+      // Renderer stats
+      const {memory, programs} = renderer.info;
+      stats_msg += `Render Stats: geos=${memory.geometries}, textures=${memory.textures}, programs=${programs ? programs.length : 'NA'}`;
+      console.log(stats_msg);
+    }, 3000);
   }
+}
+
+/** Creates the WebGL renderer that renders all world viewers. */
+function createWebGLRenderer(
+  canvas: OffscreenCanvas,
+  failIfMajorPerformanceCaveat = false,
+): three.WebGLRenderer {
+  const renderer = new three.WebGLRenderer({
+    alpha: true,
+    antialias: true,
+    canvas,
+    failIfMajorPerformanceCaveat,
+  });
+  renderer.localClippingEnabled = true;
+  renderer.outputColorSpace = three.SRGBColorSpace;
+  renderer.setClearColor(colors.VIEWER_BACKGROUND_COLOR_LIGHT);
+  renderer.toneMapping = three.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = DEFAULT_EXPOSURE;
+  // We have to manage our own clears.
+  renderer.autoClear = false;
+  renderer.setPixelRatio(window.devicePixelRatio);
+
+  // Handle WebGL context loss and restore events.
+  canvas.addEventListener('contextlost', (event: Event) => {
+    event.preventDefault();
+    setTimeout(() => {
+      renderer.forceContextRestore();
+    }, 3000);
+  });
+  return renderer;
 }
 
 /**

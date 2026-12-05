@@ -15,7 +15,6 @@
 import * as three from 'three';
 
 import * as colors from '../colors';
-import {DEFAULT_EXPOSURE} from './renderer';
 
 /** Layers for use in OutlineRenderer. Layers control what objects get rendered */
 export enum RenderLayers {
@@ -95,21 +94,13 @@ class CompositeMaterial extends three.MeshBasicMaterial {
 }
 
 /**
- * A custom outline renderer that implements our own faster outline shader.
+ * Renders a scene with outlines around the objects in the `OUTLINE` render
+ * layer, using a fast custom outline shader.
  */
 export class OutlineRenderer {
-  private readonly renderer: three.WebGLRenderer;
-  private readonly mainTarget: three.WebGLRenderTarget;
+  private readonly target: three.WebGLRenderTarget;
   private readonly outlineScene = new three.Scene();
   private readonly copyScene = new three.Scene();
-  private readonly outlineMaterial: three.ShaderMaterial;
-  private clearColor = colors.VIEWER_BACKGROUND_COLOR_LIGHT;
-  private clearAlpha = 1;
-  // Size of the drawing buffer in CSS pixels.
-  private readonly capacity = new three.Vector2();
-  // Device pixel ratio that the drawing buffer was allocated for.
-  private capacityPixelRatio = 0;
-
   private readonly orthoCamera = new three.OrthographicCamera(
     -1,
     1,
@@ -119,34 +110,15 @@ export class OutlineRenderer {
     1,
   );
 
-  constructor(
-    private readonly canvas: HTMLCanvasElement | OffscreenCanvas,
-    failIfMajorPerformanceCaveat = false,
-  ) {
-    this.renderer = new three.WebGLRenderer({
-      alpha: true,
-      antialias: true,
-      canvas: this.canvas,
-      failIfMajorPerformanceCaveat,
-    });
-    this.renderer.localClippingEnabled = true;
-    this.renderer.outputColorSpace = three.SRGBColorSpace;
-    this.renderer.setClearColor(colors.VIEWER_BACKGROUND_COLOR_LIGHT);
-    this.renderer.toneMapping = three.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = DEFAULT_EXPOSURE;
-    // We have to manage our own clears.
-    this.renderer.autoClear = false;
-    this.renderer.setPixelRatio(window.devicePixelRatio);
-
-    const size = this.renderer.getSize(new three.Vector2());
-
-    this.mainTarget = this.createRenderTarget(size.x, size.y);
-    const depthTexture = this.mainTarget.depthTexture;
+  constructor(private readonly renderer: three.WebGLRenderer) {
+    const size = renderer.getDrawingBufferSize(new three.Vector2());
+    this.target = createRenderTarget(size.x, size.y);
+    const depthTexture = this.target.depthTexture;
     if (!depthTexture) {
-      throw new Error('OutlineRenderer: mainTarget.depthTexture is null');
+      throw new Error('OutlineRenderer: target.depthTexture is null');
     }
 
-    this.outlineMaterial = new three.ShaderMaterial({
+    const outlineMaterial = new three.ShaderMaterial({
       vertexShader: EDGE_KERNEL_VERTEX_SHADER,
       fragmentShader: EDGE_KERNEL_FRAGMENT_SHADER,
       uniforms: {
@@ -164,14 +136,14 @@ export class OutlineRenderer {
     const plane = new three.PlaneGeometry(2, 2);
 
     this.outlineScene.add(
-      new three.Group().add(new three.Mesh(plane, this.outlineMaterial)),
+      new three.Group().add(new three.Mesh(plane, outlineMaterial)),
     );
 
     this.copyScene.add(
       new three.Mesh(
         plane,
         new CompositeMaterial({
-          map: this.mainTarget.texture,
+          map: this.target.texture,
           depthMap: depthTexture,
           transparent: true,
           toneMapped: true,
@@ -180,100 +152,21 @@ export class OutlineRenderer {
         }),
       ),
     );
-
-    // Sizes the offscreen target to the drawing buffer.
-    this.setSize(size.x, size.y);
-
-    // Handle WebGL context loss and restore events.
-    this.canvas.addEventListener('contextlost', (event: Event) => {
-      event.preventDefault();
-      setTimeout(() => {
-        this.renderer.forceContextRestore();
-      }, 3000);
-    });
   }
 
-  setAnimationLoop(fn: (() => void) | null) {
-    this.renderer.setAnimationLoop(fn);
+  /** Resizes the offscreen target to `width` x `height` device pixels. */
+  setSize(width: number, height: number) {
+    this.target.setSize(Math.max(1, width), Math.max(1, height));
   }
 
-  logRenderingStatsPeriodically() {
-    // Logs stats on overall memory use and renderer-specific stats every couple seconds, for debugging
-    setInterval(() => {
-      // Overall JS stats (note - perf.memory is not available on all browsers)
-      let stats_msg = '';
-      const perf = performance as Performance & {
-        memory?: {usedJSHeapSize: number; jsHeapSizeLimit: number};
-      };
-      if (perf.memory) {
-        const {usedJSHeapSize, jsHeapSizeLimit} = perf.memory;
-        const usedSizeMB = (usedJSHeapSize / 1024 / 1024).toFixed(0);
-        const limitSizeMB = (jsHeapSizeLimit / 1024 / 1024).toFixed(0);
-        stats_msg += `Memory Used: ${usedSizeMB} MB (limit=${limitSizeMB} MB)\n`;
-      }
-
-      // Renderer stats
-      const {memory, programs} = this.renderer.info;
-      stats_msg += `Render Stats: geos=${memory.geometries}, textures=${memory.textures}, programs=${programs ? programs.length : 'NA'}`;
-      console.log(stats_msg);
-    }, 3000);
-  }
-
-  /**
-   * Resizes the drawing buffer to `width` x `height` CSS pixels at the current
-   * device pixel ratio.
-   */
-  setSize(width: number, height: number, updateStyle = false) {
-    width = Math.max(1, width);
-    height = Math.max(1, height);
-    const ratio = window.devicePixelRatio;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, updateStyle);
-    const buffer = this.renderer.getDrawingBufferSize(new three.Vector2());
-    this.mainTarget.setSize(buffer.x, buffer.y);
-    this.capacity.set(width, height);
-    this.capacityPixelRatio = ratio;
-  }
-
-  /**
-   * Grows the drawing buffer to fit the given CSS pixel size, if needed. The
-   * buffer never shrinks, so that it can serve the largest client, and it is
-   * reallocated when the device pixel ratio changes.
-   */
-  ensureCapacity(width: number, height: number) {
-    if (
-      width <= this.capacity.x &&
-      height <= this.capacity.y &&
-      this.capacityPixelRatio === window.devicePixelRatio
-    ) {
-      return;
-    }
-    this.setSize(
-      Math.max(width, this.capacity.x),
-      Math.max(height, this.capacity.y),
-    );
-  }
-
-  // Leak the abstraction for async env map loading.
-  getThreeRenderer(): three.WebGLRenderer {
-    return this.renderer;
-  }
-
-  setClearColor(color: three.Color, alpha: number) {
-    this.clearColor = color.clone();
-    this.clearAlpha = alpha;
-  }
-
+  /** Restricts rendering to the given region, in CSS pixels. */
   setScissor(x: number, y: number, width: number, height: number) {
-    width = Math.max(1, width);
-    height = Math.max(1, height);
-    this.mainTarget.scissor
-      .set(x, y, width, height)
+    this.target.scissor
+      .set(x, y, Math.max(1, width), Math.max(1, height))
       .multiplyScalar(window.devicePixelRatio);
-    // pixel ratio is already handled elsewhere.
-    this.renderer.setScissor(x, y, width, height);
   }
 
+  /** Renders `scene`, clearing with the renderer's clear color. */
   render(scene: three.Scene, camera: three.Camera) {
     // Draw only the objects to be outlined
     // We traverse the camera in case there are attached lights
@@ -282,8 +175,7 @@ export class OutlineRenderer {
     });
 
     // Render the outlined object to a secondary buffer
-    this.renderer.setRenderTarget(this.mainTarget);
-    this.renderer.setClearColor(this.clearColor, this.clearAlpha);
+    this.renderer.setRenderTarget(this.target);
     this.renderer.clear(true, true, false);
     this.renderer.render(scene, camera);
 
@@ -302,21 +194,17 @@ export class OutlineRenderer {
     // Draw the outline
     this.renderer.render(this.outlineScene, this.orthoCamera);
   }
+}
 
-  private createRenderTarget(
-    width: number,
-    height: number,
-  ): three.WebGLRenderTarget {
-    width = Math.max(1, width);
-    height = Math.max(1, height);
-    const options = {
-      depthTexture: new three.DepthTexture(
-        width,
-        height,
-        three.UnsignedIntType,
-      ),
-    };
+function createRenderTarget(
+  width: number,
+  height: number,
+): three.WebGLRenderTarget {
+  width = Math.max(1, width);
+  height = Math.max(1, height);
+  const options = {
+    depthTexture: new three.DepthTexture(width, height, three.UnsignedIntType),
+  };
 
-    return new three.WebGLRenderTarget(width, height, options);
-  }
+  return new three.WebGLRenderTarget(width, height, options);
 }
