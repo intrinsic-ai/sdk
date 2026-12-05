@@ -14,94 +14,55 @@
 
 import * as three from 'three';
 
+import {isMesh, isPoints} from '../../utils/three_typechecks';
 import * as colors from '../colors';
 
-/** Layers for use in OutlineRenderer. Layers control what objects get rendered */
-export enum RenderLayers {
-  NO_OUTLINE = 0,
-  OUTLINE = 1,
-}
-
-const EDGE_KERNEL_VERTEX_SHADER = `
+const QUAD_VERTEX_SHADER = `
 varying vec2 vUv;
 
 void main() {
   vUv = uv;
-  gl_Position = vec4( position, 1.0 );
+  gl_Position = vec4(position, 1.0);
 }`;
 
-// A simpler modified sobel-ish shader that sums the total neighboring pixels
-// that don't match the center of the kernel; rather than computing a gradient.
-const EDGE_KERNEL_FRAGMENT_SHADER = `
-uniform sampler2D tDepth;
+// Draws the outline (and a faint fill) of the shapes in the mask. A pixel is
+// on the outline if any of its 3x3 neighbors differs from it: inside the mask
+// (a shape) or outside of it.
+const OUTLINE_FRAGMENT_SHADER = `
+uniform sampler2D tMask;
 uniform vec3 uOutlineColor;
 varying vec2 vUv;
 out vec4 pc_FragColor;
 
 void main() {
-  vec2 invSize = 1.0 / vec2(textureSize(tDepth, 0));
-  vec2 texelCoord = vec2(gl_FragCoord.xy);
+  vec2 texel = 1.0 / vec2(textureSize(tMask, 0));
+  float inside = step(0.001, texture(tMask, vUv).a);
 
-  // Use texture2D instead of texelFetch for get sampler wrapping support
-  float center = texture2D(tDepth, texelCoord * invSize).r;
-
-  // get the center of the kernel
-  float ref = float(center == 1.0);
-
-  // A very naive 3x3 image kernel. Larger kernels should be smarter
-  int edge = 0;
-  for (int i=-1; i <= 1; i++) {
-    for (int j=-1; j <= 1; j++) {
-      float texel = texture2D(tDepth, (texelCoord + vec2(i, j)) * invSize).r;
-      // sum the texels that don't match
-      edge += int(floor(texel) != ref);
+  float edge = 0.0;
+  for (int i = -1; i <= 1; i++) {
+    for (int j = -1; j <= 1; j++) {
+      float neighbor = step(0.001, texture(tMask, vUv + vec2(i, j) * texel).a);
+      edge += abs(neighbor - inside);
     }
   }
 
-  float fill = float(center < 1.0);
-  pc_FragColor = vec4(uOutlineColor, float(edge) * 0.25 + fill * 0.125);
+  pc_FragColor = vec4(uOutlineColor, edge * 0.25 + inside * 0.125);
 }`;
 
-type CompositeMaterialProperties = three.MeshBasicMaterialParameters & {
-  depthMap: three.Texture;
-};
-
-class CompositeMaterial extends three.MeshBasicMaterial {
-  depthMap: three.Texture;
-
-  constructor(args: CompositeMaterialProperties) {
-    const {depthMap, ...baseArgs} = args;
-    super(baseArgs);
-    this.depthMap = depthMap;
-  }
-
-  override onBeforeCompile(shader: three.ShaderLibShader) {
-    shader.uniforms['tDepth'] = {value: this.depthMap};
-
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <common>',
-      ['#include <common>', 'uniform sampler2D tDepth;'].join('\n'),
-    );
-
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      [
-        '#include <opaque_fragment>',
-        'gl_FragDepth = texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r;',
-      ].join('\n'),
-    );
-  }
-}
-
 /**
- * Renders a scene with outlines around the objects in the `OUTLINE` render
- * layer, using a fast custom outline shader.
+ * Renders a scene and outlines a set of its objects.
+ *
+ * The scene is rendered normally. The outlined objects are then also rendered,
+ * on their own, into a mask, and a fullscreen pass draws the outline of the
+ * mask on top. Like three.js's `OutlinePass`, it hides the other objects while
+ * rendering the mask, but it draws a simple, sharp outline (without blurring)
+ * in a single extra pass. The outline is drawn on top of everything, so it also
+ * shows outlined objects that are hidden behind others.
  */
 export class OutlineRenderer {
-  private readonly target: three.WebGLRenderTarget;
-  private readonly outlineScene = new three.Scene();
-  private readonly copyScene = new three.Scene();
-  private readonly orthoCamera = new three.OrthographicCamera(
+  private readonly mask = new three.WebGLRenderTarget(1, 1);
+  private readonly outlineQuad: three.Mesh;
+  private readonly quadCamera = new three.OrthographicCamera(
     -1,
     1,
     1,
@@ -109,102 +70,109 @@ export class OutlineRenderer {
     0,
     1,
   );
+  private readonly transparent = new three.Color(0, 0, 0);
 
   constructor(private readonly renderer: three.WebGLRenderer) {
+    this.outlineQuad = new three.Mesh(
+      new three.PlaneGeometry(2, 2),
+      new three.ShaderMaterial({
+        vertexShader: QUAD_VERTEX_SHADER,
+        fragmentShader: OUTLINE_FRAGMENT_SHADER,
+        uniforms: {
+          'tMask': {value: this.mask.texture},
+          'uOutlineColor': {value: colors.PRIMARY_LIGHT},
+        },
+        glslVersion: three.GLSL3,
+        toneMapped: false,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    );
     const size = renderer.getDrawingBufferSize(new three.Vector2());
-    this.target = createRenderTarget(size.x, size.y);
-    const depthTexture = this.target.depthTexture;
-    if (!depthTexture) {
-      throw new Error('OutlineRenderer: target.depthTexture is null');
-    }
-
-    const outlineMaterial = new three.ShaderMaterial({
-      vertexShader: EDGE_KERNEL_VERTEX_SHADER,
-      fragmentShader: EDGE_KERNEL_FRAGMENT_SHADER,
-      uniforms: {
-        'tDepth': {value: depthTexture},
-        'uOutlineColor': {value: colors.PRIMARY_LIGHT},
-      },
-      glslVersion: three.GLSL3,
-      toneMapped: false,
-      transparent: true,
-      blending: three.NormalBlending,
-      depthWrite: false,
-      depthTest: false,
-    });
-
-    const plane = new three.PlaneGeometry(2, 2);
-
-    this.outlineScene.add(
-      new three.Group().add(new three.Mesh(plane, outlineMaterial)),
-    );
-
-    this.copyScene.add(
-      new three.Mesh(
-        plane,
-        new CompositeMaterial({
-          map: this.target.texture,
-          depthMap: depthTexture,
-          transparent: true,
-          toneMapped: true,
-          depthWrite: true,
-          depthTest: true,
-        }),
-      ),
-    );
+    this.setSize(size.x, size.y);
   }
 
-  /** Resizes the offscreen target to `width` x `height` device pixels. */
+  /** Resizes the mask to `width` x `height` device pixels. */
   setSize(width: number, height: number) {
-    this.target.setSize(Math.max(1, width), Math.max(1, height));
+    this.mask.setSize(Math.max(1, width), Math.max(1, height));
   }
 
-  /** Restricts rendering to the given region, in CSS pixels. */
-  setScissor(x: number, y: number, width: number, height: number) {
-    this.target.scissor
-      .set(x, y, Math.max(1, width), Math.max(1, height))
-      .multiplyScalar(window.devicePixelRatio);
-  }
-
-  /** Renders `scene`, clearing with the renderer's clear color. */
-  render(scene: three.Scene, camera: three.Camera) {
-    // Draw only the objects to be outlined
-    // We traverse the camera in case there are attached lights
-    camera.traverse((n) => {
-      n.layers.set(RenderLayers.OUTLINE);
-    });
-
-    // Render the outlined object to a secondary buffer
-    this.renderer.setRenderTarget(this.target);
+  /**
+   * Renders `scene` from `camera`, clearing with the renderer's clear color,
+   * and outlines the meshes and points in `outlined` (and their descendants).
+   */
+  render(
+    scene: three.Scene,
+    camera: three.Camera,
+    outlined: Iterable<three.Object3D>,
+  ) {
+    this.renderer.setRenderTarget(null);
     this.renderer.clear(true, true, false);
     this.renderer.render(scene, camera);
 
-    // Do a poor man's blit to the main buffer (three.js doesn't support blits???)
+    const shapes = collectShapes(outlined);
+    if (shapes.size === 0) {
+      return;
+    }
+    this.renderMask(scene, camera, shapes);
     this.renderer.setRenderTarget(null);
-    this.renderer.clear(true, true, false);
-    this.renderer.render(this.copyScene, this.orthoCamera);
+    this.renderer.render(this.outlineQuad, this.quadCamera);
+  }
 
-    // Draw the rest of the objects
-    camera.traverse((n) => {
-      n.layers.set(RenderLayers.NO_OUTLINE);
+  /** Renders only `shapes` into the mask. */
+  private renderMask(
+    scene: three.Scene,
+    camera: three.Camera,
+    shapes: ReadonlySet<three.Object3D>,
+  ) {
+    // Hide the other shapes (and the background) while rendering the mask.
+    const hidden: three.Object3D[] = [];
+    scene.traverseVisible((object) => {
+      if (isShape(object) && !shapes.has(object)) {
+        hidden.push(object);
+      }
     });
-    // Render the rest of the scene
-    this.renderer.setRenderTarget(null);
+    for (const object of hidden) {
+      object.visible = false;
+    }
+    const background = scene.background;
+    scene.background = null;
+    const clearColor = this.renderer.getClearColor(new three.Color());
+    const clearAlpha = this.renderer.getClearAlpha();
+
+    this.renderer.setRenderTarget(this.mask);
+    this.renderer.setClearColor(this.transparent, 0);
+    this.renderer.clear(true, true, false);
     this.renderer.render(scene, camera);
-    // Draw the outline
-    this.renderer.render(this.outlineScene, this.orthoCamera);
+
+    this.renderer.setClearColor(clearColor, clearAlpha);
+    scene.background = background;
+    for (const object of hidden) {
+      object.visible = true;
+    }
   }
 }
 
-function createRenderTarget(
-  width: number,
-  height: number,
-): three.WebGLRenderTarget {
-  width = Math.max(1, width);
-  height = Math.max(1, height);
-  const options = {
-    depthTexture: new three.DepthTexture(width, height, three.UnsignedIntType),
-  };
+/** Whether `object` is drawn: a mesh, points, a line or a sprite. */
+function isShape(object: three.Object3D): boolean {
+  return (
+    isMesh(object) ||
+    isPoints(object) ||
+    object instanceof three.Line ||
+    object instanceof three.Sprite
+  );
+}
 
-  return new three.WebGLRenderTarget(width, height, options);
+/** Returns the meshes and points in `objects` and their descendants. */
+function collectShapes(objects: Iterable<three.Object3D>): Set<three.Object3D> {
+  const shapes = new Set<three.Object3D>();
+  for (const object of objects) {
+    object.traverse((child) => {
+      if (isMesh(child) || isPoints(child)) {
+        shapes.add(child);
+      }
+    });
+  }
+  return shapes;
 }

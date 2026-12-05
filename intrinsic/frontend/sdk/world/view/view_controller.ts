@@ -371,10 +371,6 @@ export class ViewController {
     });
     this.resizeObserver.observe(this.container);
 
-    // Enable for all layers so that the OutlineRenderer doesn't mess up picking
-    // as it uses multiple layers.
-    this.raycaster.layers.enableAll();
-
     // Setup the scene. The picker subscriptions end in dispose.
     this.worldScene.add(this.targetWidget);
     this.pickerSubscription = this.setupPickerManagerSubscriptions(
@@ -1074,8 +1070,11 @@ export class ViewController {
 
   // Render current scene from current camera immediately.
   render() {
-    // This makes rendering much faster.
-    this.renderClient.render(this.worldScene, this.camera());
+    this.renderClient.render(
+      this.worldScene,
+      this.camera(),
+      this.worldScene.getOutlinedObjects(),
+    );
   }
 
   /**

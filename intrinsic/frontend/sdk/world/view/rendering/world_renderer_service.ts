@@ -43,7 +43,15 @@ const ROOM_ENVIRONMENT_BLUR = 0.04;
 export interface RendererClient {
   canvas: HTMLCanvasElement;
 
-  render(scene: three.Scene, camera: three.Camera): void;
+  /**
+   * Renders `scene` from `camera`, and outlines the meshes and points in
+   * `outlined` (and their descendants).
+   */
+  render(
+    scene: three.Scene,
+    camera: three.Camera,
+    outlined?: Iterable<three.Object3D>,
+  ): void;
   setClearColor(color: three.Color, alpha: number): void;
   setSize(width: number, height: number): void;
   computePlaceholderEnvMap(): three.Texture;
@@ -66,11 +74,20 @@ class RendererClientImpl implements RendererClient {
     this.context = context;
   }
 
-  render(scene: three.Scene, camera: three.Camera) {
+  render(
+    scene: three.Scene,
+    camera: three.Camera,
+    outlined: Iterable<three.Object3D> = [],
+  ) {
     // We always have to set the properties before rendering as other clients
     // may have overwritten them.
     this.rendererService.setClearColor(this.clearColor, this.clearAlpha);
-    this.rendererService.renderToClientContext(this.context, scene, camera);
+    this.rendererService.renderToClientContext(
+      this.context,
+      scene,
+      camera,
+      outlined,
+    );
   }
 
   setClearColor(color: three.Color, alpha: number) {
@@ -139,12 +156,12 @@ export class WorldRendererService {
     context: ImageBitmapRenderingContext,
     scene: three.Scene,
     camera: three.Camera,
+    outlined: Iterable<three.Object3D> = [],
   ) {
-    const originalLayersMask = camera.layers.mask;
     this.maybeResize(context);
 
     this.renderer?.setClearColor(this.clearColor, this.clearAlpha);
-    this.outlineRenderer?.render(scene, camera);
+    this.outlineRenderer?.render(scene, camera, outlined);
     // Do not call transferFromImageBitmap if there is no renderer
     // or some frontend components crash and do not render correctly.
     if (this.renderer) {
@@ -152,7 +169,6 @@ export class WorldRendererService {
         this.offscreenCanvas.transferToImageBitmap(),
       );
     }
-    camera.layers.mask = originalLayersMask;
   }
 
   private maybeResize(context: ImageBitmapRenderingContext) {
@@ -206,7 +222,6 @@ export class WorldRendererService {
     height = Math.max(1, height);
     // The pixel ratio is applied by the renderer.
     this.renderer?.setScissor(x, y, width, height);
-    this.outlineRenderer?.setScissor(x, y, width, height);
   }
 
   setClearColor(color: three.Color, alpha: number) {
