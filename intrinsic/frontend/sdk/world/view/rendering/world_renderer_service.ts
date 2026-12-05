@@ -176,7 +176,6 @@ export class WorldRendererService {
     const width = context.canvas.width;
     const height = context.canvas.height;
     this.ensureCapacity(width, height);
-    this.setScissor(0, 0, width, height);
   }
 
   /**
@@ -215,13 +214,6 @@ export class WorldRendererService {
       Math.max(width, this.capacity.x),
       Math.max(height, this.capacity.y),
     );
-  }
-
-  private setScissor(x: number, y: number, width: number, height: number) {
-    width = Math.max(1, width);
-    height = Math.max(1, height);
-    // The pixel ratio is applied by the renderer.
-    this.renderer?.setScissor(x, y, width, height);
   }
 
   setClearColor(color: three.Color, alpha: number) {
