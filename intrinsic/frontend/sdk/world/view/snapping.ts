@@ -15,7 +15,7 @@
 import * as three from 'three';
 
 import {DebugObjects} from './debug';
-import {IntrEntityNode} from './world_scene_nodes';
+import {IntrEntityNode} from './scene/world_scene_nodes';
 
 /**
  * Computes a bounding box of the object's visual meshes. For the purpose

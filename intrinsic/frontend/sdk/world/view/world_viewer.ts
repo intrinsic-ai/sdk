@@ -33,13 +33,13 @@ import {PickerManager} from './picker_manager';
 import {WorldRendererService} from './rendering/world_renderer_service';
 import {RigidObjectTarget} from './rigid_object_target';
 import type {RunOutsideChangeDetection} from './run_outside_change_detection';
+import {WorldScene} from './scene/world_scene';
+import {IntrEntityNode, IntrFrameNode} from './scene/world_scene_nodes';
 import {SceneHelper} from './shapes/scene_helper';
 import type {Transformer} from './transformer';
 import {UserInputModeManager} from './user_input_mode_manager';
 import type {NodePickEvent} from './view_controller';
 import {ViewController} from './view_controller';
-import {WorldScene} from './world_scene';
-import {IntrEntityNode, IntrFrameNode} from './world_scene_nodes';
 import type {WorldViewerOptions} from './world_viewer_options';
 import type {WorldViewerPlugin} from './world_viewer_plugin';
 import {

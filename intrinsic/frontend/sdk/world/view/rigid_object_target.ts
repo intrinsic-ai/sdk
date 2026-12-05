@@ -16,11 +16,11 @@ import * as three from 'three';
 
 import {WorldEditor} from '../editor/world_editor';
 import * as mathUtil from '../utils/math';
-import {syncPhantom} from './phantom';
+import {syncPhantom} from './scene/phantom';
+import {WorldScene} from './scene/world_scene';
+import {IntrEntityNode} from './scene/world_scene_nodes';
 import {computeDistanceToSurfaceBelow} from './snapping';
 import {TransformTarget} from './transform_target';
-import {WorldScene} from './world_scene';
-import {IntrEntityNode} from './world_scene_nodes';
 
 /** Options for `RigidObjectTarget`. */
 export interface RigidObjectTargetOptions {

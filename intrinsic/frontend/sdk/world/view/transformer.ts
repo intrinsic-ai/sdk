@@ -18,8 +18,8 @@ import * as three from 'three';
 import {FrameUpdateCallbackType} from './frame_tracker';
 import {IntrTransformControls, TransformSpace} from './intr_transform_controls';
 import {PointerPriority, PointerRouter} from './pointer_router';
+import {WorldScene} from './scene/world_scene';
 import {TransformTarget} from './transform_target';
-import {WorldScene} from './world_scene';
 
 /**
  * The parts of a view (usually a `ViewController`) that a `Transformer` needs

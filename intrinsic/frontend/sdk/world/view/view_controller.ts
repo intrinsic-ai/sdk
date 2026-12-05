@@ -54,14 +54,14 @@ import {
   type RunOutsideChangeDetection,
   runDirectly,
 } from './run_outside_change_detection';
+import {WorldScene} from './scene/world_scene';
+import {IntrEntityNode} from './scene/world_scene_nodes';
+import {IntrFrameNode, IntrRootEntityNode} from './scene/world_scene_nodes';
 import {FrameAxes} from './shapes/frame_axes';
 import {IntrVisualMesh, IntrVisualPoints} from './shapes/intr_visual_shapes';
 import {SceneHelper} from './shapes/scene_helper';
 import {Transformer} from './transformer';
 import {ViewWidget} from './view_widget';
-import {WorldScene} from './world_scene';
-import {IntrEntityNode} from './world_scene_nodes';
-import {IntrFrameNode, IntrRootEntityNode} from './world_scene_nodes';
 import {
   CANVAS_CLASS,
   FPS_DISPLAY_CLASS,
