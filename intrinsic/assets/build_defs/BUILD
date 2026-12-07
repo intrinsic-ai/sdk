@@ -157,6 +157,36 @@ go_binary(
     ],
 )
 
+go_library(
+    name = "offline",
+    srcs = ["offline.go"],
+    importpath = "intrinsic/assets/build_defs/offline",
+    deps = [
+        ":assetprocessor",
+        "//intrinsic/assets:bundle",
+        "//intrinsic/assets:imagetransfer",
+        "//intrinsic/assets:referenceddata",
+        "//intrinsic/assets:throttle",
+        "//intrinsic/assets/build_defs:asset_go_proto",
+        "//intrinsic/assets/proto/v1:solution_deployment_go_proto",
+        "//intrinsic/assets/scene_objects:gzfprocessor",
+        "//intrinsic/assets/services:bundleimages",
+    ],
+)
+
+go_binary(
+    name = "solutiongen",
+    srcs = ["solutiongen.go"],
+    importpath = "intrinsic/assets/build_defs/solutiongen",
+    deps = [
+        ":offline",
+        "//intrinsic/assets/build_defs:asset_go_proto",
+        "//intrinsic/production:intrinsic",
+        "//intrinsic/util/proto:protoio",
+        "@com_github_golang_glog//:go_default_library",
+    ],
+)
+
 go_binary(
     name = "solution_update",
     srcs = ["solution_update.go"] + select({
