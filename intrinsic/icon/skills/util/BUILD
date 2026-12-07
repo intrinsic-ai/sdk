@@ -13,6 +13,7 @@
 # limitations under the License.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:defs.bzl", "py_library")
 
 package(default_visibility = [
     "//intrinsic/icon/skills:__subpackages__",
@@ -76,6 +77,14 @@ cc_library(
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/types:span",
     ],
+)
+
+py_library(
+    name = "adio_util_py",
+    srcs = ["adio_util.py"],
+    # Generic helper for Python skills, which may live outside of this package.
+    visibility = ["//visibility:public"],
+    deps = ["//intrinsic/icon/proto/v1:service_py_pb2"],
 )
 
 cc_library(
