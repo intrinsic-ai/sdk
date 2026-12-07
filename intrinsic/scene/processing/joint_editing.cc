@@ -155,23 +155,23 @@ absl::StatusOr<SceneObjectUpdates> BuildCreateJointUpdate(
   create->set_parent_t_child_policy(
       CreateJointUpdate::PARENT_T_CHILD_POLICY_PRESERVE);
 
-  KinematicsComponent* const kc =
+  KinematicsComponent* const kinematics_component =
       create->mutable_joint()->mutable_kinematics_component();
-  kc->set_motion_type(params.motion_type);
-  *kc->mutable_axis() = ToVectorProto(params.axis_root_frame);
+  kinematics_component->set_motion_type(params.motion_type);
+  *kinematics_component->mutable_axis() = ToVectorProto(params.axis_root_frame);
 
   INTR_ASSIGN_OR_RETURN(const RootPoseMap root_t_entity, view.GetRootPoses());
   if (const auto parent_it = root_t_entity.find(params.parent_link);
       parent_it != root_t_entity.end()) {
     const Pose3d root_t_joint(Quaterniond::Identity(),
                               params.origin_root_frame);
-    *kc->mutable_parent_t_inboard() =
+    *kinematics_component->mutable_parent_t_inboard() =
         ToProto(parent_it->second.inverse() * root_t_joint);
   }
 
   if (params.limits.has_value()) {
     KinematicsComponent::Limits::LimitPair* const limits =
-        kc->mutable_system_limits()->mutable_fixed_limits();
+        kinematics_component->mutable_system_limits()->mutable_fixed_limits();
     limits->set_lower(params.limits->first);
     limits->set_upper(params.limits->second);
   }
