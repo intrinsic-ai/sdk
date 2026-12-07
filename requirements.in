@@ -12,10 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Add requirements you need for bazel py_* rules here.
-#
-# Generate requirements.txt with:
-# bazel run //:requirements_sdk.update
+# SDK Python requirements for bazel py_* rules.
 #
 # Reference the dependencies with:
 #
