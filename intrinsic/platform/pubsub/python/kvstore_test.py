@@ -1135,6 +1135,223 @@ class KVStoreTest(parameterized.TestCase):
     self.assertEqual(result.stdout.strip(), "POOL_SHUTDOWN_OK", msg=diag)
     self.assertNotIn("Error in atexit", result.stderr, msg=diag)
 
+  def test_set_raw_shares_exact_raw_buffer_zero_copy(self):
+    read_pool = _make_test_pool()
+    write_pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    expected = bytes(np.full(64 * 1024, 0x6D, dtype=np.uint8))
+    store.set_raw("cam0/src", expected)
+
+    raw_buf = store.get_raw_buffer("cam0/src", buffer_pool=read_pool)
+    self.assertEqual(read_pool.stats().cache_misses, 1)
+
+    # Forwarding an exact pubsub.RawBuffer shares its ImmutableBuffer zero-copy
+    # without allocating from write_pool.
+    store.set_raw("cam0/dst", raw_buf, buffer_pool=write_pool)
+    opts = pubsub.SetWithVerificationOptions()
+    opts.timeout = 1.0
+    store.set_raw_with_verification(
+        "cam0/dst_verified", raw_buf, opts, buffer_pool=write_pool
+    )
+    ws = write_pool.stats()
+    self.assertEqual(ws.cache_hits, 0)
+    self.assertEqual(ws.cache_misses, 0)
+    self.assertEqual(ws.uncached_allocations, 0)
+    self.assertEqual(store.get_raw("cam0/dst"), expected)
+    self.assertEqual(store.get_raw("cam0/dst_verified"), expected)
+
+    # The pooled block stays checked out while forwarded keys retain refs, and
+    # returns to read_pool once the last ref drops.
+    del raw_buf
+    gc.collect()
+    self.assertEqual(read_pool.stats().cached_blocks, 0)
+    store.delete("cam0/dst")
+    self.assertEqual(read_pool.stats().cached_blocks, 0)
+    store.delete("cam0/dst_verified")
+    self.assertEqual(read_pool.stats().cached_blocks, 1)
+
+
+class PubSubHeapBufferPoolScopingTest(absltest.TestCase):
+  """Tests PubSub/store/call HeapBufferPool scoping on a shared Zenoh session."""
+
+  _ps: pubsub.PubSub
+
+  @classmethod
+  def setUpClass(cls):
+    super().setUpClass()
+    cls._ps = pubsub.PubSub()
+
+  @classmethod
+  def tearDownClass(cls):
+    try:
+      del cls._ps
+      gc.collect()
+      pubsub.PubSub.destroy_session_when_unused()
+    finally:
+      super().tearDownClass()
+
+  def setUp(self):
+    super().setUp()
+    original_default = pubsub.get_default_heap_buffer_pool()
+    self._default_pool = _make_test_pool()
+    self._arr = np.full(64 * 1024, 0x22, dtype=np.uint8)
+    pubsub.set_default_heap_buffer_pool(self._default_pool)
+    self._ps.heap_buffer_pool = None
+    self.addCleanup(setattr, self._ps, "heap_buffer_pool", None)
+    self.addCleanup(pubsub.set_default_heap_buffer_pool, original_default)
+
+  def test_unbound_store_uses_default_pool(self):
+    self.assertIsNone(self._ps.heap_buffer_pool)
+    kv_default = self._ps.key_value_store("pool_prec_default")
+    kv_default.set_raw("k/0", self._arr)
+    self.assertEqual(_total_pool_allocs(self._default_pool), 1)
+
+  def test_new_stores_inherit_pubsub_heap_buffer_pool(self):
+    pubsub_pool = _make_test_pool()
+    self._ps.heap_buffer_pool = pubsub_pool
+    self.assertEqual(self._ps.heap_buffer_pool, pubsub_pool)
+    self.assertEqual(hash(self._ps.heap_buffer_pool), hash(pubsub_pool))
+    self.assertEqual(self._ps.heap_buffer_pool.max_cached_bytes, 512 * 1024)
+
+    kv_ps = self._ps.key_value_store("pool_prec_inherited")
+    kv_repl = self._ps.replication_key_value_store()
+    kv_ps.set_raw("k/1", self._arr)
+    kv_repl.set_raw("k/inherited_repl", self._arr)
+    self.assertEqual(_total_pool_allocs(pubsub_pool), 2)
+    self.assertEqual(_total_pool_allocs(self._default_pool), 0)
+
+  def test_existing_unbound_store_keeps_default_pool_after_setting_property(
+      self,
+  ):
+    pubsub_pool = _make_test_pool()
+    kv_default = self._ps.key_value_store("pool_prec_snap_default")
+
+    self._ps.heap_buffer_pool = pubsub_pool
+    kv_default.set_raw("k/after_set", self._arr)
+    self.assertEqual(_total_pool_allocs(self._default_pool), 1)
+    self.assertEqual(_total_pool_allocs(pubsub_pool), 0)
+
+  def test_existing_inherited_stores_keep_pubsub_pool_after_clearing_property(
+      self,
+  ):
+    pubsub_pool = _make_test_pool()
+    self._ps.heap_buffer_pool = pubsub_pool
+    kv_ps = self._ps.key_value_store("pool_prec_snap_ps")
+    kv_repl = self._ps.replication_key_value_store()
+
+    self._ps.heap_buffer_pool = None
+    kv_ps.set_raw("k/after_clear", self._arr)
+    kv_repl.set_raw("k/snap_repl_after_clear", self._arr)
+    self.assertEqual(_total_pool_allocs(pubsub_pool), 2)
+    self.assertEqual(_total_pool_allocs(self._default_pool), 0)
+
+  def test_concurrent_stores_route_independently_by_handle(self):
+    pool_a = _make_test_pool()
+    pool_b = _make_test_pool()
+    kv_unbound = self._ps.key_value_store("pool_prec_conc_unbound")
+    kv_a = self._ps.key_value_store("pool_prec_conc_a", buffer_pool=pool_a)
+    kv_b = self._ps.key_value_store("pool_prec_conc_b", buffer_pool=pool_b)
+
+    kv_a.set_raw("k/a", self._arr)
+    kv_b.set_raw("k/b", self._arr)
+    kv_unbound.set_raw("k/default", self._arr)
+
+    self.assertEqual(_total_pool_allocs(pool_a), 1)
+    self.assertEqual(_total_pool_allocs(pool_b), 1)
+    self.assertEqual(_total_pool_allocs(self._default_pool), 1)
+
+  def test_store_buffer_pool_overrides_pubsub_pool(self):
+    pubsub_pool = _make_test_pool()
+    store_pool = _make_test_pool()
+    self._ps.heap_buffer_pool = pubsub_pool
+
+    kv_store_bound = self._ps.key_value_store(
+        "pool_prec_store_override", buffer_pool=store_pool
+    )
+    kv_store_bound.set_raw("k/2", self._arr)
+    self.assertEqual(_total_pool_allocs(store_pool), 1)
+    self.assertEqual(_total_pool_allocs(pubsub_pool), 0)
+
+  def test_replication_store_buffer_pool_overrides_pubsub_pool(self):
+    pubsub_pool = _make_test_pool()
+    store_pool = _make_test_pool()
+    self._ps.heap_buffer_pool = pubsub_pool
+
+    kv_repl_bound = self._ps.replication_key_value_store(buffer_pool=store_pool)
+    kv_repl_bound.set_raw("k/repl_override", self._arr)
+    self.assertEqual(_total_pool_allocs(store_pool), 1)
+    self.assertEqual(_total_pool_allocs(pubsub_pool), 0)
+
+  def test_call_buffer_pool_overrides_store_pool(self):
+    store_pool = _make_test_pool()
+    call_pool = _make_test_pool()
+    kv_store_bound = self._ps.key_value_store(
+        "pool_prec_call_override", buffer_pool=store_pool
+    )
+    kv_store_bound.set_raw("k/3", self._arr, buffer_pool=call_pool)
+    self.assertEqual(_total_pool_allocs(call_pool), 1)
+    self.assertEqual(_total_pool_allocs(store_pool), 0)
+
+  def test_clearing_pubsub_heap_buffer_pool_reverts_new_stores_to_default(self):
+    pubsub_pool = _make_test_pool()
+    self._ps.heap_buffer_pool = pubsub_pool
+    self._ps.heap_buffer_pool = None
+    self.assertIsNone(self._ps.heap_buffer_pool)
+
+    kv_after_clear = self._ps.key_value_store("pool_prec_after_clear")
+    kv_after_clear.set_raw("k/4", self._arr)
+    self.assertEqual(_total_pool_allocs(self._default_pool), 1)
+    self.assertEqual(_total_pool_allocs(pubsub_pool), 0)
+
+  def test_store_factories_reject_positional_buffer_pool(self):
+    store_pool = _make_test_pool()
+    with self.assertRaises(TypeError):
+      self._ps.key_value_store("pool_prec_pos", store_pool)  # pylint: disable=too-many-function-args
+    with self.assertRaises(TypeError):
+      self._ps.replication_key_value_store(store_pool)  # pylint: disable=too-many-function-args
+
+  def test_bound_store_pool_drained_at_atexit_and_post_shutdown_fallback(self):
+    # Register a LIFO atexit callback *before* importing pubsub so it runs
+    # *after* pubsub's own atexit shutdown hook, verifying that store-bound
+    # pools are drained cleanly even when a store handle stays pinned, and that
+    # post-shutdown writes/new stores fall back to the host heap allocator.
+    script = (
+        "import atexit, gc, numpy as np\nholders = []\ndef"
+        " verify_post_shutdown():\n  ps_mod, ps, kv_bound, bound_pool ="
+        " holders\n  arr = np.full(64 * 1024, 0x55, dtype=np.uint8)\n "
+        " kv_bound.set_raw('late/existing', arr)\n  late_kv ="
+        " ps.key_value_store('late_bound', buffer_pool=bound_pool)\n "
+        " late_kv.set_raw('late/new', arr)\n  stats = bound_pool.stats()\n "
+        " assert stats.cache_misses + stats.cache_hits == 1, stats\n "
+        " holders.clear()\n  del late_kv, kv_bound, bound_pool, ps\n "
+        " gc.collect()\n  ps_mod.PubSub.destroy_session_when_unused()\n "
+        " print('BOUND_SHUTDOWN_OK',"
+        " flush=True)\natexit.register(verify_post_shutdown)\nfrom"
+        " intrinsic.platform.pubsub.python import pubsub\nps ="
+        " pubsub.PubSub()\nbound_pool = pubsub.HeapBufferPool(\n   "
+        " max_cached_bytes=512 * 1024,\n    min_pooled_bytes=64 * 1024,\n   "
+        " max_block_bytes=256 * 1024,\n    idle_ttl=30.0,\n)\nkv_bound ="
+        " ps.key_value_store('atexit_bound', buffer_pool=bound_pool)\narr ="
+        " np.full(64 * 1024, 0x33, dtype=np.uint8)\nkv_bound.set_raw('early/k',"
+        " arr)\nassert bound_pool.stats().cache_misses =="
+        " 1\nholders.extend([pubsub, ps, kv_bound, bound_pool])\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=30,
+    )
+    diag = f"stdout={result.stdout!r}\nstderr={result.stderr!r}"
+    self.assertEqual(result.returncode, 0, msg=diag)
+    self.assertEqual(result.stdout.strip(), "BOUND_SHUTDOWN_OK", msg=diag)
+    self.assertNotIn("Error in atexit", result.stderr, msg=diag)
+
 
 if __name__ == "__main__":
   absltest.main()

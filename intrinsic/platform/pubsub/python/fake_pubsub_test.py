@@ -257,7 +257,10 @@ class FakeKeyValueStoreTest(absltest.TestCase):
         participant_name="test_participant", config="{}"
     )
     sentinel_pool = object()
-    store = pubsub.key_value_store(prefix_override="custom_store")
+    store = pubsub.key_value_store(
+        prefix_override="custom_store", buffer_pool=sentinel_pool
+    )
+    _ = pubsub.replication_key_value_store(buffer_pool=sentinel_pool)
     msg = test_pb2.TestMessageString(data="val")
     verified_msg = test_pb2.TestMessageString(data="verified")
     store.set(key="key", value=msg, high_consistency=True)
@@ -683,6 +686,32 @@ class FakePubSubTest(absltest.TestCase):
     self.assertIs(
         pubsub.key_value_store("alpha"), pubsub.key_value_store("alpha")
     )
+
+  def test_heap_buffer_pool_defaults_to_none(self):
+    pubsub = fake_pubsub.FakePubSub()
+    self.assertIsNone(pubsub.heap_buffer_pool)
+
+  def test_heap_buffer_pool_setter_stores_value(self):
+    pubsub = fake_pubsub.FakePubSub()
+    sentinel_pool = object()
+    pubsub.heap_buffer_pool = sentinel_pool
+    self.assertIs(pubsub.heap_buffer_pool, sentinel_pool)
+
+  def test_heap_buffer_pool_reset_to_none(self):
+    pubsub = fake_pubsub.FakePubSub()
+    pubsub.heap_buffer_pool = object()
+    pubsub.heap_buffer_pool = None
+    self.assertIsNone(pubsub.heap_buffer_pool)
+
+  def test_key_value_store_rejects_positional_buffer_pool(self):
+    pubsub = fake_pubsub.FakePubSub()
+    with self.assertRaises(TypeError):
+      pubsub.key_value_store("custom_store", object())  # pylint: disable=too-many-function-args
+
+  def test_replication_key_value_store_rejects_positional_buffer_pool(self):
+    pubsub = fake_pubsub.FakePubSub()
+    with self.assertRaises(TypeError):
+      pubsub.replication_key_value_store(object())  # pylint: disable=too-many-function-args
 
 
 if __name__ == "__main__":

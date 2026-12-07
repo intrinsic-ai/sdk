@@ -478,23 +478,45 @@ class FakePubSub:
     del participant_name, config  # Unused.
     self._lock = threading.Lock()
     self._stores: dict[str, FakeKeyValueStore] = {}
+    self._heap_buffer_pool: object = None
+
+  @property
+  def heap_buffer_pool(self) -> object:
+    """Optional pool binding mirrored for signature compatibility.
+
+    Note: unlike `FakePubSub`, the live C++ `PubSub.heap_buffer_pool` getter
+    constructs a fresh wrapper handle on each read, so callers and tests should
+    compare pools with `==` rather than `is`.
+    """
+    with self._lock:
+      return self._heap_buffer_pool
+
+  @heap_buffer_pool.setter
+  def heap_buffer_pool(self, pool: object) -> None:
+    with self._lock:
+      self._heap_buffer_pool = pool
 
   @staticmethod
   def destroy_session_when_unused() -> None:
     """No-op stand-in for `pubsub.PubSub.destroy_session_when_unused`."""
 
   def key_value_store(
-      self, prefix_override: str | None = None
+      self,
+      prefix_override: str | None = None,
+      *,
+      buffer_pool: object = None,
   ) -> FakeKeyValueStore:
     """Returns the (lazily created) fake store for `prefix_override`.
 
     Args:
       prefix_override: Store name. `None` maps to the default `"kv_store"`
         namespace; explicit strings map to their own store prefix.
+      buffer_pool: Accepted for signature compatibility; ignored.
 
     Returns:
       The `FakeKeyValueStore` shared by all callers using the same store prefix.
     """
+    del buffer_pool  # Unused.
     name = _DEFAULT_STORE if prefix_override is None else prefix_override
     with self._lock:
       store = self._stores.get(name)
@@ -503,6 +525,16 @@ class FakePubSub:
         self._stores[name] = store
       return store
 
-  def replication_key_value_store(self) -> FakeKeyValueStore:
-    """Returns the fake replicated store (`kv_store_repl`)."""
+  def replication_key_value_store(
+      self, *, buffer_pool: object = None
+  ) -> FakeKeyValueStore:
+    """Returns the fake replicated store (`kv_store_repl`).
+
+    Args:
+      buffer_pool: Accepted for signature compatibility; ignored.
+
+    Returns:
+      The shared `FakeKeyValueStore` for the replication namespace.
+    """
+    del buffer_pool  # Unused.
     return self.key_value_store(_REPLICATION_STORE)
