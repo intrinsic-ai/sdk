@@ -15,13 +15,19 @@
 """Tests for the KeyValueStore Python bindings."""
 
 from collections.abc import Callable
+from collections.abc import Iterator
+import contextlib
 import ctypes
 import gc
+import os
+import subprocess
+import sys
 import threading
 import time
 import weakref
 
 from absl.testing import absltest
+from absl.testing import parameterized
 from google.protobuf import any_pb2
 from google.protobuf import wrappers_pb2
 import numpy as np
@@ -40,7 +46,7 @@ class _BytesSubclass(bytes):
   """Bytes subclass used to exercise the non-exact Py_buffer write path."""
 
 
-class KVStoreTest(absltest.TestCase):
+class KVStoreTest(parameterized.TestCase):
 
   def _assert_releases_gil(self, blocking_call: Callable[[], None]) -> None:
     """Asserts that `blocking_call` releases the Python GIL while executing."""
@@ -327,10 +333,181 @@ class KVStoreTest(absltest.TestCase):
       del ps
       pubsub.PubSub.destroy_session_when_unused()
 
-  def test_set_raw_with_verification_releases_gil(self):
+  def _assert_refcount_returns_to(
+      self, obj: object, baseline: int, timeout_s: float = 5.0
+  ) -> None:
+    """Polls until the caller's refcount for `obj` returns to `baseline`."""
+    # Account for the extra reference held by this helper's `obj` parameter.
+    expected = baseline + 1
+    deadline = time.monotonic() + timeout_s
+    while sys.getrefcount(obj) != expected and time.monotonic() < deadline:
+      gc.collect()
+      threading.Event().wait(0.01)
+    self.assertEqual(sys.getrefcount(obj), expected)
+
+  @contextlib.contextmanager
+  def _open_raw_kvstore(
+      self, prefix: str = "kvstore_get_raw_test"
+  ) -> Iterator[pubsub.KeyValueStore]:
     ps = pubsub.PubSub()
-    kvstore = ps.key_value_store("kvstore_get_raw_test")
+    kvstore = ps.key_value_store(prefix)
     try:
+      yield kvstore
+    finally:
+      del kvstore
+      del ps
+      pubsub.PubSub.destroy_session_when_unused()
+
+  def test_set_raw_exact_bytes_releases_refcount(self):
+    with self._open_raw_kvstore() as kvstore:
+      payload = os.urandom(2 * 1024 * 1024)
+      baseline = sys.getrefcount(payload)
+      kvstore.set_raw("valid/large_bytes", payload)
+      self._assert_refcount_returns_to(payload, baseline)
+
+  def test_set_raw_exact_bytes_releases_refcount_on_invalid_key(self):
+    with self._open_raw_kvstore() as kvstore:
+      payload = os.urandom(2 * 1024 * 1024)
+      baseline = sys.getrefcount(payload)
+      # Synchronous rejection while the GIL is released must immediately invoke
+      # the adopted buffer deleter without deadlocking or leaking a reference.
+      with self.assertRaisesRegex(RuntimeError, "INVALID_ARGUMENT:"):
+        kvstore.set_raw("", payload)
+      self.assertEqual(sys.getrefcount(payload), baseline)
+
+  def test_set_raw_with_verification_exact_bytes_releases_refcount_on_invalid_key(
+      self,
+  ):
+    with self._open_raw_kvstore() as kvstore:
+      payload = os.urandom(2 * 1024 * 1024)
+      baseline = sys.getrefcount(payload)
+      with self.assertRaisesRegex(RuntimeError, "INVALID_ARGUMENT:"):
+        kvstore.set_raw_with_verification("/leading_slash", payload)
+      self.assertEqual(sys.getrefcount(payload), baseline)
+
+  @parameterized.named_parameters(
+      (
+          "first_reply",
+          pubsub.SetWithVerificationOptions.VerificationMode.FIRST_REPLY,
+      ),
+      (
+          "high_consistency",
+          pubsub.SetWithVerificationOptions.VerificationMode.HIGH_CONSISTENCY,
+      ),
+  )
+  def test_set_raw_with_verification_exact_bytes_releases_refcount_on_timeout(
+      self, mode: pubsub.SetWithVerificationOptions.VerificationMode
+  ):
+    with self._open_raw_kvstore() as kvstore:
+      payload = os.urandom(2 * 1024 * 1024)
+      baseline = sys.getrefcount(payload)
+      opts = pubsub.SetWithVerificationOptions()
+      opts.mode = mode
+      opts.timeout = 0.05
+      with self.assertRaisesRegex(
+          RuntimeError, "Timeout waiting for verification"
+      ):
+        kvstore.set_raw_with_verification("valid/timeout_bytes", payload, opts)
+      self._assert_refcount_returns_to(payload, baseline)
+
+  def test_set_raw_empty_exact_bytes_round_trips(self):
+    store = fake_kvstore.FakeKeyValueStore()
+    store.set_raw("valid/empty_bytes", b"")
+    self.assertEqual(store.get_raw("valid/empty_bytes"), b"")
+
+  def test_set_raw_exact_bytes_clean_exit_without_session_destroy(self):
+    # Register a LIFO atexit callback *before* importing pubsub so it runs
+    # *after* pubsub's own atexit shutdown gate, deterministically verifying
+    # clean exit with live Zenoh threads, post-gate deleter bypass, and the
+    # 4 KiB / PyBytes_CheckExact adoption boundary.
+    script = (
+        "import atexit, os, sys, threading\n"
+        "kv_holder = []\n"
+        "class _Sub(bytes):\n"
+        "  pass\n"
+        "def verify_post_gate_bypass():\n"
+        "  def check_case(buf, expected_delta):\n"
+        "    before = sys.getrefcount(buf)\n"
+        "    try:\n"
+        "      kv_holder[0].set_raw('', buf)\n"
+        "    except RuntimeError as exc:\n"
+        "      assert 'INVALID_ARGUMENT:' in str(exc), str(exc)\n"
+        "    else:\n"
+        "      raise AssertionError('Expected INVALID_ARGUMENT RuntimeError')\n"
+        "    delta = sys.getrefcount(buf) - before\n"
+        "    assert delta == expected_delta, (\n"
+        "        len(buf), type(buf).__name__, delta, expected_delta\n"
+        "    )\n"
+        "  check_case(os.urandom(4095), 0)\n"
+        "  check_case(os.urandom(4096), 1)\n"
+        "  check_case(_Sub(os.urandom(4096)), 0)\n"
+        "  print('POST_GATE_BYPASS_OK', flush=True)\n"
+        "atexit.register(verify_post_gate_bypass)\n"
+        "from intrinsic.platform.pubsub.python import pubsub\n"
+        "ps = pubsub.PubSub()\n"
+        "kv = ps.key_value_store('kvstore_shutdown_test')\n"
+        "kv_holder.append(kv)\n"
+        "payload = os.urandom(256 * 1024)\n"
+        "def spam():\n"
+        "  for i in range(50):\n"
+        "    kv.set_raw(f'k/{i}', payload)\n"
+        "threads = [threading.Thread(target=spam) for _ in range(2)]\n"
+        "for t in threads:\n"
+        "  t.start()\n"
+        "for i in range(20):\n"
+        "  kv.set_raw(f'main/{i}', payload)\n"
+        "for t in threads:\n"
+        "  t.join()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=30,
+    )
+    diag = f"stdout={result.stdout!r}\nstderr={result.stderr!r}"
+    self.assertEqual(result.returncode, 0, msg=diag)
+    self.assertEqual(result.stdout.strip(), "POST_GATE_BYPASS_OK", msg=diag)
+    self.assertNotIn("Error in atexit", result.stderr, msg=diag)
+
+  def test_set_raw_releases_bytearray_export_on_success(self):
+    with self._open_raw_kvstore() as kvstore:
+      # Resizing a bytearray raises BufferError if PyBuffer_Release was missed.
+      ba = bytearray(b"abcdef")
+      kvstore.set_raw("valid/ba", ba)
+      ba.extend(b"gh")
+      ba.clear()
+
+  def test_set_raw_releases_bytearray_export_on_error(self):
+    with self._open_raw_kvstore() as kvstore:
+      err_ba = bytearray(b"abcdef")
+      with self.assertRaisesRegex(RuntimeError, "INVALID_ARGUMENT:"):
+        kvstore.set_raw("", err_ba)
+      err_ba.clear()
+
+  def test_set_raw_releases_contiguous_memoryview_export(self):
+    with self._open_raw_kvstore() as kvstore:
+      contig_backing = bytearray(b"abcd")
+      with memoryview(contig_backing) as contig_mv:
+        self.assertTrue(contig_mv.c_contiguous)
+        kvstore.set_raw("valid/mv_contig", contig_mv)
+      contig_backing.clear()
+
+  def test_set_raw_releases_strided_memoryview_export(self):
+    with self._open_raw_kvstore() as kvstore:
+      strided_backing = bytearray(b"a0b1c2d3")
+      with memoryview(strided_backing)[::2] as strided_mv:
+        self.assertFalse(strided_mv.c_contiguous)
+        kvstore.set_raw("valid/mv_strided", strided_mv)
+      strided_backing.clear()
+
+  def test_set_raw_with_verification_releases_gil(self):
+    with self._open_raw_kvstore() as kvstore:
       opts = pubsub.SetWithVerificationOptions()
       opts.timeout = 0.5
 
@@ -341,10 +518,6 @@ class KVStoreTest(absltest.TestCase):
           kvstore.set_raw_with_verification("valid/blocking", b"raw", opts)
 
       self._assert_releases_gil(blocking_raw_write)
-    finally:
-      del kvstore
-      del ps
-      pubsub.PubSub.destroy_session_when_unused()
 
   def _assert_readonly_byte_buffer(
       self, raw_buf: pubsub.RawBuffer, expected: bytes
