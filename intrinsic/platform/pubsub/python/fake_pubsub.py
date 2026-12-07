@@ -257,18 +257,22 @@ class FakeKeyValueStore:
       self,
       key: str,
       value: bytes | bytearray | memoryview,
+      *,
+      buffer_pool: object = None,
   ) -> None:
     """Stores raw binary `bytes` at `key`, mirroring `KeyValueStore.set_raw`.
 
     Args:
       key: Key to write.
       value: Buffer-protocol payload (`bytes`, `bytearray`, `memoryview`, etc.).
+      buffer_pool: Accepted for signature compatibility; ignored.
 
     Raises:
       TypeError: If `value` does not support the Python buffer protocol.
       status.StatusNotOk: With `StatusCode.INVALID_ARGUMENT` if `key` or the
         configured store prefix is not a valid Zenoh key expression.
     """
+    del buffer_pool  # Unused.
     if type(value) is bytes:  # pylint: disable=unidiomatic-typecheck
       raw = value
     else:
@@ -281,6 +285,8 @@ class FakeKeyValueStore:
       key: str,
       value: bytes | bytearray | memoryview,
       options: object = None,
+      *,
+      buffer_pool: object = None,
   ) -> None:
     """Stores raw binary `bytes` at `key`, mirroring `set_raw_with_verification`.
 
@@ -289,6 +295,7 @@ class FakeKeyValueStore:
       value: Buffer-protocol payload (`bytes`, `bytearray`, `memoryview`, etc.).
       options: Optional `SetWithVerificationOptions`-compatible object; if it
         exposes a `.timeout` attribute, `timeout` must be positive.
+      buffer_pool: Accepted for signature compatibility; ignored.
 
     Raises:
       TypeError: If `value` does not support the Python buffer protocol or
@@ -296,6 +303,7 @@ class FakeKeyValueStore:
       status.StatusNotOk: With `StatusCode.INVALID_ARGUMENT` if `key`, the store
         prefix, or `options.timeout` is invalid.
     """
+    del buffer_pool  # Unused.
     if type(value) is bytes:  # pylint: disable=unidiomatic-typecheck
       _validate_verification_options(options)
       raw = value
@@ -348,12 +356,19 @@ class FakeKeyValueStore:
     result.CopyFrom(entry)
     return result
 
-  def get_raw(self, key: str, timeout: float = 10.0) -> bytes:
+  def get_raw(
+      self,
+      key: str,
+      timeout: float = 10.0,
+      *,
+      buffer_pool: object = None,
+  ) -> bytes:
     """Returns the raw `bytes` payload stored at `key`.
 
     Args:
       key: Key to read.
       timeout: Query timeout in seconds (must be finite and zero or positive).
+      buffer_pool: Accepted for signature compatibility; ignored.
 
     Returns:
       The stored raw bytes.
@@ -364,12 +379,19 @@ class FakeKeyValueStore:
         prefix, or `timeout` is invalid or `key` stores a Protobuf message, or
         `StatusCode.NOT_FOUND` if `key` was never set.
     """
+    del buffer_pool  # Unused.
     _validate_non_negative_float_timeout(timeout)
     return self._get_typed(
         key, bytes, "stores a Protobuf message, not raw bytes"
     )
 
-  def get_raw_buffer(self, key: str, timeout: float = 10.0) -> memoryview:
+  def get_raw_buffer(
+      self,
+      key: str,
+      timeout: float = 10.0,
+      *,
+      buffer_pool: object = None,
+  ) -> memoryview:
     """Returns a read-only `memoryview` of the raw `bytes` stored at `key`.
 
     Portable contract with `pubsub.KeyValueStore.get_raw_buffer` (which returns
@@ -384,6 +406,7 @@ class FakeKeyValueStore:
     Args:
       key: Key to read.
       timeout: Query timeout in seconds (must be finite and zero or positive).
+      buffer_pool: Accepted for signature compatibility; ignored.
 
     Returns:
       A read-only 1D unsigned-byte (`"B"`) `memoryview` over the stored bytes.
@@ -394,6 +417,7 @@ class FakeKeyValueStore:
         prefix, or `timeout` is invalid or `key` stores a Protobuf message, or
         `StatusCode.NOT_FOUND` if `key` was never set.
     """
+    del buffer_pool  # Unused.
     return memoryview(self.get_raw(key, timeout=timeout))
 
   def delete(self, key: str) -> None:

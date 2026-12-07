@@ -256,11 +256,12 @@ class FakeKeyValueStoreTest(absltest.TestCase):
     pubsub = fake_pubsub.FakePubSub(
         participant_name="test_participant", config="{}"
     )
+    sentinel_pool = object()
     store = pubsub.key_value_store(prefix_override="custom_store")
     msg = test_pb2.TestMessageString(data="val")
     verified_msg = test_pb2.TestMessageString(data="verified")
     store.set(key="key", value=msg, high_consistency=True)
-    store.set_raw(key="raw_key", value=b"raw_val")
+    store.set_raw(key="raw_key", value=b"raw_val", buffer_pool=sentinel_pool)
     store.set_with_verification(
         key="verified_key",
         value=verified_msg,
@@ -270,6 +271,7 @@ class FakeKeyValueStoreTest(absltest.TestCase):
         key="verified_raw_key",
         value=b"verified_raw_val",
         options=types.SimpleNamespace(timeout=5.0),
+        buffer_pool=sentinel_pool,
     )
 
     self.assertCountEqual(
@@ -284,9 +286,17 @@ class FakeKeyValueStoreTest(absltest.TestCase):
     unpacked = test_pb2.TestMessageString()
     self.assertTrue(store.get(key="key", timeout=0).Unpack(unpacked))
     self.assertEqual(unpacked, msg)
-    self.assertEqual(store.get_raw(key="raw_key", timeout=0.0), b"raw_val")
     self.assertEqual(
-        bytes(store.get_raw_buffer(key="raw_key", timeout=0.0)), b"raw_val"
+        store.get_raw(key="raw_key", timeout=0.0, buffer_pool=sentinel_pool),
+        b"raw_val",
+    )
+    self.assertEqual(
+        bytes(
+            store.get_raw_buffer(
+                key="raw_key", timeout=0.0, buffer_pool=sentinel_pool
+            )
+        ),
+        b"raw_val",
     )
     self.assertTrue(store.get(key="verified_key", timeout=5).Unpack(unpacked))
     self.assertEqual(unpacked, verified_msg)
@@ -301,6 +311,31 @@ class FakeKeyValueStoreTest(absltest.TestCase):
         store.list_all_keys(timeout=0), ["custom_store/verified_key"]
     )
     fake_pubsub.FakePubSub.destroy_session_when_unused()
+
+  def test_set_raw_rejects_positional_buffer_pool(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    with self.assertRaises(TypeError):
+      store.set_raw("raw_key", b"raw_val", object())  # pylint: disable=too-many-function-args
+
+  def test_set_raw_with_verification_rejects_positional_buffer_pool(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    with self.assertRaises(TypeError):
+      store.set_raw_with_verification(
+          "verified_raw_key",
+          b"verified_raw_val",
+          types.SimpleNamespace(timeout=5.0),
+          object(),
+      )  # pylint: disable=too-many-function-args
+
+  def test_get_raw_rejects_positional_buffer_pool(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    with self.assertRaises(TypeError):
+      store.get_raw("raw_key", 0.0, object())  # pylint: disable=too-many-function-args
+
+  def test_get_raw_buffer_rejects_positional_buffer_pool(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    with self.assertRaises(TypeError):
+      store.get_raw_buffer("raw_key", 0.0, object())  # pylint: disable=too-many-function-args
 
   def test_invalid_keys_and_timeouts_raise_invalid_argument(self):
     store = fake_pubsub.FakeKeyValueStore()

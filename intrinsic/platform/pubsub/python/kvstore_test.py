@@ -46,6 +46,55 @@ class _BytesSubclass(bytes):
   """Bytes subclass used to exercise the non-exact Py_buffer write path."""
 
 
+def _make_test_pool(
+    *,
+    max_cached_bytes: int = 512 * 1024,
+    min_pooled_bytes: int = 64 * 1024,
+    max_block_bytes: int = 256 * 1024,
+    idle_ttl: float = 30.0,
+) -> pubsub.HeapBufferPool:
+  return pubsub.HeapBufferPool(
+      max_cached_bytes=max_cached_bytes,
+      min_pooled_bytes=min_pooled_bytes,
+      max_block_bytes=max_block_bytes,
+      idle_ttl=idle_ttl,
+  )
+
+
+def _total_pool_allocs(pool: pubsub.HeapBufferPool) -> int:
+  stats = pool.stats()
+  return stats.cache_misses + stats.cache_hits
+
+
+def _invalid_size_arg_cases() -> (
+    list[tuple[str, str, object, type[Exception], str]]
+):
+  cases = []
+  size_kwargs = ("max_cached_bytes", "min_pooled_bytes", "max_block_bytes")
+  invalid_values = (
+      ("negative", -1, ValueError, r"^{kwarg} must be non-negative$"),
+      (
+          "negative_overflow",
+          -(1 << 80),
+          ValueError,
+          r"^{kwarg} must be non-negative$",
+      ),
+      ("bool", True, TypeError, r"^{kwarg} must be an int, not bool$"),
+      ("float", 1.5, TypeError, r"cannot be interpreted as an integer"),
+      ("overflow", 1 << 80, OverflowError, r"too big to convert"),
+  )
+  for kwarg in size_kwargs:
+    for label, value, exc_type, pattern in invalid_values:
+      cases.append((
+          f"{kwarg}_{label}",
+          kwarg,
+          value,
+          exc_type,
+          pattern.format(kwarg=kwarg),
+      ))
+  return cases
+
+
 class KVStoreTest(parameterized.TestCase):
 
   def _assert_releases_gil(self, blocking_call: Callable[[], None]) -> None:
@@ -610,6 +659,481 @@ class KVStoreTest(parameterized.TestCase):
         "INVALID_ARGUMENT:.*stores a Protobuf message, not raw bytes",
     ):
       store.get_raw_buffer("cam0/proto")
+
+  def test_heap_buffer_pool_defaults_and_stats_value_semantics(self):
+    pool = pubsub.HeapBufferPool()
+    self.assertEqual(pool.max_cached_bytes, 256 * 1024 * 1024)
+    self.assertEqual(pool.min_pooled_bytes, 4 * 1024 * 1024)
+    self.assertEqual(pool.max_block_bytes, 256 * 1024 * 1024)
+    self.assertEqual(pool.idle_ttl, 30.0)
+    self.assertIn("HeapBufferPool(", repr(pool))
+
+    stats = pool.stats()
+    self.assertFalse(stats.bypassed)
+    self.assertEqual(stats.cached_bytes, 0)
+    self.assertEqual(stats.cached_blocks, 0)
+    self.assertEqual(stats.cache_hits, 0)
+    self.assertEqual(stats.cache_misses, 0)
+    self.assertEqual(stats.uncached_allocations, 0)
+    self.assertEqual(stats, pool.stats())
+    self.assertNotEqual(
+        stats, pubsub.HeapBufferPool(max_cached_bytes=0).stats()
+    )
+    self.assertNotEqual(stats, "not_stats")
+    self.assertIn("HeapBufferPoolStats(", repr(stats))
+
+  def test_heap_buffer_pool_equality_and_hash(self):
+    original_default = pubsub.get_default_heap_buffer_pool()
+    self.addCleanup(pubsub.set_default_heap_buffer_pool, original_default)
+    pool = _make_test_pool()
+    other_pool = _make_test_pool()
+    pubsub.set_default_heap_buffer_pool(pool)
+    fetched = pubsub.get_default_heap_buffer_pool()
+
+    self.assertEqual(pool, pool)
+    self.assertEqual(fetched, pool)
+    self.assertEqual(fetched, pubsub.get_default_heap_buffer_pool())
+    self.assertEqual(hash(fetched), hash(pool))
+    self.assertNotEqual(pool, other_pool)
+    self.assertNotEqual(pool, "not_a_pool")
+
+  def test_heap_buffer_pool_infinite_idle_ttl(self):
+    inf_pool = pubsub.HeapBufferPool(idle_ttl=float("inf"))
+    self.assertEqual(inf_pool.idle_ttl, float("inf"))
+    self.assertFalse(inf_pool.stats().bypassed)
+
+  def test_heap_buffer_pool_clamps_sub_tick_positive_idle_ttl(self):
+    pool = pubsub.HeapBufferPool(idle_ttl=1e-10)
+    self.assertFalse(pool.stats().bypassed)
+    self.assertAlmostEqual(pool.idle_ttl, 1e-9)
+
+  def test_heap_buffer_pool_rejects_positional_constructor_args(self):
+    with self.assertRaises(TypeError):
+      pubsub.HeapBufferPool(512 * 1024)  # pylint: disable=too-many-function-args
+
+  @parameterized.named_parameters(
+      ("zero_max_cached_bytes", {"max_cached_bytes": 0}),
+      ("zero_max_block_bytes", {"max_block_bytes": 0}),
+      ("zero_idle_ttl", {"idle_ttl": 0.0}),
+      (
+          "min_pooled_exceeds_max_cached",
+          {
+              "max_cached_bytes": 1024 * 1024,
+              "min_pooled_bytes": 4 * 1024 * 1024,
+          },
+      ),
+  )
+  def test_heap_buffer_pool_bypassed_configs(self, kwargs):
+    self.assertTrue(pubsub.HeapBufferPool(**kwargs).stats().bypassed)
+
+  @parameterized.named_parameters(*_invalid_size_arg_cases())
+  def test_heap_buffer_pool_rejects_invalid_size_arg(
+      self, kwarg, value, exc_type, pattern
+  ):
+    with self.assertRaisesRegex(exc_type, pattern):
+      pubsub.HeapBufferPool(**{kwarg: value})
+
+  @parameterized.named_parameters(
+      (
+          "negative",
+          -0.1,
+          ValueError,
+          r"^idle_ttl must be zero, positive, or float\('inf'\)$",
+      ),
+      (
+          "nan",
+          float("nan"),
+          ValueError,
+          r"^idle_ttl must be zero, positive, or float\('inf'\)$",
+      ),
+      (
+          "neg_inf",
+          float("-inf"),
+          ValueError,
+          r"^idle_ttl must be zero, positive, or float\('inf'\)$",
+      ),
+      (
+          "bool",
+          True,
+          TypeError,
+          r"^idle_ttl must be a float or int, not bool$",
+      ),
+      ("str", "30", TypeError, r"must be real number"),
+  )
+  def test_heap_buffer_pool_rejects_invalid_idle_ttl(
+      self, value, exc_type, pattern
+  ):
+    with self.assertRaisesRegex(exc_type, pattern):
+      pubsub.HeapBufferPool(idle_ttl=value)
+
+  def test_heap_buffer_pool_reuses_released_block_on_verified_write(self):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    arr = np.full(64 * 1024, 0x5A, dtype=np.uint8)
+
+    store.set_raw("cam0/a", arr, buffer_pool=pool)
+    s1 = pool.stats()
+    self.assertFalse(s1.bypassed)
+    self.assertEqual(s1.cache_misses, 1)
+    self.assertEqual(s1.cache_hits, 0)
+
+    store.delete("cam0/a")
+    s2 = pool.stats()
+    self.assertEqual(s2.cached_blocks, 1)
+    self.assertGreaterEqual(s2.cached_bytes, len(arr))
+
+    opts = pubsub.SetWithVerificationOptions()
+    opts.timeout = 1.0
+    store.set_raw_with_verification("cam0/b", arr, opts, buffer_pool=pool)
+    s3 = pool.stats()
+    self.assertEqual(s3.cache_hits, 1)
+    self.assertEqual(s3.cached_blocks, 0)
+
+  def test_heap_buffer_pool_allocates_from_pool_for_strided_write(self):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    expected = bytes(np.full(64 * 1024, 0x5A, dtype=np.uint8))
+    strided_backing = bytearray(128 * 1024)
+    strided_backing[::2] = expected
+
+    with memoryview(strided_backing)[::2] as strided_view:
+      self.assertFalse(strided_view.c_contiguous)
+      store.set_raw("cam0/strided", strided_view, buffer_pool=pool)
+    self.assertEqual(pool.stats().cache_misses, 1)
+    self.assertEqual(store.get_raw("cam0/strided", buffer_pool=pool), expected)
+
+  def test_heap_buffer_pool_reuses_256b_aligned_address_for_get_raw_buffer(
+      self,
+  ):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    expected = bytes(np.full(64 * 1024, 0x5A, dtype=np.uint8))
+    store.set_raw("cam0/b", expected)
+
+    buf1 = store.get_raw_buffer("cam0/b", timeout=1.0, buffer_pool=pool)
+    addr1 = np.frombuffer(buf1, dtype=np.uint8).ctypes.data
+    self.assertEqual(addr1 % 256, 0)
+    self.assertEqual(bytes(buf1), expected)
+    del buf1
+    gc.collect()
+    self.assertEqual(pool.stats().cached_blocks, 1)
+
+    buf2 = store.get_raw_buffer("cam0/b", timeout=1.0, buffer_pool=pool)
+    addr2 = np.frombuffer(buf2, dtype=np.uint8).ctypes.data
+    self.assertEqual(addr2, addr1)
+    self.assertEqual(pool.stats().cache_hits, 1)
+
+  def test_heap_buffer_pool_exact_bytes_write_is_zero_copy(self):
+    zero_copy_pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    expected = bytes(np.full(64 * 1024, 0x5A, dtype=np.uint8))
+
+    store.set_raw("cam0/from_bytes", expected, buffer_pool=zero_copy_pool)
+    zc_stats = zero_copy_pool.stats()
+    self.assertEqual(zc_stats.cache_hits, 0)
+    self.assertEqual(zc_stats.cache_misses, 0)
+    self.assertEqual(zc_stats.uncached_allocations, 0)
+
+  def test_heap_buffer_pool_get_raw_reuses_and_returns_temporary_buffer(self):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    expected = bytes(np.full(64 * 1024, 0x5A, dtype=np.uint8))
+    store.set_raw("cam0/b", expected)
+
+    self.assertEqual(store.get_raw("cam0/b", buffer_pool=pool), expected)
+    self.assertEqual(pool.stats().cache_misses, 1)
+    self.assertEqual(pool.stats().cached_blocks, 1)
+
+    self.assertEqual(store.get_raw("cam0/b", buffer_pool=pool), expected)
+    self.assertEqual(pool.stats().cache_hits, 1)
+    self.assertEqual(pool.stats().cached_blocks, 1)
+
+  def test_heap_buffer_pool_small_payload_bypasses_buckets(self):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    small = np.full(1024, 0x11, dtype=np.uint8)
+
+    store.set_raw("cam0/small", small, buffer_pool=pool)
+    self.assertEqual(pool.stats().uncached_allocations, 1)
+    self.assertEqual(_total_pool_allocs(pool), 0)
+
+  def test_heap_buffer_pool_trim_all_evicts_cached_blocks(self):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    payload = b"\x5a" * (64 * 1024)
+    store.set_raw("cam0/frame", payload)
+    buf = store.get_raw_buffer("cam0/frame", buffer_pool=pool)
+    del buf
+    gc.collect()
+    self.assertEqual(pool.stats().cached_blocks, 1)
+
+    freed = pool.trim_all()
+    self.assertGreaterEqual(freed, len(payload))
+    self.assertEqual(pool.stats().cached_bytes, 0)
+    self.assertEqual(pool.stats().cached_blocks, 0)
+
+  def test_heap_buffer_pool_enforces_max_cached_bytes_cap(self):
+    pool = _make_test_pool(
+        max_cached_bytes=128 * 1024,
+        min_pooled_bytes=64 * 1024,
+        max_block_bytes=128 * 1024,
+        idle_ttl=30.0,
+    )
+    store = fake_kvstore.FakeKeyValueStore()
+    store.set_raw("cam0/frame", b"\x3c" * (64 * 1024))
+
+    held = [
+        store.get_raw_buffer("cam0/frame", buffer_pool=pool) for _ in range(3)
+    ]
+    del held
+    gc.collect()
+    stats = pool.stats()
+    self.assertFalse(stats.bypassed)
+    self.assertEqual(stats.cache_misses, 3)
+    self.assertEqual(stats.cached_blocks, 2)
+    self.assertEqual(stats.cached_bytes, 128 * 1024)
+
+  def test_heap_buffer_pool_reclaims_expired_blocks_in_background(self):
+    pool = _make_test_pool(
+        max_cached_bytes=128 * 1024,
+        min_pooled_bytes=64 * 1024,
+        max_block_bytes=128 * 1024,
+        idle_ttl=0.05,
+    )
+    store = fake_kvstore.FakeKeyValueStore()
+    store.set_raw("cam0/frame", b"\x3c" * (64 * 1024))
+
+    held = [
+        store.get_raw_buffer("cam0/frame", buffer_pool=pool) for _ in range(3)
+    ]
+    del held
+    gc.collect()
+    stats = pool.stats()
+    self.assertFalse(stats.bypassed)
+    self.assertEqual(stats.cache_misses, 3)
+    self.assertLessEqual(stats.cached_bytes, 128 * 1024)
+
+    deadline = time.monotonic() + 5.0
+    while pool.stats().cached_bytes > 0 and time.monotonic() < deadline:
+      time.sleep(0.02)
+    self.assertEqual(pool.stats().cached_bytes, 0)
+    self.assertEqual(pool.stats().cached_blocks, 0)
+    self.assertEqual(pool.trim_idle(), 0)
+
+  def test_heap_buffer_pool_trim_idle_retains_unexpired_block(self):
+    pool = _make_test_pool(
+        max_cached_bytes=128 * 1024,
+        min_pooled_bytes=64 * 1024,
+        max_block_bytes=128 * 1024,
+        idle_ttl=30.0,
+    )
+    store = fake_kvstore.FakeKeyValueStore()
+    store.set_raw("cam0/frame", b"\x3c" * (64 * 1024))
+    buf = store.get_raw_buffer("cam0/frame", buffer_pool=pool)
+    del buf
+    gc.collect()
+
+    self.assertEqual(pool.stats().cached_blocks, 1)
+    self.assertEqual(pool.trim_idle(), 0)
+    self.assertEqual(pool.stats().cached_blocks, 1)
+
+  def test_raw_buffer_view_outlives_pool_and_default_replacement(self):
+    original_default = pubsub.get_default_heap_buffer_pool()
+    try:
+      custom_pool = _make_test_pool(max_cached_bytes=256 * 1024)
+      pubsub.set_default_heap_buffer_pool(custom_pool)
+      store = fake_kvstore.FakeKeyValueStore()
+      payload = bytes(np.arange(64 * 1024, dtype=np.uint8))
+      store.set_raw("cam0/frame", payload)
+
+      raw_buf = store.get_raw_buffer("cam0/frame")
+      arr_slice = np.frombuffer(raw_buf, dtype=np.uint8)[17:-29]
+      self.assertEqual(custom_pool.stats().cache_misses, 1)
+
+      # Replace the default pool and drop every reference to custom_pool,
+      # store, and raw_buf while arr_slice remains live.
+      pubsub.set_default_heap_buffer_pool(original_default)
+      pool_ref = weakref.ref(custom_pool)
+      del custom_pool, store, raw_buf
+      gc.collect()
+      self.assertIsNone(pool_ref())
+      self.assertEqual(arr_slice.tobytes(), payload[17:-29])
+      del arr_slice
+      gc.collect()
+    finally:
+      pubsub.set_default_heap_buffer_pool(original_default)
+
+  def test_heap_buffer_pool_default_and_per_call_routing(self):
+    original_default = pubsub.get_default_heap_buffer_pool()
+    self.addCleanup(pubsub.set_default_heap_buffer_pool, original_default)
+    default_pool = _make_test_pool()
+    call_pool = _make_test_pool()
+    pubsub.set_default_heap_buffer_pool(default_pool)
+
+    store = fake_kvstore.FakeKeyValueStore()
+    arr = np.full(64 * 1024, 0x22, dtype=np.uint8)
+    opts = pubsub.SetWithVerificationOptions()
+    opts.timeout = 1.0
+
+    store.set_raw("k/0", arr)
+    self.assertEqual(_total_pool_allocs(default_pool), 1)
+    self.assertEqual(_total_pool_allocs(call_pool), 0)
+
+    store.set_raw_with_verification("k/0v", arr, opts)
+    self.assertEqual(_total_pool_allocs(default_pool), 2)
+    self.assertEqual(_total_pool_allocs(call_pool), 0)
+
+    self.assertEqual(len(store.get_raw("k/0")), len(arr))
+    self.assertEqual(_total_pool_allocs(default_pool), 3)
+    self.assertEqual(_total_pool_allocs(call_pool), 0)
+
+    default_buf = store.get_raw_buffer("k/0")
+    self.assertEqual(len(default_buf), len(arr))
+    del default_buf
+    self.assertEqual(_total_pool_allocs(default_pool), 4)
+    self.assertEqual(_total_pool_allocs(call_pool), 0)
+
+    store.set_raw("k/1", arr, buffer_pool=call_pool)
+    self.assertEqual(_total_pool_allocs(call_pool), 1)
+    self.assertEqual(_total_pool_allocs(default_pool), 4)
+
+    store.set_raw_with_verification("k/1v", arr, opts, buffer_pool=call_pool)
+    self.assertEqual(_total_pool_allocs(call_pool), 2)
+    self.assertEqual(_total_pool_allocs(default_pool), 4)
+
+    self.assertEqual(len(store.get_raw("k/1", buffer_pool=call_pool)), len(arr))
+    self.assertEqual(_total_pool_allocs(call_pool), 3)
+    self.assertEqual(_total_pool_allocs(default_pool), 4)
+
+    call_buf = store.get_raw_buffer("k/1", buffer_pool=call_pool)
+    self.assertEqual(len(call_buf), len(arr))
+    del call_buf
+    self.assertEqual(_total_pool_allocs(call_pool), 4)
+    self.assertEqual(_total_pool_allocs(default_pool), 4)
+
+  @parameterized.named_parameters(
+      ("set_raw", "set_raw"),
+      ("set_raw_with_verification", "set_raw_with_verification"),
+      ("get_raw", "get_raw"),
+      ("get_raw_buffer", "get_raw_buffer"),
+  )
+  def test_heap_buffer_pool_rejects_positional_arg(self, method_name):
+    store = fake_kvstore.FakeKeyValueStore()
+    arr = np.full(64 * 1024, 0x22, dtype=np.uint8)
+    opts = pubsub.SetWithVerificationOptions()
+    opts.timeout = 1.0
+    call_pool = _make_test_pool()
+    positional_args = {
+        "set_raw": ("k/bad", arr, call_pool),
+        "set_raw_with_verification": ("k/bad", arr, opts, call_pool),
+        "get_raw": ("k/bad", 1.0, call_pool),
+        "get_raw_buffer": ("k/bad", 1.0, call_pool),
+    }[method_name]
+    with self.assertRaises(TypeError):
+      getattr(store, method_name)(*positional_args)
+
+  def test_heap_buffer_pool_rejects_invalid_buffer_pool_type(self):
+    store = fake_kvstore.FakeKeyValueStore()
+    arr = np.full(64 * 1024, 0x22, dtype=np.uint8)
+    with self.assertRaises(TypeError):
+      store.set_raw("k/bad", arr, buffer_pool="not_a_pool")
+
+  def test_set_default_heap_buffer_pool_rejects_none(self):
+    with self.assertRaises(TypeError):
+      pubsub.set_default_heap_buffer_pool(None)
+
+  def test_heap_buffer_pool_multithreaded_concurrent_access(self):
+    pool = _make_test_pool()
+    store = fake_kvstore.FakeKeyValueStore()
+    errors: list[BaseException] = []
+    errors_lock = threading.Lock()
+
+    def worker(tid: int) -> None:
+      try:
+        arr = np.full(64 * 1024, tid + 1, dtype=np.uint8)
+        expected = arr.tobytes()
+        for step in range(25):
+          key = f"t{tid}/k"
+          store.set_raw(key, arr, buffer_pool=pool)
+          buf = store.get_raw_buffer(key, timeout=1.0, buffer_pool=pool)
+          if step % 5 == 0:
+            self.assertEqual(bytes(buf), expected)
+          del buf
+      except BaseException as exc:  # pylint: disable=broad-exception-caught
+        with errors_lock:
+          errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+    for t in threads:
+      t.start()
+    for t in threads:
+      t.join(timeout=15)
+      self.assertFalse(t.is_alive())
+    self.assertEmpty(errors)
+    self.assertGreater(pool.stats().cache_hits, 0)
+
+  def test_default_heap_buffer_pool_clean_exit_and_post_atexit_fallback(self):
+    # Register a LIFO atexit callback *before* importing pubsub so it runs
+    # *after* pubsub's own atexit shutdown hook, verifying clean background
+    # sleeper teardown and post-shutdown heap fallback.
+    script = (
+        "import atexit, gc, numpy as np\n"
+        "holders = []\n"
+        "def verify_post_shutdown():\n"
+        "  ps_mod, store, live_slice, expected = holders\n"
+        "  assert live_slice.tobytes() == expected\n"
+        "  assert ps_mod.get_default_heap_buffer_pool().stats().bypassed\n"
+        "  ps_mod.set_default_heap_buffer_pool(\n"
+        "      ps_mod.HeapBufferPool(\n"
+        "          max_cached_bytes=256 * 1024,\n"
+        "          min_pooled_bytes=64 * 1024,\n"
+        "          max_block_bytes=256 * 1024,\n"
+        "      )\n"
+        "  )\n"
+        "  assert ps_mod.get_default_heap_buffer_pool().stats().bypassed\n"
+        "  arr = np.full(64 * 1024, 0x44, dtype=np.uint8)\n"
+        "  store.set_raw('late/k', arr)\n"
+        "  late_buf = store.get_raw_buffer('late/k')\n"
+        "  assert bytes(late_buf) == arr.tobytes()\n"
+        "  print('POOL_SHUTDOWN_OK', flush=True)\n"
+        "atexit.register(verify_post_shutdown)\n"
+        "from intrinsic.platform.pubsub.python import pubsub\n"
+        "from intrinsic.platform.pubsub.python import fake_kvstore\n"
+        "pool = pubsub.HeapBufferPool(\n"
+        "    max_cached_bytes=512 * 1024,\n"
+        "    min_pooled_bytes=64 * 1024,\n"
+        "    max_block_bytes=256 * 1024,\n"
+        "    idle_ttl=30.0,\n"
+        ")\n"
+        "pubsub.set_default_heap_buffer_pool(pool)\n"
+        "store = fake_kvstore.FakeKeyValueStore()\n"
+        "arr = np.full(64 * 1024, 0x33, dtype=np.uint8)\n"
+        "store.set_raw('early/k', arr)\n"
+        "rb1 = store.get_raw_buffer('early/k')\n"
+        "del rb1\n"
+        "gc.collect()\n"
+        "assert pool.stats().cached_blocks == 1\n"
+        "rb2 = store.get_raw_buffer('early/k')\n"
+        "live_slice = np.frombuffer(rb2, dtype=np.uint8)[8:-8]\n"
+        "del rb2, pool\n"
+        "gc.collect()\n"
+        "holders.extend([pubsub, store, live_slice, arr.tobytes()[8:-8]])\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=30,
+    )
+    diag = f"stdout={result.stdout!r}\nstderr={result.stderr!r}"
+    self.assertEqual(result.returncode, 0, msg=diag)
+    self.assertEqual(result.stdout.strip(), "POOL_SHUTDOWN_OK", msg=diag)
+    self.assertNotIn("Error in atexit", result.stderr, msg=diag)
 
 
 if __name__ == "__main__":
