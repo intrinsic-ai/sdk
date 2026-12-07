@@ -31,7 +31,6 @@ bzl_library(
     deps = [
         ":manifest_bzl",
         "//bazel:cc_oci_image_bzl",
-        "//bazel:container_bzl",
         "//bazel:python_oci_image_bzl",
         "//intrinsic/assets/build_defs:asset_bzl",
         "@bazel_skylib//lib:paths",
