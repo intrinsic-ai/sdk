@@ -151,3 +151,43 @@ cc_test(
         "@com_google_googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "scene_object_pbtxt",
+    srcs = ["scene_object_pbtxt.cc"],
+    hdrs = ["scene_object_pbtxt.h"],
+    visibility = [
+        "//intrinsic:intrinsic_internal",
+    ],
+    deps = [
+        "//intrinsic/scene/conversion:user_data",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/proto:descriptors",
+        "//intrinsic/util/proto:dynamic_message_parser",
+        "//intrinsic/util/proto:parse_text_proto",
+        "//intrinsic/util/status:ret_check",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+        "@com_google_protobuf//:protobuf",
+    ],
+)
+
+cc_test(
+    name = "scene_object_pbtxt_test",
+    srcs = ["scene_object_pbtxt_test.cc"],
+    deps = [
+        ":scene_object_pbtxt",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/proto:parse_text_proto",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+        "@com_github_inazarenko_protobuf_matchers//protobuf-matchers",
+        "@com_google_cel_cpp//internal:testing_no_main",
+        "@com_google_googletest//:gtest_main",
+        "@com_google_protobuf//:protobuf",
+    ],
+)

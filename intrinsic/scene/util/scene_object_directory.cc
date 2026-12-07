@@ -26,12 +26,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
-#include "google/protobuf/descriptor.h"
 #include "google/protobuf/descriptor.pb.h"
-#include "google/protobuf/descriptor_database.h"
-#include "google/protobuf/message.h"
-#include "google/protobuf/struct.pb.h"
-#include "google/protobuf/text_format.h"
 #include "intrinsic/geometry/proto/v1/geometry.pb.h"
 #include "intrinsic/geometry/proto/v1/transformed_geometry.pb.h"
 #include "intrinsic/geometry/storage/file_system_storage.h"
@@ -40,10 +35,8 @@
 #include "intrinsic/scene/conversion/user_data.h"
 #include "intrinsic/scene/proto/v1/entity.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
+#include "intrinsic/scene/scene_object/scene_object_pbtxt.h"
 #include "intrinsic/scene/util/reserialize_geometries.h"
-#include "intrinsic/util/proto/descriptors.h"
-#include "intrinsic/util/proto/dynamic_message_parser.h"
-#include "intrinsic/util/proto/parse_text_proto.h"
 #include "intrinsic/util/status/ret_check.h"
 #include "intrinsic/util/status/status_builder.h"
 #include "intrinsic/util/status/status_macros.h"
@@ -54,14 +47,9 @@ namespace {
 
 using GeometryProto = ::intrinsic_proto::geometry::v1::Geometry;
 using ::intrinsic::DataLossErrorBuilder;
-using ::intrinsic::DynamicMessageParser;
 using ::intrinsic::InternalErrorBuilder;
 using ::intrinsic::InvalidArgumentErrorBuilder;
-using ::intrinsic::MergeFileDescriptorSet;
-using ::intrinsic::MessageAndDeps;
 using ::intrinsic::NotFoundErrorBuilder;
-using ::intrinsic::ParseTextProto;
-using ::intrinsic::PopulateDescriptorDatabase;
 using ::intrinsic::geo::GeometryDeserializer;
 using ::intrinsic::geo::GeometryLibrary;
 using ::intrinsic::geo::GetFileSystemGeometryLibrary;
@@ -72,34 +60,6 @@ constexpr absl::string_view kSceneObjectPbtxtFilename = "scene_object.pbtxt";
 constexpr absl::string_view kSceneObjectFdsFilename =
     "file_descriptor_set.binpb";
 constexpr absl::string_view kSceneObjectGeometriesDir = "geometries";
-
-// Resolves `google.protobuf.Any` message types from `db` when printing
-// expanded textproto.
-class PoolTypeFinderByName final : public google::protobuf::TextFormat::Finder {
- public:
-  explicit PoolTypeFinderByName(google::protobuf::DescriptorDatabase* db)
-      : pool_(db) {}
-
-  const google::protobuf::Descriptor* FindAnyType(
-      const google::protobuf::Message& /*message*/,
-      const std::string& /*prefix*/, const std::string& name) const override {
-    return pool_.FindMessageTypeByName(name);
-  }
-
- private:
-  google::protobuf::DescriptorPool pool_;
-};
-
-// Builds a combined FileDescriptorSet containing `SceneObject`,
-// `google.protobuf.Struct`, and optional caller-supplied `fds`.
-google::protobuf::FileDescriptorSet BuildCombinedUserDataFds(
-    const google::protobuf::FileDescriptorSet* absl_nullable fds) {
-  google::protobuf::FileDescriptorSet combined =
-      fds != nullptr ? *fds : google::protobuf::FileDescriptorSet();
-  MergeFileDescriptorSet<SceneObject>(combined);
-  MergeFileDescriptorSet<google::protobuf::Struct>(combined);
-  return combined;
-}
 
 // Reads all bytes from regular file `file_path`.
 absl::StatusOr<std::string> ReadFileToString(
@@ -182,50 +142,6 @@ void StripCachedRenderablesAndNonInlineProvenance(SceneObject& scene_object) {
   }
 }
 
-// Formats `scene_object` as deterministic textproto (`scene_object.pbtxt`),
-// expanding `google.protobuf.Any` entries in `user_data` using `combined_fds`.
-absl::StatusOr<std::string> FormatSceneObjectPbtxt(
-    const SceneObject& scene_object,
-    const google::protobuf::FileDescriptorSet& combined_fds) {
-  google::protobuf::SimpleDescriptorDatabase db;
-  INTR_RETURN_IF_ERROR(PopulateDescriptorDatabase(&db, combined_fds));
-  const PoolTypeFinderByName finder(&db);
-  google::protobuf::TextFormat::Printer printer;
-  printer.SetExpandAny(true);
-  printer.SetFinder(&finder);
-  std::string pbtxt;
-  INTR_RET_CHECK(printer.PrintToString(scene_object, &pbtxt))
-      << "Failed to print SceneObject to textproto.";
-  return pbtxt;
-}
-
-// Parses `pbtxt` into a `SceneObject`, using `fds` (merged with `SceneObject`
-// and `google.protobuf.Struct`) to resolve expanded `google.protobuf.Any`
-// entries when `fds` is non-null, and verifies that all `user_data` entries
-// can be parsed with the combined descriptors.
-absl::StatusOr<SceneObject> ParseSceneObjectPbtxt(
-    absl::string_view pbtxt,
-    const google::protobuf::FileDescriptorSet* absl_nullable fds) {
-  const google::protobuf::FileDescriptorSet combined_fds =
-      BuildCombinedUserDataFds(fds);
-  SceneObject scene_object;
-  if (fds != nullptr) {
-    INTR_ASSIGN_OR_RETURN(
-        const MessageAndDeps dynamic_msg,
-        DynamicMessageParser::ParseSingleTextProto(
-            combined_fds, "intrinsic_proto.scene_object.v1.SceneObject",
-            pbtxt));
-    INTR_RET_CHECK(
-        scene_object.ParseFromString(dynamic_msg.message->SerializeAsString()))
-        << "Failed to convert dynamically parsed SceneObject.";
-  } else {
-    INTR_ASSIGN_OR_RETURN(scene_object, ParseTextProto<SceneObject>(pbtxt));
-  }
-  INTR_RETURN_IF_ERROR(
-      UserDataCanBeParsed(scene_object.user_data(), combined_fds));
-  return scene_object;
-}
-
 }  // namespace
 
 absl::StatusOr<SceneObjectDirectory> ReadSceneObjectDirectory(
@@ -276,10 +192,8 @@ absl::Status WriteSceneObjectDirectory(
     return InvalidArgumentErrorBuilder()
            << "SceneObject output path must not be empty.";
   }
-  const google::protobuf::FileDescriptorSet combined_fds =
-      BuildCombinedUserDataFds(fds);
-  INTR_RETURN_IF_ERROR(
-      UserDataCanBeParsed(scene_object.user_data(), combined_fds));
+  INTR_RETURN_IF_ERROR(UserDataCanBeParsed(scene_object.user_data(),
+                                           BuildSceneObjectUserDataFds(fds)));
   const std::filesystem::path dir_path(output_dir);
   SceneObject directory_object = scene_object;
   if (source_geometries != nullptr) {
@@ -292,7 +206,7 @@ absl::Status WriteSceneObjectDirectory(
   }
 
   INTR_ASSIGN_OR_RETURN(const std::string pbtxt,
-                        FormatSceneObjectPbtxt(directory_object, combined_fds));
+                        FormatSceneObjectPbtxt(directory_object, fds));
   INTR_RETURN_IF_ERROR(
       WriteStringToFile(dir_path / kSceneObjectPbtxtFilename, pbtxt));
   if (fds != nullptr) {
