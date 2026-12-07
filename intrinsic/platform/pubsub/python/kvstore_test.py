@@ -15,6 +15,7 @@
 """Tests for the KeyValueStore Python bindings."""
 
 from collections.abc import Callable
+import ctypes
 import gc
 import threading
 import time
@@ -23,8 +24,12 @@ import weakref
 from absl.testing import absltest
 from google.protobuf import any_pb2
 from google.protobuf import wrappers_pb2
+import numpy as np
 
 from intrinsic.platform.pubsub.python import pubsub
+
+# Import pubsub first so pybind11 status exception translation initializes there.
+from intrinsic.platform.pubsub.python import fake_kvstore  # isort: skip  # pylint: disable=g-bad-import-order
 
 
 class _Sentinel:
@@ -268,6 +273,10 @@ class KVStoreTest(absltest.TestCase):
               RuntimeError, f"INVALID_ARGUMENT:.*{expected}"
           ):
             kvstore.get_raw(bad_key, timeout=0.05)
+          with self.assertRaisesRegex(
+              RuntimeError, f"INVALID_ARGUMENT:.*{expected}"
+          ):
+            kvstore.get_raw_buffer(bad_key, timeout=0.05)
 
       for bad_verify_timeout in (
           0.0,
@@ -293,6 +302,11 @@ class KVStoreTest(absltest.TestCase):
               "INVALID_ARGUMENT:.*Timeout must be zero or positive",
           ):
             kvstore.get_raw("valid/key", timeout=bad_timeout)
+          with self.assertRaisesRegex(
+              RuntimeError,
+              "INVALID_ARGUMENT:.*Timeout must be zero or positive",
+          ):
+            kvstore.get_raw_buffer("valid/key", timeout=bad_timeout)
 
       # Fire-and-forget set_raw accepts bytes (including empty and subclasses),
       # bytearray, and strided memoryview.
@@ -306,6 +320,8 @@ class KVStoreTest(absltest.TestCase):
         with self.subTest(missing_timeout=missing_timeout):
           with self.assertRaisesRegex(RuntimeError, "NOT_FOUND:"):
             kvstore.get_raw("missing/key", timeout=missing_timeout)
+          with self.assertRaisesRegex(RuntimeError, "NOT_FOUND:"):
+            kvstore.get_raw_buffer("missing/key", timeout=missing_timeout)
     finally:
       del kvstore
       del ps
@@ -329,6 +345,98 @@ class KVStoreTest(absltest.TestCase):
       del kvstore
       del ps
       pubsub.PubSub.destroy_session_when_unused()
+
+  def _assert_readonly_byte_buffer(
+      self, raw_buf: pubsub.RawBuffer, expected: bytes
+  ) -> None:
+    self.assertIsInstance(raw_buf, pubsub.RawBuffer)
+    self.assertEqual(len(raw_buf), len(expected))
+    self.assertEqual(bytes(raw_buf), expected)
+    self.assertEqual(raw_buf.tobytes(), expected)
+    with memoryview(raw_buf) as mv:
+      self.assertTrue(mv.readonly)
+      self.assertEqual(mv.format, "B")
+      self.assertEqual(mv.itemsize, 1)
+      self.assertEqual(mv.ndim, 1)
+      self.assertEqual(mv.shape, (len(expected),))
+      self.assertEqual(mv.strides, (1,))
+      self.assertEqual(bytes(mv), expected)
+
+  def test_get_raw_buffer_exposes_readonly_zero_copy_view_and_round_trips(self):
+    store = fake_kvstore.FakeKeyValueStore()
+    payload = b"\x00\x01\x02raw_zero_copy\xfe\xff"
+    store.set_raw("cam0/frame", payload)
+
+    raw_buf = store.get_raw_buffer("cam0/frame", timeout=1.0)
+    self._assert_readonly_byte_buffer(raw_buf, payload)
+
+    # Round-trip RawBuffer back into set_raw via the PEP 3118 buffer protocol.
+    store.set_raw("cam0/copy", raw_buf)
+    self.assertEqual(store.get_raw("cam0/copy"), payload)
+
+    with memoryview(raw_buf) as mv:
+      with self.assertRaises(TypeError):
+        mv[0] = 0xAA
+    with self.assertRaises(TypeError):
+      ctypes.c_char.from_buffer(raw_buf)
+
+    arr = np.frombuffer(raw_buf, dtype=np.uint8)
+    arr2 = np.frombuffer(raw_buf, dtype=np.uint8)
+    self.assertFalse(arr.flags.writeable)
+    self.assertEqual(arr.ctypes.data, arr2.ctypes.data)
+    with self.assertRaises(ValueError):
+      arr[0] = 0xAA
+
+  def test_get_raw_buffer_numpy_slice_keeps_buffer_alive(self):
+    store = fake_kvstore.FakeKeyValueStore()
+    payload = b"\x00\x01\x02raw_zero_copy\xfe\xff"
+    store.set_raw("cam0/frame", payload)
+
+    raw_buf = store.get_raw_buffer("cam0/frame", timeout=1.0)
+    arr_slice = np.frombuffer(raw_buf, dtype=np.uint8)[3:-2]
+
+    # Drop both the store entry and Python RawBuffer reference; the NumPy slice
+    # must keep both the RawBuffer and underlying ImmutableBuffer alive.
+    raw_ref = weakref.ref(raw_buf)
+    store.delete("cam0/frame")
+    del raw_buf
+    gc.collect()
+    self.assertIsNotNone(raw_ref())
+    self.assertEqual(arr_slice.tobytes(), payload[3:-2])
+
+    del arr_slice
+    gc.collect()
+    self.assertIsNone(raw_ref())
+
+  def test_get_raw_buffer_empty_payload(self):
+    store = fake_kvstore.FakeKeyValueStore()
+    store.set_raw("cam0/empty", b"")
+
+    empty_buf = store.get_raw_buffer("cam0/empty")
+    self._assert_readonly_byte_buffer(empty_buf, b"")
+
+    empty_arr = np.frombuffer(empty_buf, dtype=np.uint8)
+    self.assertFalse(empty_arr.flags.writeable)
+    self.assertEqual(empty_arr.shape, (0,))
+    self.assertNotEqual(empty_arr.ctypes.data, 0)
+    self.assertEqual(empty_arr.tobytes(), b"")
+
+    empty_ref = weakref.ref(empty_buf)
+    del empty_buf
+    gc.collect()
+    self.assertIsNotNone(empty_ref())
+    del empty_arr
+    gc.collect()
+    self.assertIsNone(empty_ref())
+
+  def test_get_raw_buffer_rejects_protobuf_entry(self):
+    store = fake_kvstore.FakeKeyValueStore()
+    store.set("cam0/proto", wrappers_pb2.StringValue(value="meta"))
+    with self.assertRaisesRegex(
+        RuntimeError,
+        "INVALID_ARGUMENT:.*stores a Protobuf message, not raw bytes",
+    ):
+      store.get_raw_buffer("cam0/proto")
 
 
 if __name__ == "__main__":

@@ -182,8 +182,8 @@ class FakeKeyValueStore:
   Protobuf values are stored packed in `google.protobuf.Any`, exactly like the
   real store, so readers unpack them with `get(key).Unpack(message)`. Raw binary
   payloads written via `set_raw` or `set_raw_with_verification` share the same
-  keyspace and are read via `get_raw`, matching C++ `KeyValueStore`
-  cross-encoding checks.
+  keyspace and are read via `get_raw` or `get_raw_buffer`, matching C++
+  `KeyValueStore` cross-encoding checks.
   """
 
   def __init__(self, prefix_override: str | None = None):
@@ -368,6 +368,33 @@ class FakeKeyValueStore:
     return self._get_typed(
         key, bytes, "stores a Protobuf message, not raw bytes"
     )
+
+  def get_raw_buffer(self, key: str, timeout: float = 10.0) -> memoryview:
+    """Returns a read-only `memoryview` of the raw `bytes` stored at `key`.
+
+    Portable contract with `pubsub.KeyValueStore.get_raw_buffer` (which returns
+    a `pubsub.RawBuffer`): callers that run against both the fake and the C++
+    binding should rely only on `len(buf)`, `bytes(buf)`, `buf.tobytes()`, and
+    wrapping `buf` in `memoryview(buf)` or `np.frombuffer(buf, ...)` (read-only
+    1D unsigned-byte `"B"` PEP 3118 buffer). Avoid `memoryview`-only APIs on the
+    returned object directly—such as `with buf:`, `.readonly`/`.format`/
+    `.shape`, indexing/slicing, or `buf == b"..."` value equality (which
+    silently evaluates to `False` on `pubsub.RawBuffer`).
+
+    Args:
+      key: Key to read.
+      timeout: Query timeout in seconds (must be finite and zero or positive).
+
+    Returns:
+      A read-only 1D unsigned-byte (`"B"`) `memoryview` over the stored bytes.
+
+    Raises:
+      TypeError: If `timeout` is not an `int` or `float`.
+      status.StatusNotOk: With `StatusCode.INVALID_ARGUMENT` if `key`, the store
+        prefix, or `timeout` is invalid or `key` stores a Protobuf message, or
+        `StatusCode.NOT_FOUND` if `key` was never set.
+    """
+    return memoryview(self.get_raw(key, timeout=timeout))
 
   def delete(self, key: str) -> None:
     """Removes `key` (or all keys matching a Zenoh `*`/`**`/`$*` keyexpr)."""

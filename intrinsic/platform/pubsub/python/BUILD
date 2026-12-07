@@ -118,7 +118,9 @@ py_test(
         "nomsan",
     ],
     deps = [
+        ":fake_kvstore",
         ":pubsub",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
         "@com_google_protobuf//:protobuf_python",
     ],

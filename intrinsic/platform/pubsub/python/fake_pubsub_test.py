@@ -92,6 +92,8 @@ class FakeKeyValueStoreTest(absltest.TestCase):
       store.get("missing")
     with _assert_raises_status(self, status.StatusCode.NOT_FOUND, "missing"):
       store.get_raw("missing")
+    with _assert_raises_status(self, status.StatusCode.NOT_FOUND, "missing"):
+      store.get_raw_buffer("missing")
 
   def test_set_raw_and_get_raw_with_cross_encoding_checks(self):
     store = fake_pubsub.FakeKeyValueStore()
@@ -174,6 +176,82 @@ class FakeKeyValueStoreTest(absltest.TestCase):
         with self.assertRaises(TypeError):
           store.set_raw_with_verification("captures/bad", bad_value)  # pytype: disable=wrong-arg-types
 
+  def test_get_raw_buffer_returns_readonly_memoryview(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    payload = b"\x00\x01\x02raw\xff"
+    mutable_buf = bytearray(payload)
+    store.set_raw("captures/cam0/0", mutable_buf)
+    mutable_buf[0] = 0xAA
+
+    raw_buf = store.get_raw_buffer("captures/cam0/0", timeout=1.5)
+    self.assertIsInstance(raw_buf, memoryview)
+    self.assertEqual(len(raw_buf), len(payload))
+    self.assertEqual(bytes(raw_buf), payload)
+    self.assertEqual(raw_buf.tobytes(), payload)
+    with memoryview(raw_buf) as raw_view:
+      self.assertTrue(raw_view.readonly)
+      self.assertEqual(raw_view.format, "B")
+      self.assertEqual(raw_view.itemsize, 1)
+      self.assertEqual(raw_view.ndim, 1)
+      self.assertEqual(raw_view.shape, (len(payload),))
+      self.assertEqual(raw_view.strides, (1,))
+      self.assertEqual(bytes(raw_view), payload)
+      with self.assertRaises(TypeError):
+        raw_view[0] = 0xAA
+
+    store.set_raw_with_verification(
+        "captures/cam0/view",
+        memoryview(b"a0b1c2")[::2],
+        options=types.SimpleNamespace(timeout=5.0),
+    )
+    strided_buf = store.get_raw_buffer("captures/cam0/view")
+    self.assertEqual(len(strided_buf), 3)
+    with memoryview(strided_buf) as strided_view:
+      self.assertEqual(bytes(strided_view), b"abc")
+
+  def test_get_raw_buffer_empty_payload(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    store.set_raw("captures/cam0/empty", b"")
+
+    empty_buf = store.get_raw_buffer("captures/cam0/empty")
+    self.assertIsInstance(empty_buf, memoryview)
+    self.assertEqual(len(empty_buf), 0)
+    self.assertEqual(bytes(empty_buf), b"")
+    self.assertEqual(empty_buf.tobytes(), b"")
+    with memoryview(empty_buf) as empty_view:
+      self.assertTrue(empty_view.readonly)
+      self.assertEqual(empty_view.format, "B")
+      self.assertEqual(empty_view.shape, (0,))
+      self.assertEqual(empty_view.strides, (1,))
+      self.assertEqual(bytes(empty_view), b"")
+
+  def test_get_raw_buffer_rejects_protobuf_entry(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    store.set("captures/cam0", test_pb2.TestMessageString(data="meta"))
+    with _assert_raises_status(
+        self,
+        status.StatusCode.INVALID_ARGUMENT,
+        "kv_store/captures/cam0' stores a Protobuf message, not raw bytes",
+    ):
+      store.get_raw_buffer("captures/cam0")
+
+    store.set_raw("captures/cam0", b"overwritten")
+    raw_buf = store.get_raw_buffer("captures/cam0")
+    with memoryview(raw_buf) as raw_view:
+      self.assertEqual(bytes(raw_view), b"overwritten")
+
+  def test_get_raw_buffer_view_survives_overwrite_and_delete(self):
+    store = fake_pubsub.FakeKeyValueStore()
+    payload = b"\x00\x01\x02raw\xff"
+    store.set_raw("captures/cam0/0", payload)
+
+    raw_buf = store.get_raw_buffer("captures/cam0/0")
+    with memoryview(raw_buf) as raw_view:
+      store.set("captures/cam0/0", test_pb2.TestMessageString(data="now_proto"))
+      self.assertEqual(bytes(raw_view), payload)
+      store.delete("captures/cam0/0")
+      self.assertEqual(bytes(raw_view), payload)
+
   def test_signature_compatibility_keyword_arguments(self):
     pubsub = fake_pubsub.FakePubSub(
         participant_name="test_participant", config="{}"
@@ -207,6 +285,9 @@ class FakeKeyValueStoreTest(absltest.TestCase):
     self.assertTrue(store.get(key="key", timeout=0).Unpack(unpacked))
     self.assertEqual(unpacked, msg)
     self.assertEqual(store.get_raw(key="raw_key", timeout=0.0), b"raw_val")
+    self.assertEqual(
+        bytes(store.get_raw_buffer(key="raw_key", timeout=0.0)), b"raw_val"
+    )
     self.assertTrue(store.get(key="verified_key", timeout=5).Unpack(unpacked))
     self.assertEqual(unpacked, verified_msg)
     self.assertEqual(
@@ -240,6 +321,8 @@ class FakeKeyValueStoreTest(absltest.TestCase):
         with _assert_raises_status(self, invalid_arg):
           store.get_raw(bad_key)
         with _assert_raises_status(self, invalid_arg):
+          store.get_raw_buffer(bad_key)
+        with _assert_raises_status(self, invalid_arg):
           store.delete(bad_key)
 
     with _assert_raises_status(self, invalid_arg):
@@ -264,8 +347,12 @@ class FakeKeyValueStoreTest(absltest.TestCase):
       with self.subTest(bad_raw_timeout=bad_raw_timeout):
         with _assert_raises_status(self, invalid_arg):
           store.get_raw("valid/key", timeout=bad_raw_timeout)
+        with _assert_raises_status(self, invalid_arg):
+          store.get_raw_buffer("valid/key", timeout=bad_raw_timeout)
     with self.assertRaises(TypeError):
       store.get_raw("valid/key", timeout=True)
+    with self.assertRaises(TypeError):
+      store.get_raw_buffer("valid/key", timeout=True)
 
     for bad_timeout in (0.0, -1.0, float("nan"), float("inf"), float("-inf")):
       with self.subTest(bad_timeout=bad_timeout):
@@ -530,6 +617,8 @@ class FakePubSubTest(absltest.TestCase):
       empty_prefix_store.set("key", test_pb2.TestMessageString(data="x"))
     with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
       empty_prefix_store.set_raw("key", b"x")
+    with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
+      empty_prefix_store.get_raw_buffer("key")
     with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
       empty_prefix_store.list_all_keys()
 
