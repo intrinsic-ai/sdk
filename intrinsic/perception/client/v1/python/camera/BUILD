@@ -40,6 +40,7 @@ py_library(
         ":_camera_utils",
         "//intrinsic/math/python:pose3",
         "//intrinsic/math/python:proto_conversion",
+        "//intrinsic/perception/client/v1/python:_kvstore_utils",
         "//intrinsic/perception/client/v1/python:image_utils",
         "//intrinsic/perception/proto/v1:camera_config_py_pb2",
         "//intrinsic/perception/proto/v1:camera_params_py_pb2",
