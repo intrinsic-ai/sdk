@@ -112,6 +112,7 @@ cc_library(
         "//intrinsic/geometry/api:io",
         "//intrinsic/geometry/api:renderable",
         "//intrinsic/geometry/api:renderable_generation",
+        "//intrinsic/geometry/proto/v1:exact_geometry_cc_proto",
         "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
         "//intrinsic/geometry/proto/v1:material_cc_proto",
         "//intrinsic/util/status:status_macros",

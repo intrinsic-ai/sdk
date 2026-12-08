@@ -43,7 +43,7 @@ class DummyGeometryLibrary : public GeometryLibrary,
 
   absl::StatusOr<Geometry> GetGeometry(
       const intrinsic_proto::geometry::v1::GeometryStorageRefs&
-          geo_storage_refs,
+      /*geo_storage_refs*/,
       std::optional<intrinsic_proto::geometry::v1::MaterialProperties>
           material_properties) const override {
     return Geometry(
@@ -75,7 +75,7 @@ class DummyGeometryLibrary : public GeometryLibrary,
   }
 
  private:
-  const Geometry result_ = {};
+  const Geometry result_;
 };
 
 }  // namespace

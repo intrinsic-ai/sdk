@@ -84,6 +84,7 @@ cc_library(
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/internal/mesh",
         "//intrinsic/geometry/internal/util:export_as_gltf",
+        "//intrinsic/geometry/shapes",
         "//intrinsic/math:pose3",
         "//intrinsic/util/object_store",
         "//intrinsic/util/object_store:object_ref",
@@ -286,13 +287,19 @@ cc_library(
     hdrs = ["renderable_generation.h"],
     deps = [
         ":apply_material_properties",
+        ":exact_geometry",
         ":geometry",
         ":material_properties",
         ":renderable",
+        "//intrinsic/geometry/internal/mesh",
         "//intrinsic/geometry/internal/util:export_as_gltf",
+        "//intrinsic/geometry/proto/v1:material_cc_proto",
         "//intrinsic/util/status:ret_check",
         "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/types:span",
+        "@assimp",
     ],
 )
 
