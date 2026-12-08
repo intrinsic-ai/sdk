@@ -34,6 +34,38 @@ cc_library(
 )
 
 cc_library(
+    name = "scene_object_collision_evaluator",
+    srcs = ["scene_object_collision_evaluator.cc"],
+    hdrs = ["scene_object_collision_evaluator.h"],
+    implementation_deps = [
+        "//intrinsic/geometry/api:affine_transform_of_geometry",
+        "//intrinsic/geometry/api:io",
+        "//intrinsic/math:pose3",
+        "//intrinsic/scene/proto/v1:collision_rules_cc_proto",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/world:geometry_types",
+        "//intrinsic/world/proto:geometry_component_cc_proto",
+        "//intrinsic/world/proto:kinematics_component_cc_proto",
+        "@abseil-cpp//absl/log:absl_check",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings",
+        "@coal",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//intrinsic/geometry/coal:coal_conversion",
+        "//intrinsic/geometry/storage:geometry_deserializer",
+        "//intrinsic/scene/scene_object:scene_object_view",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+)
+
+cc_library(
     name = "scene_object_validation",
     srcs = ["scene_object_validation.cc"],
     hdrs = ["scene_object_validation.h"],
