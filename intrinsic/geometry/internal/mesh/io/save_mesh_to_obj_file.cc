@@ -24,22 +24,21 @@
 #include "intrinsic/geometry/internal/mesh/mesh.h"
 #include "intrinsic/util/full_precision.h"
 #include "intrinsic/util/status/status_macros.h"
-#include "ortools/base/file.h"
-#include "ortools/base/options.h"
 
 namespace intrinsic::geo {
 
 absl::Status SaveMeshToObjFile(absl::string_view filename, const Mesh& mesh) {
   std::ofstream ostream(static_cast<const std::string>(filename));
 
-  for (const Mesh::Vertex& v : mesh.vertices()) {
-    ostream << "v " << FullPrecision(v[0]) << " " << FullPrecision(v[1]) << " "
-            << FullPrecision(v[2]) << std::endl;
+  for (const Mesh::Vertex& vertex : mesh.vertices()) {
+    ostream << "v " << FullPrecision(vertex[0]) << " "
+            << FullPrecision(vertex[1]) << " " << FullPrecision(vertex[2])
+            << '\n';
   }
   // Offset +1 because .obj format starts counting at 1.
-  for (const Mesh::Face& f : mesh.faces()) {
-    ostream << "f " << f[0] + 1 << " " << f[1] + 1 << " " << f[2] + 1
-            << std::endl;
+  for (const Mesh::Face& face : mesh.faces()) {
+    ostream << "f " << face[0] + 1 << " " << face[1] + 1 << " " << face[2] + 1
+            << '\n';
   }
   ostream.close();
   return absl::OkStatus();

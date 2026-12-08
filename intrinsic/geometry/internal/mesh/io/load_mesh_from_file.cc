@@ -31,7 +31,7 @@ namespace intrinsic::geo {
 absl::StatusOr<Mesh> LoadMeshFromFile(const std::string& filename,
                                       const eigenmath::Vector3d& scale) {
   INTR_ASSIGN_OR_RETURN(
-      std::unique_ptr<aiScene> scene,
+      const std::unique_ptr<aiScene> scene,
       LoadAiSceneFromFile(filename, eigenmath::Vector3d::Ones()));
   INTR_ASSIGN_OR_RETURN(Mesh mesh, AiSceneToMesh(*scene));
   mesh.Scale(scale);
