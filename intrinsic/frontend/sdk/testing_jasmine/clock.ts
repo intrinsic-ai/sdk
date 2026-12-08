@@ -65,3 +65,24 @@ function installClockForEachTest(
     jasmine.clock().uninstall();
   });
 }
+
+/**
+ * Advances the mocked clock by `ms` and lets promises settle between timers.
+ *
+ * Async counterpart of `tick(ms)` in Angular's `fakeAsync`. Unlike the
+ * synchronous `jasmine.clock().tick(ms)`, also fires timers that a promise
+ * schedules after an earlier timer, such as the next step of a polling loop.
+ *
+ * Requires {@link useAutoTick}. Without a mocked clock, waits `ms` in real
+ * time.
+ */
+export async function tickAsync(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+  // Timers for the same time fire in creation order. Waiting once more also
+  // runs timers that earlier timers scheduled for exactly `ms`.
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve);
+  });
+}
