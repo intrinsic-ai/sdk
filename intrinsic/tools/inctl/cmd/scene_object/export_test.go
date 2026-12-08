@@ -15,10 +15,13 @@
 package sceneobject
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -349,6 +352,275 @@ func TestExportSdfWithoutGeometriesToFile(t *testing.T) {
 	}
 }
 
+func writeTempZipBytes(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, content := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatalf("zw.Create(%q) failed: %v", name, err)
+		}
+		if _, err := w.Write(content); err != nil {
+			t.Fatalf("writing zip entry %q failed: %v", name, err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zw.Close() failed: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestExportTextprotoArchiveToOutputDir(t *testing.T) {
+	sceneObj := &sopb.SceneObject{Name: "gripper"}
+	inPath := writeTempExportFile(t, "gripper.pbtxt", marshalSceneObject(t, prototext.Marshal, sceneObj))
+	fds := &descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{
+			{
+				Name:    proto.String("common.proto"),
+				Package: proto.String("example.v1"),
+			},
+			{
+				Name:    proto.String("user_data.proto"),
+				Package: proto.String("example.v1"),
+			},
+		},
+	}
+	fdsBytes, err := proto.Marshal(fds)
+	if err != nil {
+		t.Fatalf("proto.Marshal(fds) failed: %v", err)
+	}
+	fdsPath := writeTempExportFile(t, "user_data.binpb", fdsBytes)
+	outDir := filepath.Join(t.TempDir(), "bundle")
+
+	wantFiles := map[string][]byte{
+		"scene_object.pbtxt":  []byte("name: \"gripper\"\n"),
+		"geometries/deadbeef": []byte("mesh-bytes"),
+	}
+	fake := &fakeSceneObjectExportServer{
+		resp: &exportpb.ExportResponse{
+			Data: &exportpb.ExportResponse_ZipArchive{
+				ZipArchive: writeTempZipBytes(t, wantFiles),
+			},
+		},
+	}
+	startFakeExportServer(t, fake)
+
+	args := []string{
+		"--input_file=" + inPath,
+		"--format=TEXTPROTO",
+		"--include_geometries=true",
+		"--include_user_data=true",
+		"--fds_file=" + fdsPath,
+		"--output_dir=" + outDir,
+	}
+	stdout, err := runExport(t, args...)
+	if err != nil {
+		t.Fatalf("runExport(%q) returned unexpected error: %v", args, err)
+	}
+	if stdout != "" {
+		t.Errorf("runExport(%q) printed %q, want empty stdout", args, stdout)
+	}
+
+	wantReqs := []*exportpb.ExportRequest{{
+		Input: &exportpb.ExportRequest_SceneObject{
+			SceneObject: &exportpb.ExportRequest_SceneObjectPayload{Proto: sceneObj},
+		},
+		Format:            exportpb.ExportRequest_EXPORT_FORMAT_TEXTPROTO,
+		IncludeGeometries: true,
+		IncludeUserData:   true,
+		Fds:               fds,
+	}}
+	if diff := cmp.Diff(wantReqs, fake.exportRequests(), protocmp.Transform()); diff != "" {
+		t.Errorf("runExport(%q) sent unexpected Export requests (-want +got):\n%s", args, diff)
+	}
+
+	for relPath, wantBytes := range wantFiles {
+		fullPath := filepath.Join(outDir, filepath.FromSlash(relPath))
+		gotBytes, err := os.ReadFile(fullPath)
+		if err != nil {
+			t.Errorf("os.ReadFile(%q) failed: %v", fullPath, err)
+			continue
+		}
+		if diff := cmp.Diff(wantBytes, gotBytes); diff != "" {
+			t.Errorf("extracted %q mismatch (-want +got):\n%s", relPath, diff)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "file_descriptor_set.binpb")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("os.Stat(file_descriptor_set.binpb) = %v, want os.ErrNotExist", err)
+	}
+}
+
+func TestExportTextprotoArchiveToOutputFile(t *testing.T) {
+	sceneObj := &sopb.SceneObject{Name: "gripper"}
+	inPath := writeTempExportFile(t, "gripper.pbtxt", marshalSceneObject(t, prototext.Marshal, sceneObj))
+	outPath := filepath.Join(t.TempDir(), "gripper_textproto.zip")
+	wantZip := []byte("PK\x03\x04textproto-archive")
+	fake := &fakeSceneObjectExportServer{
+		resp: &exportpb.ExportResponse{
+			Data: &exportpb.ExportResponse_ZipArchive{ZipArchive: wantZip},
+		},
+	}
+	startFakeExportServer(t, fake)
+
+	args := []string{
+		"--input_file=" + inPath,
+		"--format=textproto",
+		"--include_geometries=true",
+		"--output_file=" + outPath,
+	}
+	stdout, err := runExport(t, args...)
+	if err != nil {
+		t.Fatalf("runExport(%q) returned unexpected error: %v", args, err)
+	}
+	if stdout != "" {
+		t.Errorf("runExport(%q) printed %q, want empty stdout", args, stdout)
+	}
+
+	wantReqs := []*exportpb.ExportRequest{{
+		Input: &exportpb.ExportRequest_SceneObject{
+			SceneObject: &exportpb.ExportRequest_SceneObjectPayload{Proto: sceneObj},
+		},
+		Format:            exportpb.ExportRequest_EXPORT_FORMAT_TEXTPROTO,
+		IncludeGeometries: true,
+	}}
+	if diff := cmp.Diff(wantReqs, fake.exportRequests(), protocmp.Transform()); diff != "" {
+		t.Errorf("runExport(%q) sent unexpected Export requests (-want +got):\n%s", args, diff)
+	}
+
+	gotBytes, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile(%q) failed: %v", outPath, err)
+	}
+	if diff := cmp.Diff(wantZip, gotBytes); diff != "" {
+		t.Errorf("os.ReadFile(%q) mismatch (-want +got):\n%s", outPath, diff)
+	}
+}
+
+func TestExportTextprotoUserDataOnlyPlainToStdout(t *testing.T) {
+	wantTextproto := "name: \"gripper\"\nuser_data { key: \"k\" }\n"
+	sceneObj := &sopb.SceneObject{Name: "gripper"}
+	inPath := writeTempExportFile(t, "gripper.pbtxt", marshalSceneObject(t, prototext.Marshal, sceneObj))
+	fake := &fakeSceneObjectExportServer{
+		resp: &exportpb.ExportResponse{
+			Data: &exportpb.ExportResponse_Textproto{Textproto: wantTextproto},
+		},
+	}
+	startFakeExportServer(t, fake)
+
+	args := []string{
+		"--input_file=" + inPath,
+		"--format=textproto",
+		"--include_geometries=false",
+		"--include_user_data=true",
+	}
+	stdout, err := runExport(t, args...)
+	if err != nil {
+		t.Fatalf("runExport(%q) returned unexpected error: %v", args, err)
+	}
+	if stdout != wantTextproto {
+		t.Errorf("runExport(%q) stdout = %q, want %q", args, stdout, wantTextproto)
+	}
+
+	wantReqs := []*exportpb.ExportRequest{{
+		Input: &exportpb.ExportRequest_SceneObject{
+			SceneObject: &exportpb.ExportRequest_SceneObjectPayload{Proto: sceneObj},
+		},
+		Format:            exportpb.ExportRequest_EXPORT_FORMAT_TEXTPROTO,
+		IncludeGeometries: false,
+		IncludeUserData:   true,
+	}}
+	if diff := cmp.Diff(wantReqs, fake.exportRequests(), protocmp.Transform()); diff != "" {
+		t.Errorf("runExport(%q) sent unexpected Export requests (-want +got):\n%s", args, diff)
+	}
+}
+
+func TestExportTextprotoPlainToStdout(t *testing.T) {
+	wantTextproto := "name: \"plain_box\"\n"
+	sceneObj := &sopb.SceneObject{Name: "plain_box"}
+	inPath := writeTempExportFile(t, "box.pbtxt", marshalSceneObject(t, prototext.Marshal, sceneObj))
+	fake := &fakeSceneObjectExportServer{
+		resp: &exportpb.ExportResponse{
+			Data: &exportpb.ExportResponse_Textproto{Textproto: wantTextproto},
+		},
+	}
+	startFakeExportServer(t, fake)
+
+	args := []string{
+		"--input_file=" + inPath,
+		"--format=textproto",
+		"--include_geometries=false",
+		"--include_user_data=false",
+	}
+	stdout, err := runExport(t, args...)
+	if err != nil {
+		t.Fatalf("runExport(%q) returned unexpected error: %v", args, err)
+	}
+	if stdout != wantTextproto {
+		t.Errorf("runExport(%q) stdout = %q, want %q", args, stdout, wantTextproto)
+	}
+
+	wantReqs := []*exportpb.ExportRequest{{
+		Input: &exportpb.ExportRequest_SceneObject{
+			SceneObject: &exportpb.ExportRequest_SceneObjectPayload{Proto: sceneObj},
+		},
+		Format:            exportpb.ExportRequest_EXPORT_FORMAT_TEXTPROTO,
+		IncludeGeometries: false,
+		IncludeUserData:   false,
+	}}
+	if diff := cmp.Diff(wantReqs, fake.exportRequests(), protocmp.Transform()); diff != "" {
+		t.Errorf("runExport(%q) sent unexpected Export requests (-want +got):\n%s", args, diff)
+	}
+}
+
+func TestExportTextprotoPlainToFile(t *testing.T) {
+	wantTextproto := "name: \"plain_box\"\n"
+	sceneObj := &sopb.SceneObject{Name: "plain_box"}
+	inPath := writeTempExportFile(t, "box.pbtxt", marshalSceneObject(t, prototext.Marshal, sceneObj))
+	outPath := filepath.Join(t.TempDir(), "scene_object.pbtxt")
+	fake := &fakeSceneObjectExportServer{
+		resp: &exportpb.ExportResponse{
+			Data: &exportpb.ExportResponse_Textproto{Textproto: wantTextproto},
+		},
+	}
+	startFakeExportServer(t, fake)
+
+	args := []string{
+		"--input_file=" + inPath,
+		"--format=textproto",
+		"--include_geometries=false",
+		"--include_user_data=false",
+		"--output_file=" + outPath,
+	}
+	stdout, err := runExport(t, args...)
+	if err != nil {
+		t.Fatalf("runExport(%q) returned unexpected error: %v", args, err)
+	}
+	if stdout != "" {
+		t.Errorf("runExport(%q) printed %q, want empty stdout", args, stdout)
+	}
+
+	wantReqs := []*exportpb.ExportRequest{{
+		Input: &exportpb.ExportRequest_SceneObject{
+			SceneObject: &exportpb.ExportRequest_SceneObjectPayload{Proto: sceneObj},
+		},
+		Format:            exportpb.ExportRequest_EXPORT_FORMAT_TEXTPROTO,
+		IncludeGeometries: false,
+		IncludeUserData:   false,
+	}}
+	if diff := cmp.Diff(wantReqs, fake.exportRequests(), protocmp.Transform()); diff != "" {
+		t.Errorf("runExport(%q) sent unexpected Export requests (-want +got):\n%s", args, diff)
+	}
+
+	gotBytes, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile(%q) failed: %v", outPath, err)
+	}
+	if string(gotBytes) != wantTextproto {
+		t.Errorf("os.ReadFile(%q) = %q, want %q", outPath, string(gotBytes), wantTextproto)
+	}
+}
+
 func TestExportGlb(t *testing.T) {
 	sceneObj := &sopb.SceneObject{Name: "arm"}
 	inPath := writeTempExportFile(t, "arm.binpb", marshalSceneObject(t, proto.Marshal, sceneObj))
@@ -475,6 +747,36 @@ func TestExportCLIValidationErrors(t *testing.T) {
 			wantSubstr: "--output_file is required",
 		},
 		{
+			name:       "textproto_archive_missing_output_flags",
+			args:       []string{"--input_file=" + validInput, "--format=textproto"},
+			wantSubstr: "--output_file or --output_dir is required when --format=textproto and --include_geometries=true",
+		},
+		{
+			name:       "textproto_user_data_only_with_output_dir",
+			args:       []string{"--input_file=" + validInput, "--format=textproto", "--include_geometries=false", "--include_user_data=true", "--output_dir=" + t.TempDir()},
+			wantSubstr: "--output_dir is only supported with --format=textproto when --include_geometries=true",
+		},
+		{
+			name:       "output_file_and_output_dir_mutually_exclusive",
+			args:       []string{"--input_file=" + validInput, "--format=textproto", "--output_file=" + outPath, "--output_dir=" + t.TempDir()},
+			wantSubstr: "--output_file and --output_dir are mutually exclusive",
+		},
+		{
+			name:       "textproto_plain_with_output_dir",
+			args:       []string{"--input_file=" + validInput, "--format=textproto", "--include_geometries=false", "--include_user_data=false", "--output_dir=" + t.TempDir()},
+			wantSubstr: "--output_dir is only supported with --format=textproto",
+		},
+		{
+			name:       "sdf_with_output_dir",
+			args:       []string{"--input_file=" + validInput, "--format=sdf", "--output_dir=" + t.TempDir()},
+			wantSubstr: "--output_dir is only supported with --format=textproto",
+		},
+		{
+			name:       "glb_with_output_dir",
+			args:       []string{"--input_file=" + validInput, "--format=glb", "--output_dir=" + t.TempDir()},
+			wantSubstr: "--output_dir is only supported with --format=textproto",
+		},
+		{
 			name:       "unsupported_input_extension",
 			args:       []string{"--input_file=" + yamlInput, "--output_file=" + outPath},
 			wantSubstr: `".yaml"`,
@@ -542,13 +844,24 @@ func TestExportCLIValidationErrors(t *testing.T) {
 func TestExportResponseAndWriteErrors(t *testing.T) {
 	inPath := writeTempExportFile(t, "object.pbtxt", []byte(`name: "obj"`))
 	unwritableOut := filepath.Join(t.TempDir(), "missing_dir", "out")
+	blockingFile := writeTempExportFile(t, "not_a_dir", []byte("file"))
+	zipSlipOutDir := filepath.Join(t.TempDir(), "bundle_zip_slip")
+	emptyZipOutDir := filepath.Join(t.TempDir(), "bundle_empty_zip")
+	unexpectedSdfOutDir := filepath.Join(t.TempDir(), "bundle_sdf")
+	existingOutDir := t.TempDir()
+	keepPath := filepath.Join(existingOutDir, "keep.txt")
+	if err := os.WriteFile(keepPath, []byte("keep"), 0o644); err != nil {
+		t.Fatalf("os.WriteFile(%q) failed: %v", keepPath, err)
+	}
 
 	tests := []struct {
-		name       string
-		args       []string
-		srv        *fakeSceneObjectExportServer
-		wantCode   codes.Code
-		wantSubstr string
+		name          string
+		args          []string
+		srv           *fakeSceneObjectExportServer
+		absentDir     string
+		preservedFile string
+		wantCode      codes.Code
+		wantSubstr    string
 	}{
 		{
 			name: "rpc_unavailable",
@@ -621,6 +934,82 @@ func TestExportResponseAndWriteErrors(t *testing.T) {
 			wantCode:   codes.Unknown,
 			wantSubstr: "writing export output",
 		},
+		{
+			name: "textproto_zip_slip_rejected",
+			args: []string{"--input_file=" + inPath, "--format=textproto", "--output_dir=" + zipSlipOutDir},
+			srv: &fakeSceneObjectExportServer{
+				resp: &exportpb.ExportResponse{
+					Data: &exportpb.ExportResponse_ZipArchive{
+						ZipArchive: writeTempZipBytes(t, map[string][]byte{"../escape": []byte("bad")}),
+					},
+				},
+			},
+			absentDir:  zipSlipOutDir,
+			wantCode:   codes.Unknown,
+			wantSubstr: "not a valid relative path",
+		},
+		{
+			name: "textproto_preserves_preexisting_output_dir_on_failure",
+			args: []string{"--input_file=" + inPath, "--format=textproto", "--output_dir=" + existingOutDir},
+			srv: &fakeSceneObjectExportServer{
+				resp: &exportpb.ExportResponse{
+					Data: &exportpb.ExportResponse_ZipArchive{
+						ZipArchive: writeTempZipBytes(t, map[string][]byte{"../escape": []byte("bad")}),
+					},
+				},
+			},
+			preservedFile: keepPath,
+			wantCode:      codes.Unknown,
+			wantSubstr:    "not a valid relative path",
+		},
+		{
+			name: "textproto_empty_zip_archive",
+			args: []string{"--input_file=" + inPath, "--format=textproto", "--output_dir=" + emptyZipOutDir},
+			srv: &fakeSceneObjectExportServer{
+				resp: &exportpb.ExportResponse{
+					Data: &exportpb.ExportResponse_ZipArchive{},
+				},
+			},
+			absentDir:  emptyZipOutDir,
+			wantCode:   codes.Unknown,
+			wantSubstr: "empty textproto archive",
+		},
+		{
+			name: "textproto_mkdir_failure_under_file",
+			args: []string{"--input_file=" + inPath, "--format=textproto", "--output_dir=" + filepath.Join(blockingFile, "bundle")},
+			srv: &fakeSceneObjectExportServer{
+				resp: &exportpb.ExportResponse{
+					Data: &exportpb.ExportResponse_ZipArchive{
+						ZipArchive: writeTempZipBytes(t, map[string][]byte{"scene_object.pbtxt": []byte("name: \"x\"")}),
+					},
+				},
+			},
+			wantCode:   codes.Unknown,
+			wantSubstr: "creating output directory",
+		},
+		{
+			name: "unexpected_sdf_response_with_output_dir",
+			args: []string{"--input_file=" + inPath, "--format=textproto", "--output_dir=" + unexpectedSdfOutDir},
+			srv: &fakeSceneObjectExportServer{
+				resp: &exportpb.ExportResponse{
+					Data: &exportpb.ExportResponse_Sdf{Sdf: "<sdf/>"},
+				},
+			},
+			absentDir:  unexpectedSdfOutDir,
+			wantCode:   codes.Unknown,
+			wantSubstr: "did not contain a zip archive for --output_dir",
+		},
+		{
+			name: "unwritable_textproto_output_file",
+			args: []string{"--input_file=" + inPath, "--format=textproto", "--include_geometries=false", "--output_file=" + unwritableOut + ".pbtxt"},
+			srv: &fakeSceneObjectExportServer{
+				resp: &exportpb.ExportResponse{
+					Data: &exportpb.ExportResponse_Textproto{Textproto: "name: \"obj\"\n"},
+				},
+			},
+			wantCode:   codes.Unknown,
+			wantSubstr: "writing export output",
+		},
 	}
 
 	for _, tc := range tests {
@@ -636,6 +1025,17 @@ func TestExportResponseAndWriteErrors(t *testing.T) {
 			}
 			if stdout != "" {
 				t.Errorf("runExport(%q) printed %q, want empty stdout", tc.args, stdout)
+			}
+			if tc.absentDir != "" {
+				if _, statErr := os.Stat(tc.absentDir); !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("runExport(%q) left directory %q on disk (stat err: %v)", tc.args, tc.absentDir, statErr)
+				}
+			}
+			if tc.preservedFile != "" {
+				gotKeep, readErr := os.ReadFile(tc.preservedFile)
+				if readErr != nil || string(gotKeep) != "keep" {
+					t.Errorf("runExport(%q) preserved file %q = (%q, %v), want (%q, nil)", tc.args, tc.preservedFile, gotKeep, readErr, "keep")
+				}
 			}
 			if gotReqs := tc.srv.exportRequests(); len(gotReqs) != 1 {
 				t.Errorf("runExport(%q) sent %d RPC(s), want 1", tc.args, len(gotReqs))
@@ -698,5 +1098,312 @@ func TestExportStdoutWriteError(t *testing.T) {
 	}
 	if gotCode := status.Code(err); gotCode != codes.Unknown {
 		t.Errorf("cmd.ExecuteContext(%q) status.Code(err) = %v, want %v (err: %v)", args, gotCode, codes.Unknown, err)
+	}
+}
+
+type zipEntrySpec struct {
+	name    string
+	content []byte
+	mode    os.FileMode
+	method  uint16
+}
+
+func buildTestZipBytes(t *testing.T, entries []zipEntrySpec) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, entry := range entries {
+		hdr := &zip.FileHeader{Name: entry.name, Method: entry.method}
+		if hdr.Method == 0 {
+			hdr.Method = zip.Store
+		}
+		if entry.mode != 0 {
+			hdr.SetMode(entry.mode)
+		}
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			t.Fatalf("zw.CreateHeader(%q) failed: %v", entry.name, err)
+		}
+		if len(entry.content) > 0 {
+			if _, err := w.Write(entry.content); err != nil {
+				t.Fatalf("writing zip entry %q failed: %v", entry.name, err)
+			}
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zw.Close() failed: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func openTempZipRoot(t *testing.T) (string, *os.Root) {
+	t.Helper()
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatalf("os.OpenRoot(%q) failed: %v", dir, err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return dir, root
+}
+
+func TestExtractZip_RoundTrip(t *testing.T) {
+	t.Parallel()
+	wantFiles := map[string][]byte{
+		"scene_object.pbtxt":    []byte("name: \"box\"\n"),
+		"geometries/deadbeef":   []byte("exact-mesh-bytes"),
+		"geometries/a/cafebabe": []byte("nested-bytes"),
+	}
+	zipBytes := buildTestZipBytes(t, []zipEntrySpec{
+		{name: "./", mode: os.ModeDir | 0o755},
+		{name: "geometries/", mode: os.ModeDir | 0o755},
+		{name: "scene_object.pbtxt", content: wantFiles["scene_object.pbtxt"], method: zip.Deflate},
+		{name: "geometries/deadbeef", content: wantFiles["geometries/deadbeef"], method: zip.Deflate},
+		{name: "geometries/a/cafebabe", content: wantFiles["geometries/a/cafebabe"]},
+	})
+	_, root := openTempZipRoot(t)
+
+	if err := extractZip(bytes.NewReader(zipBytes), int64(len(zipBytes)), root, defaultMaxZipEntryBytes, defaultMaxZipTotalBytes); err != nil {
+		t.Fatalf("extractZip failed: %v", err)
+	}
+	for relPath, wantContent := range wantFiles {
+		gotContent, err := fs.ReadFile(root.FS(), relPath)
+		if err != nil {
+			t.Errorf("fs.ReadFile(%q) failed: %v", relPath, err)
+			continue
+		}
+		if !bytes.Equal(wantContent, gotContent) {
+			t.Errorf("extracted %q content = %q, want %q", relPath, gotContent, wantContent)
+		}
+	}
+}
+
+func buildUnsupportedMethodZipBytes(t *testing.T, name string, content []byte) []byte {
+	t.Helper()
+	patched := bytes.Clone(buildTestZipBytes(t, []zipEntrySpec{{name: name, content: content}}))
+	localIdx := bytes.Index(patched, []byte{0x50, 0x4b, 0x03, 0x04})
+	centralIdx := bytes.Index(patched, []byte{0x50, 0x4b, 0x01, 0x02})
+	if localIdx < 0 || centralIdx < 0 {
+		t.Fatalf("failed to locate zip headers in test archive")
+	}
+	binary.LittleEndian.PutUint16(patched[localIdx+8:localIdx+10], 99)
+	binary.LittleEndian.PutUint16(patched[centralIdx+10:centralIdx+12], 99)
+	return patched
+}
+
+func TestExtractZip_RejectsCorruptAndInvalidEntries(t *testing.T) {
+	t.Parallel()
+	destDir, root := openTempZipRoot(t)
+	corrupt := []byte("not-a-zip")
+	if err := extractZip(bytes.NewReader(corrupt), int64(len(corrupt)), root, defaultMaxZipEntryBytes, defaultMaxZipTotalBytes); !errors.Is(err, zip.ErrFormat) {
+		t.Errorf("extractZip(corrupt) error = %v, want %v", err, zip.ErrFormat)
+	}
+	if entries, err := os.ReadDir(destDir); err != nil || len(entries) != 0 {
+		t.Errorf("extractZip(corrupt) ReadDir = (%d, %v), want (0, nil)", len(entries), err)
+	}
+
+	tests := []struct {
+		name     string
+		zipBytes []byte
+		wantErr  string
+	}{
+		{
+			name:     "parent_traversal",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: "ok.txt", content: []byte("ok")}, {name: "../evil", content: []byte("bad")}}),
+			wantErr:  "not a valid relative path",
+		},
+		{
+			name:     "nested_traversal",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: "sub/../../evil", content: []byte("bad")}}),
+			wantErr:  "not a valid relative path",
+		},
+		{
+			name:     "backslash_path",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: `sub\..\evil`, content: []byte("bad")}}),
+			wantErr:  "not a valid relative path",
+		},
+		{
+			name:     "absolute_path",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: "/etc/passwd", content: []byte("bad")}}),
+			wantErr:  "not a valid relative path",
+		},
+		{
+			name:     "nul_byte_in_name",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: "sub/a\x00b", content: []byte("bad")}}),
+			wantErr:  "not a valid relative path",
+		},
+		{
+			name:     "dot_file_entry",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: ".", content: []byte("bad")}}),
+			wantErr:  "not a valid relative path",
+		},
+		{
+			name:     "symlink_entry",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: "ok.txt", content: []byte("ok")}, {name: "sub/link", content: []byte("/etc/passwd"), mode: os.ModeSymlink | 0o777}}),
+			wantErr:  "disallowed file mode L",
+		},
+		{
+			name:     "named_pipe_entry",
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{{name: "sub/fifo", mode: os.ModeNamedPipe | 0o644}}),
+			wantErr:  "disallowed file mode p",
+		},
+		{
+			name:     "unsupported_compression_method",
+			zipBytes: buildUnsupportedMethodZipBytes(t, "unsupported.txt", []byte("payload")),
+			wantErr:  `opening zip entry "unsupported.txt": ` + zip.ErrAlgorithm.Error(),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tcDir, tcRoot := openTempZipRoot(t)
+			err := extractZip(bytes.NewReader(tc.zipBytes), int64(len(tc.zipBytes)), tcRoot, defaultMaxZipEntryBytes, defaultMaxZipTotalBytes)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("extractZip(%s) error = %v, want substring %q", tc.name, err, tc.wantErr)
+			}
+			if entries, readErr := os.ReadDir(tcDir); readErr != nil || len(entries) != 0 {
+				t.Errorf("extractZip(%s) wrote %d entries (err=%v), want 0", tc.name, len(entries), readErr)
+			}
+		})
+	}
+}
+
+func TestExtractZip_FailsWhenDirectoryPathIsRegularFile(t *testing.T) {
+	t.Parallel()
+	destDir, root := openTempZipRoot(t)
+	blockingPath := filepath.Join(destDir, "geometries")
+	if err := os.WriteFile(blockingPath, []byte("existing-file"), 0o644); err != nil {
+		t.Fatalf("os.WriteFile(%q) failed: %v", blockingPath, err)
+	}
+	zipBytes := buildTestZipBytes(t, []zipEntrySpec{{name: "geometries/", mode: os.ModeDir | 0o755}})
+
+	err := extractZip(bytes.NewReader(zipBytes), int64(len(zipBytes)), root, defaultMaxZipEntryBytes, defaultMaxZipTotalBytes)
+	if err == nil || !strings.Contains(err.Error(), "creating directory for zip entry") {
+		t.Errorf("extractZip(dir_over_file) error = %v, want substring %q", err, "creating directory for zip entry")
+	}
+	gotContent, readErr := os.ReadFile(blockingPath)
+	if readErr != nil || string(gotContent) != "existing-file" {
+		t.Errorf("pre-existing file %q = (%q, %v), want (%q, nil)", blockingPath, gotContent, readErr, "existing-file")
+	}
+}
+
+func TestExtractZip_RejectsPreexistingSymlinkInRoot(t *testing.T) {
+	t.Parallel()
+	outsideDir := t.TempDir()
+	destDir, root := openTempZipRoot(t)
+	if err := os.Symlink(outsideDir, filepath.Join(destDir, "sub")); err != nil {
+		t.Fatalf("os.Symlink failed: %v", err)
+	}
+	zipBytes := buildTestZipBytes(t, []zipEntrySpec{{name: "sub/escape", content: []byte("payload")}})
+
+	err := extractZip(bytes.NewReader(zipBytes), int64(len(zipBytes)), root, defaultMaxZipEntryBytes, defaultMaxZipTotalBytes)
+	if err == nil || !strings.Contains(err.Error(), "escapes from parent") {
+		t.Errorf("extractZip(symlinked subdir) error = %v, want substring %q", err, "escapes from parent")
+	}
+	if _, statErr := os.Stat(filepath.Join(outsideDir, "escape")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("extractZip escaped through symlink into %q", outsideDir)
+	}
+}
+
+func TestExtractZip_FailsWhenFilePathIsDirectory(t *testing.T) {
+	t.Parallel()
+	destDir, root := openTempZipRoot(t)
+	blockingDir := filepath.Join(destDir, "scene_object.pbtxt")
+	if err := os.MkdirAll(blockingDir, 0o755); err != nil {
+		t.Fatalf("os.MkdirAll(%q) failed: %v", blockingDir, err)
+	}
+	markerPath := filepath.Join(blockingDir, "keep.txt")
+	if err := os.WriteFile(markerPath, []byte("keep"), 0o644); err != nil {
+		t.Fatalf("os.WriteFile(%q) failed: %v", markerPath, err)
+	}
+	zipBytes := buildTestZipBytes(t, []zipEntrySpec{{name: "scene_object.pbtxt", content: []byte("name: \"box\"\n")}})
+
+	err := extractZip(bytes.NewReader(zipBytes), int64(len(zipBytes)), root, defaultMaxZipEntryBytes, defaultMaxZipTotalBytes)
+	if err == nil || !strings.Contains(err.Error(), "creating file for zip entry") {
+		t.Errorf("extractZip(file_over_dir) error = %v, want substring %q", err, "creating file for zip entry")
+	}
+	info, statErr := os.Stat(blockingDir)
+	if statErr != nil || !info.IsDir() {
+		t.Errorf("pre-existing directory %q stat = (%v, %v), want directory", blockingDir, info, statErr)
+	}
+	gotMarker, readErr := os.ReadFile(markerPath)
+	if readErr != nil || string(gotMarker) != "keep" {
+		t.Errorf("pre-existing marker %q = (%q, %v), want (%q, nil)", markerPath, gotMarker, readErr, "keep")
+	}
+}
+
+func TestExtractZip_SizeLimitsAndPartialCleanup(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		entryLimit int64
+		totalLimit int64
+		zipBytes   []byte
+		absent     string
+		wantErr    string
+	}{
+		{
+			name:       "entry_exceeds_limit",
+			entryLimit: 16,
+			totalLimit: 64,
+			zipBytes:   buildTestZipBytes(t, []zipEntrySpec{{name: "sub/big", content: bytes.Repeat([]byte("a"), 17)}}),
+			absent:     "sub/big",
+			wantErr:    "exceeds allowed limit 16 bytes",
+		},
+		{
+			name:       "total_exceeds_limit",
+			entryLimit: 16,
+			totalLimit: 20,
+			zipBytes: buildTestZipBytes(t, []zipEntrySpec{
+				{name: "sub/first", content: bytes.Repeat([]byte("a"), 12)},
+				{name: "sub/second", content: bytes.Repeat([]byte("b"), 12)},
+			}),
+			absent:  "sub/first",
+			wantErr: "exceeds allowed limit 8 bytes",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			destDir, root := openTempZipRoot(t)
+			err := extractZip(bytes.NewReader(tc.zipBytes), int64(len(tc.zipBytes)), root, tc.entryLimit, tc.totalLimit)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("extractZip(%s) error = %v, want substring %q", tc.name, err, tc.wantErr)
+			}
+			if _, statErr := os.Stat(filepath.Join(destDir, filepath.FromSlash(tc.absent))); !errors.Is(statErr, os.ErrNotExist) {
+				t.Errorf("extractZip(%s) left file %q on disk (stat err: %v)", tc.name, tc.absent, statErr)
+			}
+		})
+	}
+
+	// Spoofed UncompressedSize64 triggers zip.ErrFormat during copy and removes the partial file.
+	raw := buildTestZipBytes(t, []zipEntrySpec{{name: "sub/bomb", content: bytes.Repeat([]byte("z"), 32), method: zip.Deflate}})
+	patched := bytes.Clone(raw)
+	localIdx := bytes.Index(patched, []byte{0x50, 0x4b, 0x03, 0x04})
+	centralIdx := bytes.Index(patched, []byte{0x50, 0x4b, 0x01, 0x02})
+	binary.LittleEndian.PutUint32(patched[localIdx+22:localIdx+26], 1)
+	binary.LittleEndian.PutUint32(patched[centralIdx+24:centralIdx+28], 1)
+	bombDir, bombRoot := openTempZipRoot(t)
+	if err := extractZip(bytes.NewReader(patched), int64(len(patched)), bombRoot, 16, 64); !errors.Is(err, zip.ErrFormat) {
+		t.Errorf("extractZip(spoofed) error = %v, want %v", err, zip.ErrFormat)
+	}
+	if _, statErr := os.Stat(filepath.Join(bombDir, "sub", "bomb")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("extractZip(spoofed) left partial file on disk (stat err: %v)", statErr)
+	}
+
+	// Stream exceeding remaining limit cleans up the partial file on disk.
+	streamZip := buildTestZipBytes(t, []zipEntrySpec{{name: "sub/data", content: bytes.Repeat([]byte("x"), 20)}})
+	zr, err := zip.NewReader(bytes.NewReader(streamZip), int64(len(streamZip)))
+	if err != nil {
+		t.Fatalf("zip.NewReader failed: %v", err)
+	}
+	streamDir, streamRoot := openTempZipRoot(t)
+	if _, err := extractZipFile(streamRoot, zr.File[0], filepath.FromSlash("sub/data"), 64, 10); err == nil || !strings.Contains(err.Error(), "exceeded allowed unpacked size limit of 10 bytes") {
+		t.Errorf("extractZipFile error = %v, want size limit error", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(streamDir, "sub", "data")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("extractZipFile left partial file on disk (stat err: %v)", statErr)
 	}
 }
