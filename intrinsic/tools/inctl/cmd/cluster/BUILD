@@ -28,6 +28,7 @@ go_library(
         "mode.go",
         "poweroff.go",
         "reboot.go",
+        "syslog.go",
         "upgrade.go",
         "ups.go",
     ],
