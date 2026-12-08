@@ -45,8 +45,8 @@ go_library(
     importpath = "intrinsic/assets/baseclientutils",
     visibility = ["//intrinsic:internal_api_users"],
     deps = [
+        "//intrinsic/stats/go:telemetry",
         "@com_github_pkg_errors//:go_default_library",
-        "@io_opencensus_go//plugin/ocgrpc:go_default_library",
         "@org_golang_google_grpc//:go_default_library",
         "@org_golang_google_grpc//credentials:go_default_library",
         "@org_golang_google_grpc//credentials/insecure:go_default_library",
