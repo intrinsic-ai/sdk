@@ -104,7 +104,6 @@ py_library(
         "//intrinsic/perception/proto/v1:camera_config_service_py_pb2",
         "//intrinsic/perception/proto/v1:camera_config_service_py_pb2_grpc",
         "//intrinsic/perception/proto/v1:settings_py_pb2",
-        "//intrinsic/resources/client:resource_registry_client",
         "//intrinsic/resources/proto:resource_handle_py_pb2",
         "//intrinsic/skills/proto:equipment_py_pb2",
         "//intrinsic/skills/python:skill_interface",
