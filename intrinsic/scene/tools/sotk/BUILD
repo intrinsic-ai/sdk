@@ -25,17 +25,20 @@ cc_library(
     hdrs = ["sotk_io.h"],
     copts = ["-fexceptions"],
     features = ["-use_header_modules"],
-    implementation_deps = ["@cli11"],
     deps = [
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/scene/scene_object:scene_object_pbtxt",
         "//intrinsic/scene/validate:scene_object_validation",
-        "//intrinsic/util/proto:get_text_proto",
         "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/container:flat_hash_set",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@cli11",
         "@com_google_protobuf//:protobuf",
     ],
 )
@@ -62,6 +65,7 @@ cc_library(
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/strings:string_view",
         "@cli11",
+        "@com_google_protobuf//:protobuf",
     ],
 )
 
@@ -82,7 +86,9 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
         "@cli11",
+        "@com_google_protobuf//:protobuf",
     ],
 )
 
