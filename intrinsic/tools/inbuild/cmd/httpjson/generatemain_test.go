@@ -56,6 +56,8 @@ func TestGenerateDeprecated(t *testing.T) {
 	wantMainLines := []string{
 		`	pb0 "foo/bar/service_go_proto"`,
 		`	"intrinsic/httpjson/cachecontrol"`,
+		`	anyRes, err := any.NewAnyResolver(ingressAddress)`,
+		`	iaRes, err := any.NewInstalledAssetsResolver(ingressAddress)`,
 		`	server := cachecontrol.NoCacheHeaders(http.NewCrossOriginProtection().Handler(mux))`,
 	}
 	for _, wantMainLine := range wantMainLines {
@@ -96,6 +98,82 @@ func TestGenerateMultiService(t *testing.T) {
 	}
 	if !strings.Contains(string(content), wantMainLine2) {
 		t.Errorf("main.go missing expected line: %s", wantMainLine2)
+	}
+	if !strings.Contains(string(content), `	iaRes, err := any.NewInstalledAssetsResolver(ingressAddress)`) {
+		t.Errorf("main.go missing expected NewInstalledAssetsResolver call. Have content: \n%s", string(content))
+	}
+}
+
+func TestGenerateInstalledAssetsResolverFlag(t *testing.T) {
+	installedAssetsWantLines := []string{
+		`	anyRes, err := any.NewAnyResolver(ingressAddress)`,
+		`	iaRes, err := any.NewInstalledAssetsResolver(ingressAddress)`,
+		`	iaRes.StartBackgroundRefresh(ctx)`,
+		`	defer iaRes.Close()`,
+		`	resolver := any.NewGreedyResolver([]any.Resolver{anyRes, iaRes})`,
+	}
+
+	tests := []struct {
+		name          string
+		extraArgs     []string
+		wantLines     []string
+		unwantedLines []string
+	}{
+		{
+			name:          "DefaultTrue",
+			extraArgs:     nil,
+			wantLines:     installedAssetsWantLines,
+			unwantedLines: []string{`	resolver, err := any.NewAnyResolver(ingressAddress)`},
+		},
+		{
+			name:          "ExplicitFalse",
+			extraArgs:     []string{"--incompatible_use_installed_assets_resolver=false"},
+			wantLines:     []string{`	resolver, err := any.NewAnyResolver(ingressAddress)`},
+			unwantedLines: []string{`any.NewInstalledAssetsResolver`, `any.NewGreedyResolver`},
+		},
+		{
+			name:          "ExplicitTrue",
+			extraArgs:     []string{"--incompatible_use_installed_assets_resolver=true"},
+			wantLines:     installedAssetsWantLines,
+			unwantedLines: []string{`	resolver, err := any.NewAnyResolver(ingressAddress)`},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			outputPath := filepath.Join(tmpDir, "main.go")
+
+			resetGenerateCommand()
+			t.Cleanup(resetGenerateCommand)
+
+			args := append([]string{
+				"--http_service", "foo.bar.Baz:foo/bar/service_go_proto",
+				"--openapi_path", testio.MustResolveRlocation(t, openapiPath),
+				"--output", outputPath,
+			}, tc.extraArgs...)
+
+			GenerateMainCmd.SetArgs(args)
+
+			if err := GenerateMainCmd.Execute(); err != nil {
+				t.Fatalf("GenerateMainCmd.Execute() failed: %v", err)
+			}
+
+			content, err := os.ReadFile(outputPath)
+			if err != nil {
+				t.Fatalf("os.ReadFile(%q) failed: %v", outputPath, err)
+			}
+			for _, wantLine := range tc.wantLines {
+				if !strings.Contains(string(content), wantLine) {
+					t.Errorf("main.go missing expected line %q. Have content:\n%s", wantLine, string(content))
+				}
+			}
+			for _, unwantedLine := range tc.unwantedLines {
+				if strings.Contains(string(content), unwantedLine) {
+					t.Errorf("main.go contains unwanted line %q. Have content:\n%s", unwantedLine, string(content))
+				}
+			}
+		})
 	}
 }
 

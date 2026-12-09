@@ -32,8 +32,8 @@ that message.
 
 ## AnyResolver (public)
 
-`AnyResolver` resolves `type_url` to message types using a combination of other
-resolvers.
+`AnyResolver` resolves `type_url` to message types using `ProtoRegistryResolver`
+and `protoregistry.GlobalTypes`.
 
 ## GreedyResolver (private)
 
@@ -46,6 +46,10 @@ first resolver that can resolve the type.
 ProtoRegistry service if the `type_url` begins with `type.intrinsic.ai/`.
 
 ## InstalledAssetsResolver (private)
+
+> **Deprecated in `intrinsic_http_image`:** Using `InstalledAssetsResolver` in
+> `intrinsic_http_image` is deprecated and will be removed in a future release.
+> Going forward, `InstalledAssetsResolver` is only used by `http-gateway`.
 
 The `InstalledAssetsResolver` resolves `type_url` to message types using
 isolated file descriptor sets from all installed assets. The behavior is

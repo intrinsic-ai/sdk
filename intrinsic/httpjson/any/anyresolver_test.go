@@ -15,6 +15,7 @@
 package any
 
 import (
+	"errors"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -27,10 +28,16 @@ func TestImplementsResolver(t *testing.T) {
 	mo.Resolver = (*AnyResolver)(nil)
 }
 
+func TestAnyResolver_EmptyAddress(t *testing.T) {
+	if _, err := NewAnyResolver(""); err == nil {
+		t.Error("NewAnyResolver(\"\") expected error, got nil")
+	}
+}
+
 func TestAnyResolver_FindMessageByURL(t *testing.T) {
 	fakeServerURL := MustMakeFakeServer(t)
 
-	resolver, err := NewAnyResolver(fakeServerURL, fakeServerURL)
+	resolver, err := NewAnyResolver(fakeServerURL)
 	if err != nil {
 		t.Fatalf("Failed to create resolver: %v", err)
 	}
@@ -62,8 +69,50 @@ func TestAnyResolver_FindMessageByURL(t *testing.T) {
 	}
 }
 
+func TestAnyResolver_FindMessageByName(t *testing.T) {
+	resolver, err := NewAnyResolver("localhost:0")
+	if err != nil {
+		t.Fatalf("Failed to create resolver: %v", err)
+	}
+
+	tests := []struct {
+		name        string
+		messageName protoreflect.FullName
+		wantMessage bool
+		wantErr     error
+	}{
+		{
+			name:        "Found",
+			messageName: "google.protobuf.Any",
+			wantMessage: true,
+			wantErr:     nil,
+		},
+		{
+			name:        "NotFound",
+			messageName: "some.nonexistent.Message",
+			wantMessage: false,
+			wantErr:     protoregistry.NotFound,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mt, err := resolver.FindMessageByName(tc.messageName)
+			if (mt != nil) != tc.wantMessage {
+				t.Errorf("FindMessageByName(%q) got message type %v, want message type: %v", tc.messageName, mt != nil, tc.wantMessage)
+			}
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("FindMessageByName(%q) got error %v, want error %v", tc.messageName, err, tc.wantErr)
+			}
+			if tc.wantMessage && mt != nil && mt.Descriptor().FullName() != tc.messageName {
+				t.Errorf("FindMessageByName(%q) got %q, want %q", tc.messageName, mt.Descriptor().FullName(), tc.messageName)
+			}
+		})
+	}
+}
+
 func TestAnyResolver_FindExtensionByName(t *testing.T) {
-	resolver, err := NewAnyResolver("localhost:0", "localhost:0")
+	resolver, err := NewAnyResolver("localhost:0")
 	if err != nil {
 		t.Fatalf("Failed to create resolver: %v", err)
 	}
@@ -105,7 +154,7 @@ func TestAnyResolver_FindExtensionByName(t *testing.T) {
 }
 
 func TestAnyResolver_FindExtensionByNumber(t *testing.T) {
-	resolver, err := NewAnyResolver("localhost:0", "localhost:0")
+	resolver, err := NewAnyResolver("localhost:0")
 	if err != nil {
 		t.Fatalf("Failed to create resolver: %v", err)
 	}
