@@ -33,50 +33,60 @@ export function exhaustMapBuffer<T, R>(
   return (source) =>
     new Observable((destination) => {
       let innerSubscription: Subscription | null = null;
+      let isActive = false;
       let isComplete = false;
-      let hasValue = false;
-      let lastValue: T | null = null;
+      let buffered: {readonly value: T} | undefined = undefined;
 
       const projectAndSubscribe = (value: T) => {
-        innerSubscription = from(project(value)).subscribe({
-          next(value) {
-            destination.next(value);
+        isActive = true;
+        let currentSub: Subscription | null = null;
+        currentSub = from(project(value)).subscribe({
+          next(innerValue) {
+            destination.next(innerValue);
           },
-          error(e) {
-            destination.error(e);
+          error(error) {
+            isActive = false;
+            buffered = undefined;
+            innerSubscription = null;
+            destination.error(error);
           },
           complete() {
-            innerSubscription?.unsubscribe();
-            if (hasValue) {
-              hasValue = false;
-              const value = lastValue as T;
-              lastValue = null;
-              projectAndSubscribe(value);
+            currentSub?.unsubscribe();
+            innerSubscription = null;
+            if (buffered !== undefined) {
+              const nextValue = buffered.value;
+              buffered = undefined;
+              projectAndSubscribe(nextValue);
             } else {
-              innerSubscription = null;
+              isActive = false;
               if (isComplete) {
                 destination.complete();
               }
             }
           },
         });
+        // Only retain the inner subscription if it did not already complete
+        // synchronously during `subscribe`.
+        if (isActive && innerSubscription === null) {
+          innerSubscription = currentSub;
+        }
       };
 
       const subscription = source.subscribe({
         next(outerValue) {
-          if (!innerSubscription) {
+          if (!isActive) {
             projectAndSubscribe(outerValue);
           } else {
-            hasValue = true;
-            lastValue = outerValue;
+            buffered = {value: outerValue};
           }
         },
-        error(e) {
-          destination.error(e);
+        error(error) {
+          buffered = undefined;
+          destination.error(error);
         },
         complete() {
           isComplete = true;
-          if (!innerSubscription) {
+          if (!isActive) {
             destination.complete();
           }
         },
@@ -85,8 +95,11 @@ export function exhaustMapBuffer<T, R>(
       // Finalization logic that is called when the source is unsubscribed,
       // completed or throws an error.
       return () => {
+        isActive = false;
+        buffered = undefined;
         subscription.unsubscribe();
         innerSubscription?.unsubscribe();
+        innerSubscription = null;
       };
     });
 }
