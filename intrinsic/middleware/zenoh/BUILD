@@ -47,6 +47,7 @@ cc_library(
     ],
     deps = [
         "//intrinsic/middleware:imw_interface",
+        "//intrinsic/middleware/buffers:mutable_buffer",
         "@abseil-cpp//absl/base:core_headers",
         "@abseil-cpp//absl/base:no_destructor",
         "@abseil-cpp//absl/cleanup",
