@@ -377,8 +377,10 @@ py_test(
     srcs = ["proto_building_external_test.py"],
     deps = [
         ":proto_building",
+        "//intrinsic/assets/proto:id_py_pb2",
         "//intrinsic/executive/proto:proto_builder_py_pb2",
         "//intrinsic/solutions/testing:compare",
+        "//intrinsic/util/status:extended_status_py_pb2",
         "@com_google_absl_py//absl/testing:absltest",
         "@com_google_protobuf//:protobuf_python",
     ],
