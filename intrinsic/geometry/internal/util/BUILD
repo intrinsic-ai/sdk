@@ -92,3 +92,20 @@ cc_library(
         "@or_tools//ortools/base:path",
     ],
 )
+
+cc_library(
+    name = "timeout_predicate",
+    srcs = ["timeout_predicate.cc"],
+    hdrs = ["timeout_predicate.h"],
+    deps = [
+        "//intrinsic/marshal:riegeli_coder",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/time",
+        "@com_google_riegeli//riegeli/records:record_reader",
+        "@com_google_riegeli//riegeli/records:record_writer",
+    ],
+)
