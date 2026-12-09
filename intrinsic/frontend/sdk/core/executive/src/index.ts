@@ -13,6 +13,10 @@
 // limitations under the License.
 
 export {
+  type BehaviorTreeElement,
+  findElementByPath,
+} from './behavior_tree_lookup';
+export {
   type BehaviorTreeVisitor,
   type VisitBehaviorTree,
   type VisitCondition,

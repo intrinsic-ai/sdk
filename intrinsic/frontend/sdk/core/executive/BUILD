@@ -21,6 +21,7 @@ package(default_visibility = ["//visibility:public"])
 ts_project(
     name = "lib",
     srcs = [
+        "src/behavior_tree_lookup.ts",
         "src/behavior_tree_visitor.ts",
         "src/client.ts",
         "src/errors.ts",
