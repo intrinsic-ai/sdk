@@ -15,17 +15,6 @@
 load("//bazel:go_macros.bzl", "go_library", "go_test")
 
 go_library(
-    name = "gzffile",
-    srcs = ["gzffile.go"],
-    importpath = "intrinsic/scene/util/go/gzffile",
-    visibility = ["//intrinsic/assets/scene_objects:__pkg__"],
-    deps = [
-        "//intrinsic/scene/proto/v1:scene_object_go_proto",
-        "@org_golang_google_protobuf//proto",
-    ],
-)
-
-go_library(
     name = "sceneobjectdirectory",
     srcs = ["sceneobjectdirectory.go"],
     importpath = "intrinsic/scene/util/go/sceneobjectdirectory",

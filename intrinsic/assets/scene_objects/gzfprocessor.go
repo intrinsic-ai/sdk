@@ -25,7 +25,7 @@ import (
 
 	"intrinsic/assets/referenceddata"
 	"intrinsic/assets/throttle"
-	"intrinsic/scene/util/go/gzffile"
+	"intrinsic/scene/gzfile/gzffile"
 
 	log "github.com/golang/glog"
 	"google.golang.org/protobuf/proto"
