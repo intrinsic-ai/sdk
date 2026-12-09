@@ -91,6 +91,15 @@ TEST(ZenohHandleTest, EncodingFunctionPointersAreNonNull) {
   EXPECT_NE(zenoh.imw_set_with_encoding_and_deleter, nullptr);
 }
 
+TEST(ZenohHandleTest, ShmProviderFunctionPointersAreBound) {
+  const ZenohHandle& zenoh = Zenoh();
+  EXPECT_EQ(zenoh.imw_is_shm_enabled, &::intrinsic::imw_is_shm_enabled);
+  EXPECT_EQ(zenoh.imw_create_shm_provider,
+            &::intrinsic::imw_create_shm_provider);
+  EXPECT_EQ(zenoh.imw_destroy_shm_provider,
+            &::intrinsic::imw_destroy_shm_provider);
+}
+
 TEST(ZenohHandleTest, ZenohStaticMessageCallbackDispatchesAllFields) {
   CapturedMessage captured;
   imw_message_callback_functor_t functor = captured.MakeFunctor();
