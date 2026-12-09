@@ -32,7 +32,6 @@ import (
 	log "github.com/golang/glog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -85,7 +84,7 @@ func main() {
 	}
 	log.InfoContextf(ctx, "Server is now listening at %q", address)
 
-	daConn, daClientCtx, err := utils.Connect(
+	daConn, err := utils.Connect(
 		ctx,
 		serviceConfig.GetIntrinsicRuntime(),
 		fmt.Sprintf("%s%s", interfaceutils.GRPCURIPrefix, dagrpcpb.DataAssets_ServiceDesc.ServiceName),
@@ -97,7 +96,7 @@ func main() {
 	defer daConn.Close() // Close the connection on exit
 	daClient := dagrpcpb.NewDataAssetsClient(daConn)
 
-	manager := newServiceManager(daClientCtx, serviceConfig, daClient)
+	manager := newServiceManager(ctx, serviceConfig, daClient)
 
 	grpcServer := grpc.NewServer()
 	dsgrpcpb.RegisterDeviceServiceServer(grpcServer, manager)
@@ -116,8 +115,6 @@ type serviceManager struct {
 	dsgrpcpb.UnimplementedDeviceServiceServer
 	ssgrpcpb.UnimplementedServiceStateServer
 
-	// Outgoing gRPC metadata for DataAssets client calls.
-	daClientMD    metadata.MD
 	config        *dscpb.DeviceServiceConfig
 	daClient      dagrpcpb.DataAssetsClient
 	deviceService *deviceservice.DeviceService
@@ -127,10 +124,7 @@ type serviceManager struct {
 }
 
 // newServiceManager creates a new serviceManager.
-//
-// ctx must be populated with the outgoing gRPC metadata headers required by daClient.
 func newServiceManager(ctx context.Context, config *dscpb.DeviceServiceConfig, daClient dagrpcpb.DataAssetsClient) *serviceManager {
-	daClientMD, _ := metadata.FromOutgoingContext(ctx)
 	if config == nil || daClient == nil {
 		state := &sspb.SelfState{
 			StateCode: sspb.SelfState_STATE_CODE_ERROR,
@@ -140,10 +134,9 @@ func newServiceManager(ctx context.Context, config *dscpb.DeviceServiceConfig, d
 			},
 		}
 		return &serviceManager{
-			daClientMD: daClientMD,
-			config:     config,
-			daClient:   daClient,
-			state:      state,
+			config:   config,
+			daClient: daClient,
+			state:    state,
 		}
 	}
 
@@ -158,14 +151,12 @@ func newServiceManager(ctx context.Context, config *dscpb.DeviceServiceConfig, d
 			},
 		}
 		return &serviceManager{
-			daClientMD: daClientMD,
-			config:     config,
-			daClient:   daClient,
-			state:      state,
+			config:   config,
+			daClient: daClient,
+			state:    state,
 		}
 	}
 	return &serviceManager{
-		daClientMD:    daClientMD,
 		config:        config,
 		daClient:      daClient,
 		deviceService: ds,
@@ -203,11 +194,7 @@ func (m *serviceManager) Enable(ctx context.Context, req *sspb.EnableRequest) (*
 		return &sspb.EnableResponse{}, nil
 	}
 
-	callCtx := ctx
-	if m.daClientMD != nil {
-		callCtx = metadata.NewOutgoingContext(ctx, m.daClientMD)
-	}
-	ds, err := deviceservice.NewDeviceService(callCtx, m.config, m.daClient)
+	ds, err := deviceservice.NewDeviceService(ctx, m.config, m.daClient)
 	if err != nil {
 		m.state = &sspb.SelfState{
 			StateCode: sspb.SelfState_STATE_CODE_ERROR,

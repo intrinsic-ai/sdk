@@ -202,7 +202,7 @@ func TestConnect(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.desc, func(t *testing.T) {
-			conn, ctx, err := Connect(context.Background(), tc.dep, tc.iface, tc.dialOpts...)
+			conn, err := Connect(t.Context(), tc.dep, tc.iface, tc.dialOpts...)
 			if tc.wantErrorType != nil || tc.wantError != "" {
 				if err == nil {
 					t.Errorf("Connect() returned no error, want error (%q, %q)", tc.wantErrorType, tc.wantError)
@@ -217,7 +217,7 @@ func TestConnect(t *testing.T) {
 				defer conn.Close()
 
 				client := tsgrpcpb.NewTestServiceClient(conn)
-				response, err := client.Test(ctx, &tspb.TestRequest{})
+				response, err := client.Test(t.Context(), &tspb.TestRequest{})
 				if err != nil {
 					t.Fatalf("Test() returned an unexpected error: %v", err)
 				}
