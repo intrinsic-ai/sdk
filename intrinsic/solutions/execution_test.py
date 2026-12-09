@@ -20,6 +20,7 @@ from absl.testing import absltest
 from absl.testing import parameterized
 from google.longrunning import operations_pb2
 from google.protobuf import any_pb2
+from google.protobuf import empty_pb2
 from google.protobuf import text_format
 import grpc
 
@@ -1907,8 +1908,8 @@ class ExecutiveTest(parameterized.TestCase):
 
     self._blackboard_stub.GetBlackboardValue.return_value = response
 
-    test_value = blackboard_value.BlackboardValue(
-        {}, 'foo', test_skill_params_pb2.TestMessage, None
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        test_skill_params_pb2.TestMessage, 'foo'
     )
     self.assertEqual(self._executive.get_value(test_value), value)
     self._blackboard_stub.GetBlackboardValue.assert_called_once_with(
@@ -1927,7 +1928,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.UNAVAILABLE
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     with self.assertRaises(_GrpcError) as context:
       self._executive.get_value(test_value)
 
@@ -1949,7 +1952,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.UNKNOWN
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     with self.assertRaises(_GrpcError):
       self._executive.get_value(test_value)
     self._blackboard_stub.GetBlackboardValue.assert_called_once_with(
@@ -1975,12 +1980,8 @@ class ExecutiveTest(parameterized.TestCase):
 
     self._blackboard_stub.GetBlackboardValue.return_value = response
 
-    test_value = blackboard_value.BlackboardValue(
-        {},
-        'process',
-        test_skill_params_pb2.TestMessage,
-        None,
-        scope='some_scope',
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        test_skill_params_pb2.TestMessage, 'process', scope='some_scope'
     )
     self.assertEqual(self._executive.get_value(test_value), value)
     self._blackboard_stub.GetBlackboardValue.assert_called_once_with(
@@ -1999,7 +2000,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.NOT_FOUND
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'unknown_key', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'unknown_key'
+    )
     with self.assertRaises(solutions_errors.NotFoundError):
       self._executive.get_value(test_value)
     self._blackboard_stub.GetBlackboardValue.assert_called_once_with(
@@ -2025,7 +2028,9 @@ class ExecutiveTest(parameterized.TestCase):
     )
     self._blackboard_stub.ListBlackboardValues.return_value = response
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     self.assertEqual(self._executive.is_value_available(test_value), True)
 
     self._blackboard_stub.ListBlackboardValues.assert_called_once_with(
@@ -2051,8 +2056,8 @@ class ExecutiveTest(parameterized.TestCase):
     )
     self._blackboard_stub.ListBlackboardValues.return_value = response
 
-    test_value = blackboard_value.BlackboardValue(
-        {}, 'foo', None, None, scope='some_scope'
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo', scope='some_scope'
     )
     self.assertEqual(self._executive.is_value_available(test_value), True)
 
@@ -2079,7 +2084,9 @@ class ExecutiveTest(parameterized.TestCase):
     )
     self._blackboard_stub.ListBlackboardValues.return_value = response
 
-    test_value = blackboard_value.BlackboardValue({}, 'bar', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'bar'
+    )
     self.assertEqual(self._executive.is_value_available(test_value), False)
     self._blackboard_stub.ListBlackboardValues.assert_called_once_with(
         blackboard_service_pb2.ListBlackboardValuesRequest(
@@ -2097,7 +2104,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.UNAVAILABLE
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     with self.assertRaises(_GrpcError) as context:
       self._executive.is_value_available(test_value)
     self.assertEqual(context.exception.code(), grpc.StatusCode.UNAVAILABLE)
@@ -2119,7 +2128,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.UNKNOWN
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     with self.assertRaises(_GrpcError):
       self._executive.is_value_available(test_value)
     self._blackboard_stub.ListBlackboardValues.assert_called_once_with(
@@ -2150,7 +2161,9 @@ class ExecutiveTest(parameterized.TestCase):
         value_added,
     ]
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     self._executive.await_value(test_value)
 
     self._blackboard_stub.ListBlackboardValues.assert_called_with(
@@ -2181,8 +2194,8 @@ class ExecutiveTest(parameterized.TestCase):
         value_added,
     ]
 
-    test_value = blackboard_value.BlackboardValue(
-        {}, 'foo', None, None, scope='some_scope'
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo', scope='some_scope'
     )
     self._executive.await_value(test_value)
 
@@ -2202,7 +2215,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.UNAVAILABLE
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     with self.assertRaises(_GrpcError) as context:
       self._executive.await_value(test_value)
     self.assertEqual(context.exception.code(), grpc.StatusCode.UNAVAILABLE)
@@ -2224,7 +2239,9 @@ class ExecutiveTest(parameterized.TestCase):
         grpc.StatusCode.UNKNOWN
     )
 
-    test_value = blackboard_value.BlackboardValue({}, 'foo', None, None)
+    test_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'foo'
+    )
     with self.assertRaises(_GrpcError):
       self._executive.await_value(test_value)
     self._blackboard_stub.ListBlackboardValues.assert_called_once_with(

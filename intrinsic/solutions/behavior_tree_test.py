@@ -26,6 +26,7 @@ from cel.expr import syntax_pb2
 from google.protobuf import any_pb2
 from google.protobuf import descriptor
 from google.protobuf import descriptor_pb2
+from google.protobuf import empty_pb2
 from google.protobuf import text_format
 
 from intrinsic.assets import id_utils
@@ -602,11 +603,8 @@ class BehaviorTreeMadeParametrizableTest(parameterized.TestCase):
     self.assertEqual(str(tree.return_value_expression), 'my_cel_expr')
 
     # Test setting with BlackboardValue
-    bb_val = blackboard_value.BlackboardValue(
-        fields={},
-        name='my_bb_val',
-        toplevel_value_type=None,
-        parent=None,
+    bb_val = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'my_bb_val'
     )
     tree.return_value_expression = bb_val
     self.assertIsInstance(tree.return_value_expression, cel.CelExpression)
@@ -3190,7 +3188,9 @@ class BehaviorTreeTaskTest(absltest.TestCase):
     self.assertEqual(node.node_type, 'task')
 
   def test_result_with_action(self):
-    bb_value = blackboard_value.BlackboardValue({}, 'bar', None, None)
+    bb_value = blackboard_value.BlackboardValue.create_toplevel_value(
+        empty_pb2.Empty, 'bar'
+    )
     action = mock.MagicMock(spec=actions.ActionBase)
     action.result = bb_value
     node = bt.Task(action)
@@ -6104,14 +6104,16 @@ class BehaviorTreeDataTest(parameterized.TestCase):
         blackboard_key='bbfoo',
     )
     select_args = {
-        query_field: blackboard_value.BlackboardValue({}, 'bar', None, None)
+        query_field: blackboard_value.BlackboardValue.create_toplevel_value(
+            empty_pb2.Empty, 'bar'
+        )
     }
     world_query = (
         bt.WorldQuery()
         .select(**select_args)
         .filter(
-            name_regex=blackboard_value.BlackboardValue(
-                {}, 'name_key', None, None
+            name_regex=blackboard_value.BlackboardValue.create_toplevel_value(
+                empty_pb2.Empty, 'name_key'
             )
         )
         .order(

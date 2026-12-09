@@ -22,6 +22,7 @@ from absl.testing import absltest
 from absl.testing import parameterized
 from google.protobuf import any_pb2
 from google.protobuf import descriptor_pb2
+from google.protobuf import empty_pb2
 from google.protobuf import text_format
 import grpc
 from python.runfiles import runfiles
@@ -718,8 +719,10 @@ class SkillsTest(parameterized.TestCase):
 
   @parameterized.parameters(
       {
-          'value_specification': blackboard_value.BlackboardValue(
-              {}, 'test', None, None
+          'value_specification': (
+              blackboard_value.BlackboardValue.create_toplevel_value(
+                  empty_pb2.Empty, 'test'
+              )
           )
       },
       {'value_specification': cel.CelExpression('test')},
@@ -760,8 +763,10 @@ class SkillsTest(parameterized.TestCase):
 
   @parameterized.parameters(
       {
-          'value_specification': blackboard_value.BlackboardValue(
-              {}, 'test', None, None
+          'value_specification': (
+              blackboard_value.BlackboardValue.create_toplevel_value(
+                  empty_pb2.Empty, 'test'
+              )
           )
       },
       {'value_specification': cel.CelExpression('test')},
@@ -919,8 +924,10 @@ class SkillsTest(parameterized.TestCase):
 
   @parameterized.parameters(
       {
-          'value_specification': blackboard_value.BlackboardValue(
-              {}, 'test', None, None
+          'value_specification': (
+              blackboard_value.BlackboardValue.create_toplevel_value(
+                  empty_pb2.Empty, 'test'
+              )
           )
       },
       {'value_specification': cel.CelExpression('test')},
@@ -1117,7 +1124,9 @@ class SkillsTest(parameterized.TestCase):
     ):
       skills.ai.intrinsic.my_skill(
           string_int32_map={
-              'foo': blackboard_value.BlackboardValue({}, 'test', None, None),
+              'foo': blackboard_value.BlackboardValue.create_toplevel_value(
+                  empty_pb2.Empty, 'test'
+              ),
           }
       )
 
@@ -1150,8 +1159,10 @@ class SkillsTest(parameterized.TestCase):
           also_not_a_field=42,
       )
 
-    blackboard_test_value = blackboard_value.BlackboardValue(
-        {}, 'test', None, None
+    blackboard_test_value = (
+        blackboard_value.BlackboardValue.create_toplevel_value(
+            empty_pb2.Empty, 'test'
+        )
     )
     # Assigning blackboard value to unknown field should fail
     with self.assertRaisesRegex(KeyError, 'not_a_field.*do not exist'):
@@ -2836,17 +2847,21 @@ Fields:
             my_double=2.0,
             my_float=-1.8,
             my_int32=5,
-            my_int64=blackboard_value.BlackboardValue(
-                {}, 'my_int64', None, None
+            my_int64=blackboard_value.BlackboardValue.create_toplevel_value(
+                empty_pb2.Empty, 'my_int64'
             ),
             my_uint32=11,
             my_uint64=cel.CelExpression('my_uint64'),
             my_bool=True,
             my_string='bar',
             repeated_submessages=[
-                blackboard_value.BlackboardValue({}, 'test', None, None),
+                blackboard_value.BlackboardValue.create_toplevel_value(
+                    empty_pb2.Empty, 'test'
+                ),
                 test_skill_params_pb2.SubMessage(name='foo'),
-                blackboard_value.BlackboardValue({}, 'bar', None, None),
+                blackboard_value.BlackboardValue.create_toplevel_value(
+                    empty_pb2.Empty, 'bar'
+                ),
                 cel.CelExpression('fax'),
             ],
         )
@@ -2898,17 +2913,23 @@ Fields:
     test_message_wrapper.my_double = 2.0
     test_message_wrapper.my_float = -1.8
     test_message_wrapper.my_int32 = 5
-    test_message_wrapper.my_int64 = blackboard_value.BlackboardValue(
-        {}, 'my_int64', None, None
+    test_message_wrapper.my_int64 = (
+        blackboard_value.BlackboardValue.create_toplevel_value(
+            empty_pb2.Empty, 'my_int64'
+        )
     )
     test_message_wrapper.my_uint32 = 11
     test_message_wrapper.my_uint64 = cel.CelExpression('my_uint64')
     test_message_wrapper.my_bool = True
     test_message_wrapper.my_string = 'bar'
     test_message_wrapper.repeated_submessages = [
-        blackboard_value.BlackboardValue({}, 'test', None, None),
+        blackboard_value.BlackboardValue.create_toplevel_value(
+            empty_pb2.Empty, 'test'
+        ),
         test_skill_params_pb2.SubMessage(name='foo'),
-        blackboard_value.BlackboardValue({}, 'bar', None, None),
+        blackboard_value.BlackboardValue.create_toplevel_value(
+            empty_pb2.Empty, 'bar'
+        ),
         cel.CelExpression('fax'),
     ]
 
