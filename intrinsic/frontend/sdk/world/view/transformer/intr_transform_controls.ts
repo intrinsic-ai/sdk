@@ -14,12 +14,12 @@
 
 import * as three from 'three';
 
-import * as mathUtils from '../utils/math';
-import * as colors from './colors';
-import {PointerClaim, PointerHandler} from './pointer_router';
-import {IntrEntityNode} from './scene/world_scene_nodes';
-import {createBvhTree} from './shapes/bvh';
-import {createRingGeometry} from './shapes/primitives';
+import * as mathUtils from '../../utils/math';
+import * as colors from '../colors';
+import {PointerClaim, PointerHandler} from '../input/pointer_router';
+import {IntrEntityNode} from '../scene/world_scene_nodes';
+import {createBvhTree} from '../shapes/bvh';
+import {createRingGeometry} from '../shapes/primitives';
 
 /**
  * The space in which the transform controls are operating.

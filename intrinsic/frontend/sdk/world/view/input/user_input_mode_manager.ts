@@ -15,7 +15,7 @@
 import {Injector, runInInjectionContext} from '@angular/core';
 import {Subscription} from 'rxjs';
 
-import {computed, signal} from '../utils/reactivity';
+import {computed, signal} from '../../utils/reactivity';
 import {PointerPriority, PointerRouter} from './pointer_router';
 import {UserInputMode} from './user_input_mode';
 

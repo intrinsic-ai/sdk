@@ -17,9 +17,9 @@ import * as three from 'three';
 
 import {IntrinsicCamera} from './camera';
 import * as colors from './colors';
-import {IntrOrbitControls} from './intr_orbit_controls';
+import {IntrOrbitControls} from './input/intr_orbit_controls';
+import {PointerPriority, PointerRouter} from './input/pointer_router';
 import {createCircleSpriteMaterial} from './materials';
-import {PointerPriority, PointerRouter} from './pointer_router';
 import {
   RendererClient,
   WorldRendererService,

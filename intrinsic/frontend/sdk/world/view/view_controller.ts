@@ -32,15 +32,15 @@ import {
   IntrOrbitControls,
   MotionType,
   PointerButton,
-} from './intr_orbit_controls';
-import {ObjectStateManager} from './object_state_manager';
-import {PickerManager} from './picker_manager';
+} from './input/intr_orbit_controls';
 import {
   PointerClaim,
   PointerHandler,
   PointerPriority,
   PointerRouter,
-} from './pointer_router';
+} from './input/pointer_router';
+import {ObjectStateManager} from './object_state_manager';
+import {PickerManager} from './picker_manager';
 import {
   CAMERA_FAR_PLANE,
   CAMERA_NEAR_PLANE,
@@ -60,7 +60,7 @@ import {IntrFrameNode, IntrRootEntityNode} from './scene/world_scene_nodes';
 import {FrameAxes} from './shapes/frame_axes';
 import {IntrVisualMesh, IntrVisualPoints} from './shapes/intr_visual_shapes';
 import {SceneHelper} from './shapes/scene_helper';
-import {Transformer} from './transformer';
+import {Transformer} from './transformer/transformer';
 import {ViewWidget} from './view_widget';
 import {
   CANVAS_CLASS,

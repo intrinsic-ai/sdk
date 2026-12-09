@@ -15,10 +15,10 @@
 import {Observable, Subject, Subscription} from 'rxjs';
 import * as three from 'three';
 
-import {FrameUpdateCallbackType} from './frame_tracker';
+import {FrameUpdateCallbackType} from '../frame_tracker';
+import {PointerPriority, PointerRouter} from '../input/pointer_router';
+import {WorldScene} from '../scene/world_scene';
 import {IntrTransformControls, TransformSpace} from './intr_transform_controls';
-import {PointerPriority, PointerRouter} from './pointer_router';
-import {WorldScene} from './scene/world_scene';
 import {TransformTarget} from './transform_target';
 
 /**

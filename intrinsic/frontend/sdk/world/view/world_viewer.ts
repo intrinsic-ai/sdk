@@ -28,16 +28,16 @@ import {
   signal,
 } from '../utils/reactivity';
 import type {IntrinsicCamera} from './camera';
+import {UserInputModeManager} from './input/user_input_mode_manager';
 import {ObjectStateManager} from './object_state_manager';
 import {PickerManager} from './picker_manager';
 import {WorldRendererService} from './rendering/world_renderer_service';
-import {RigidObjectTarget} from './rigid_object_target';
 import type {RunOutsideChangeDetection} from './run_outside_change_detection';
 import {WorldScene} from './scene/world_scene';
 import {IntrEntityNode, IntrFrameNode} from './scene/world_scene_nodes';
 import {SceneHelper} from './shapes/scene_helper';
-import type {Transformer} from './transformer';
-import {UserInputModeManager} from './user_input_mode_manager';
+import {RigidObjectTarget} from './transformer/rigid_object_target';
+import type {Transformer} from './transformer/transformer';
 import type {NodePickEvent} from './view_controller';
 import {ViewController} from './view_controller';
 import type {WorldViewerOptions} from './world_viewer_options';
