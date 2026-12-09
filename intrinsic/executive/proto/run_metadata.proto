@@ -58,8 +58,9 @@ message RunMetadata {
   // operation is reset.
   string scene_id = 29;
 
-  // These fields will be initialized when starting a behavior tree (not
-  // immediately when creating it).
+  // These fields are set when the operation is created to
+  // EXECUTION_MODE_NORMAL and SIMULATION_MODE_REALITY, respectively, and are
+  // updated whenever the respective mode is changed.
   ExecutionMode execution_mode = 20;
   SimulationMode simulation_mode = 21;
 
