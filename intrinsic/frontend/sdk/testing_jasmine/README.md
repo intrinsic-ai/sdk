@@ -15,9 +15,10 @@ limitations under the License.
 -->
 # `@intrinsic-ai/testing-jasmine`
 
-Jasmine helpers used by the SDK's internal tests: `useMockClock` and `useAutoTick`, which install a
-mocked Jasmine clock (and `Date`) for the tests of a `describe` block, and `tickAsync`, which
-advances an auto-ticking clock while letting promises settle between timers.
+Jasmine helpers used by the SDK's internal tests. `useMockClock` and `useAutoTick` install a
+mocked Jasmine clock (and `Date`) for the tests of a `describe` block, `tickAsync` advances an
+auto-ticking clock while letting promises settle between timers, and `setupProtoTesting` installs
+protobuf-es custom equality testers and object formatters.
 
 **Published to npm:** never. It's exported with the SDK's source because the SDK's own internal tests
 use it. The test utils here are not published to npm because they are likely not useful to
@@ -25,6 +26,7 @@ third-party users.
 
 ## Dependencies
 
+- **Deps:** `@bufbuild/protobuf`.
 - **Peer deps:** `@types/jasmine`.
 
 ## Subpackages

@@ -27,6 +27,7 @@ ts_project(
     srcs = [
         "clock.ts",
         "index.ts",
+        "proto.ts",
     ],
     declaration = True,
     declaration_map = True,
@@ -35,7 +36,10 @@ ts_project(
     transpiler = "tsc",
     tsconfig = "//intrinsic/frontend/sdk:tsconfig",
     visibility = ["//intrinsic:internal_api_users"],
-    deps = [":node_modules/@types/jasmine"],
+    deps = [
+        ":node_modules/@bufbuild/protobuf",
+        ":node_modules/@types/jasmine",
+    ],
 )
 
 # Linked into other workspace packages (e.g. `"@intrinsic-ai/testing-jasmine":

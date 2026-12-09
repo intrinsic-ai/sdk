@@ -17,3 +17,4 @@
  * packages. This package is private and is not published.
  */
 export * from './clock';
+export * from './proto';

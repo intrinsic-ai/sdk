@@ -71,6 +71,10 @@ importers:
   testing: {}
 
   testing_jasmine:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
     devDependencies:
       '@types/jasmine':
         specifier: 6.0.0
