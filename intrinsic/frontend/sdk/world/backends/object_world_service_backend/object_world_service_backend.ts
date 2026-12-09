@@ -14,6 +14,7 @@
 
 import {create} from '@bufbuild/protobuf';
 import {ReadonlyPose} from '@intrinsic-ai/core/math';
+import {exhaustMapBuffer} from '@intrinsic-ai/rxjs/operators';
 import {createPoll} from '@intrinsic-ai/rxjs/polling';
 import type {Pose as PoseProto} from '@intrinsic-ai/types/math/proto/pose_pb';
 import {SceneObjectInstanceUpdateSchema} from '@intrinsic-ai/types/scene/proto/v1/scene_object_updates_pb';
@@ -29,7 +30,6 @@ import {
   Subject,
   Subscription,
   defer,
-  exhaustMap,
   repeat,
   retry,
   throttleTime,
@@ -196,12 +196,11 @@ export class ObjectWorldServiceBackend implements WorldBackend {
     if (!this.liveUpdates) return;
 
     if (this.worldStreamingSource) {
-      // We subscribe to world state events, but we throttle the updates to less than 60Hz. Deserializing
-      // and updating the world is expensive, so we want to do it as infrequently as possible.
-      // We also use `exhaustMap` which drops events while the current async callback is running. This is
-      // important to prevent a growing backlog of state updates in scenarios where we have poor bandwidth
-      // and each backend call may take a long time to complete. Without it, we end up with a backlog of
-      // calls to get the `World` proto, preventing the app from updating.
+      // Throttle world state events below 60Hz since deserializing and
+      // updating the world is expensive. Buffer at most the latest update via
+      // `exhaustMapBuffer` while the current async update is in flight so slow
+      // links never build a backlog, while ensuring the final structural or
+      // state change is still applied once the in-flight call finishes.
       this.streamingSubscription = this.worldStreamingSource
         .subscribeToWorldState(this.id)
         .pipe(
@@ -209,7 +208,7 @@ export class ObjectWorldServiceBackend implements WorldBackend {
             leading: true,
             trailing: true,
           }),
-          exhaustMap(async (state) => {
+          exhaustMapBuffer(async (state) => {
             await this.updateInternalStateFromWorldStateResponse(state);
           }),
           // If the stream completes or errors, we attempt to retry indefinitely.
