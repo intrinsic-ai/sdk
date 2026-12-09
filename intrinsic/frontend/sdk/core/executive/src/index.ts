@@ -12,5 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+export {
+  type BehaviorTreeVisitor,
+  type VisitBehaviorTree,
+  type VisitCondition,
+  type VisitElement,
+  type VisitElementKind,
+  type VisitNode,
+  isVisitBehaviorTree,
+  isVisitCondition,
+  isVisitNode,
+  visitBehaviorTree,
+} from './behavior_tree_visitor';
 export {ExecutiveClient, type ExecutiveClientOptions} from './client';
 export {ExecutiveError} from './errors';

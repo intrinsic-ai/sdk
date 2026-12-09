@@ -21,6 +21,7 @@ package(default_visibility = ["//visibility:public"])
 ts_project(
     name = "lib",
     srcs = [
+        "src/behavior_tree_visitor.ts",
         "src/client.ts",
         "src/errors.ts",
         "src/index.ts",
@@ -35,6 +36,7 @@ ts_project(
     deps = [
         "//intrinsic/frontend/sdk/core:node_modules/@bufbuild/protobuf",
         "//intrinsic/frontend/sdk/core:node_modules/@intrinsic-ai/types",
+        "//intrinsic/frontend/sdk/core/typescript:lib",
     ],
 )
 
