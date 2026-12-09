@@ -126,9 +126,6 @@ cc_library(
     srcs = ["load_mesh_from_file.cc"],
     hdrs = ["load_mesh_from_file.h"],
     visibility = [
-        "//intrinsic/geometry/benchmarks:__pkg__",
-        "//intrinsic/geometry/internal/distance:__pkg__",
-        "//intrinsic/geometry/internal/legacy/mesh:__pkg__",
         "//intrinsic/geometry/internal/mesh:__pkg__",
         "//intrinsic/geometry/internal/testing:__pkg__",
         "//intrinsic/intrinsic_runtime/intrinsic/geometry/internal/distance_3:__pkg__",
