@@ -25,7 +25,26 @@ DataAssetInfo = provider(
     fields = ["bundle_tar"],
 )
 
+# See //bazel/flags/README.md for the policy that governs
+# incompatible change flags.
+def _intrinsic_data_initializer(incompatible_disallow_exclude_data_from_bundle = None, **_kwargs):
+    # Targets that do not set the attribute follow the flag of the same name.
+    if incompatible_disallow_exclude_data_from_bundle == None:
+        incompatible_disallow_exclude_data_from_bundle = select({
+            Label("//bazel/flags:incompatible_disallow_exclude_data_from_bundle_enabled"): True,
+            "//conditions:default": False,
+        })
+    return {
+        "incompatible_disallow_exclude_data_from_bundle": incompatible_disallow_exclude_data_from_bundle,
+    }
+
 def _intrinsic_data_impl(ctx):
+    if ctx.attr.exclude_data_from_bundle and ctx.attr.incompatible_disallow_exclude_data_from_bundle:
+        fail(("exclude_data_from_bundle is deprecated and will be removed. Bundle data directly by omitting " +
+              "exclude_data_from_bundle. To temporarily allow it, set " +
+              "incompatible_disallow_exclude_data_from_bundle = False on this target or build with --%s=false.") %
+             Label("//bazel/flags:incompatible_disallow_exclude_data_from_bundle"))
+
     inputs = []
     transitive_inputs = []
 
@@ -137,7 +156,17 @@ intrinsic_data = rule(
         "exclude_data_from_bundle": attr.label_list(
             allow_empty = True,
             allow_files = True,
-            doc = "Referenced data files to exclude from the output tar bundle.",
+            doc = "Deprecated: Bundle data directly by omitting this attribute. " +
+                  "Referenced data files to exclude from the output tar bundle. " +
+                  "Requires incompatible_disallow_exclude_data_from_bundle to be False.",
+            mandatory = False,
+        ),
+        "incompatible_disallow_exclude_data_from_bundle": attr.bool(
+            doc = "If True, fails when the deprecated exclude_data_from_bundle attribute is used. " +
+                  "Defaults to the value of the " +
+                  "incompatible_disallow_exclude_data_from_bundle build flag in " +
+                  "//bazel/flags. " +
+                  "See the README.md there for the incompatible changes policy.",
             mandatory = False,
         ),
         "manifest": attr.label(
@@ -160,6 +189,7 @@ intrinsic_data = rule(
         ),
     },
     doc = "Bundles a Data asset into a tar file.",
+    initializer = _intrinsic_data_initializer,
     outputs = {
         "bundle_out": "%{name}.bundle.tar",
     },
