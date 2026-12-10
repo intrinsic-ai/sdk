@@ -29,9 +29,6 @@ from intrinsic.icon.actions import tare_force_torque_sensor_utils
 from intrinsic.icon.actions import trajectory_tracking_action_utils
 from intrinsic.icon.actions import wait_for_settling_utils
 
-# isort: off
-# isort: on
-
 create_wait_for_settling_action = (
     wait_for_settling_utils.create_wait_for_settling_action
 )

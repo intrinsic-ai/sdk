@@ -27,9 +27,6 @@ from intrinsic.icon.actions import wait_for_settling_utils
 
 # isort: off
 # isort: on
-
-# isort: off
-# isort: on
 from intrinsic.icon.proto import joint_space_pb2
 from intrinsic.icon.python import create_action_utils
 
