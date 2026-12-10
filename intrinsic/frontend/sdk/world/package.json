@@ -34,6 +34,10 @@
       "types": "./loaders/basic_asset_depot/index.d.ts",
       "default": "./loaders/basic_asset_depot/index.js"
     },
+    "./math": {
+      "types": "./math/index.d.ts",
+      "default": "./math/index.js"
+    },
     "./model": {
       "types": "./model/index.d.ts",
       "default": "./model/index.js"

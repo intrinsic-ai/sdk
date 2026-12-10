@@ -16,4 +16,3 @@
  * @file Public API of `@intrinsic-ai/core/math`.
  */
 export * from './native_math_extensions';
-export * from './pose';

@@ -50,6 +50,7 @@ npm_package(
         "//intrinsic/frontend/sdk/world/editor:lib",
         "//intrinsic/frontend/sdk/world/loaders:lib",
         "//intrinsic/frontend/sdk/world/loaders/basic_asset_depot:lib",
+        "//intrinsic/frontend/sdk/world/math:lib",
         "//intrinsic/frontend/sdk/world/model:lib",
         "//intrinsic/frontend/sdk/world/service_interfaces:lib",
         "//intrinsic/frontend/sdk/world/services:lib",

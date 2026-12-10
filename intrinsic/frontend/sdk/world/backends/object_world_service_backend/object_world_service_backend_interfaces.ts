@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type {ReadonlyPose} from '@intrinsic-ai/core/math';
 import type {SceneObjectInstanceUpdate} from '@intrinsic-ai/types/scene/proto/v1/scene_object_updates_pb';
 import type {WorldStateUpdate} from '@intrinsic-ai/types/world/proto/world_state_pb';
 import type {Observable} from 'rxjs';
+
+import type {ReadonlyPose} from '../../math/pose';
 
 /**
  * A snapshot of the entity poses and joint positions of a world. It doesn't

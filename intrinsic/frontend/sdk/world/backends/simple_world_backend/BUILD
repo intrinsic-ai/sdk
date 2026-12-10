@@ -30,8 +30,8 @@ ts_project(
         "//intrinsic/frontend/sdk/world:__pkg__",
     ],
     deps = [
-        "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/core",
         "//intrinsic/frontend/sdk/world:node_modules/rxjs",
+        "//intrinsic/frontend/sdk/world/math:lib",
         "//intrinsic/frontend/sdk/world/model:lib",
     ],
 )

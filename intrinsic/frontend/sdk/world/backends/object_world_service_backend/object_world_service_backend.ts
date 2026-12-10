@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import {create} from '@bufbuild/protobuf';
-import {ReadonlyPose} from '@intrinsic-ai/core/math';
 import {exhaustMapBuffer} from '@intrinsic-ai/rxjs/operators';
 import {createPoll} from '@intrinsic-ai/rxjs/polling';
 import type {Pose as PoseProto} from '@intrinsic-ai/types/math/proto/pose_pb';
@@ -35,6 +34,7 @@ import {
   throttleTime,
 } from 'rxjs';
 
+import {ReadonlyPose} from '../../math/pose';
 import {WorldCollisionRule} from '../../model/collision_rules';
 import {CollisionRules} from '../../model/collision_rules';
 import {GeometryUpdate} from '../../model/geometry';

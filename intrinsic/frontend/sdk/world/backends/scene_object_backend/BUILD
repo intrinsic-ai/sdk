@@ -37,6 +37,7 @@ ts_project(
         "//intrinsic/frontend/sdk/world:node_modules/rxjs",
         "//intrinsic/frontend/sdk/world:node_modules/three",
         "//intrinsic/frontend/sdk/world/backends/proto:lib",
+        "//intrinsic/frontend/sdk/world/math:lib",
         "//intrinsic/frontend/sdk/world/model:lib",
     ],
 )

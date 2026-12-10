@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {ReadonlyPose} from '@intrinsic-ai/core/math';
 import {Observable} from 'rxjs';
 
+import {ReadonlyPose} from '../math/pose';
 import {WorldCollisionRule} from './collision_rules';
 import {GeometryUpdate} from './geometry';
 import {JointLimits, JointLimitsUpdate} from './joint_limits';

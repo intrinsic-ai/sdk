@@ -30,6 +30,7 @@ to an interactive 3D viewer with three.js.
 
 | Subpackage | Description |
 |---|---|
+| `math` | `Pose`, `ReadonlyPose`, and pose precision constants (using three.js vectors and quaternions). |
 | `utils` | Generic helpers: async cache, bounding volumes, transforms, three.js type checks. |
 | `model` | `WorldModel`: the live world (objects, entities, geometry, ids) and the `WorldBackend` interface. |
 | `editor` | `WorldEditor`: the interface all changes to a `WorldModel` go through. |

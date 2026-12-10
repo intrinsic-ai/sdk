@@ -16,12 +16,13 @@
  * @file Conversions between native math poses and protobuf-es Pose protos.
  */
 import {create} from '@bufbuild/protobuf';
-import {Pose, type ReadonlyPose} from '@intrinsic-ai/core/math';
 import {
   type Pose as PoseProto,
   PoseSchema,
 } from '@intrinsic-ai/types/math/proto/pose_pb';
 import * as three from 'three';
+
+import {Pose, type ReadonlyPose} from '../../math/pose';
 
 /**
  * Converts a native pose into a protobuf-es Pose proto. The rotation is

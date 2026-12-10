@@ -15,8 +15,9 @@
 /**
  * @file  This file contains math utility functions for world_viewer.
  */
-import {Pose} from '@intrinsic-ai/core/math';
 import * as three from 'three';
+
+import {Pose} from '../math/pose';
 
 /**
  * Take two input matrices and a tolerance number, returns false if the two

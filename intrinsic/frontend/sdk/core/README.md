@@ -22,7 +22,6 @@ Framework-agnostic building blocks: API clients and small, dependency-free helpe
 ## Dependencies
 
 - **Deps:** `@intrinsic-ai/types`, `@bufbuild/protobuf`.
-- **Peer deps (optional):** `three`, only needed by `core/math`.
 
 ## Subpackages
 
@@ -30,7 +29,7 @@ Framework-agnostic building blocks: API clients and small, dependency-free helpe
 |---|---|
 | `executive` | `ExecutiveClient`: HTTP client for the Executive service. |
 | `pubsub` | `PubSubClient`: publish and subscribe to topics, over WebSocket signaling and a WebRTC data plane. |
-| `math` | `Pose`, precision constants, and numeric helpers (`clamp`, `degToRad`, ...). |
+| `math` | Numeric helpers (`clamp`, `degToRad`, `radToDeg`, ...). |
 | `hash` | `cyrb53`: a fast, non-cryptographic string hash. |
 | `typescript` | Language-level helpers: `assumeExhaustive`, `isRecord`. |
 
@@ -40,5 +39,4 @@ Framework-agnostic building blocks: API clients and small, dependency-free helpe
 math, and generic TypeScript helpers. RxJS helpers go in `@intrinsic-ai/rxjs`.
 
 **What doesn't:** anything that imports Angular or another UI framework, and anything specific to
-the 3D world (put it in `world`). Keep the third-party deps of each subpackage minimal: an app that
-only needs `core/hash` shouldn't need `three`.
+the 3D world or three.js (put it in `world`). Keep the third-party deps of each subpackage minimal.

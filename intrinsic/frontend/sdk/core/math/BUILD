@@ -21,7 +21,6 @@ ts_project(
     srcs = [
         "index.ts",
         "native_math_extensions.ts",
-        "pose.ts",
     ],
     declaration = True,
     declaration_map = True,
@@ -29,8 +28,4 @@ ts_project(
     source_map = True,
     transpiler = "tsc",
     tsconfig = "//intrinsic/frontend/sdk/core:tsconfig",
-    deps = [
-        "//intrinsic/frontend/sdk/core:node_modules/@types/three",
-        "//intrinsic/frontend/sdk/core:node_modules/three",
-    ],
 )
