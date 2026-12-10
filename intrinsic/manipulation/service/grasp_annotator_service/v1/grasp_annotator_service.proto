@@ -100,7 +100,9 @@ message VisualizationOptions {
 message GraspAnnotatorResponse {
   // Annotated grasps.
   GraspAnnotations annotations = 1;
-  // The service-generated unique logging ID for this request.
+  // The service-generated unique logging ID for this request. Empty if the
+  // service's logging context has not been resolved from DataLogger yet. Such
+  // a request is not logged.
   string logging_id = 2;
   // Per-stage candidate rejection funnel diagnostics for this request, with up
   // to `max_num_rejected_annotations_per_stage` rejected candidates per stage.
