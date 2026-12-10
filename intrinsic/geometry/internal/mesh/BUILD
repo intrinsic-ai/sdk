@@ -94,6 +94,7 @@ cc_library(
         "//intrinsic/geometry/proto/v1:triangle_mesh_cc_proto",
         "//intrinsic/marshal:riegeli_proto_coder",
         "//intrinsic/math:pose3",
+        "@abseil-cpp//absl/algorithm:container",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -108,6 +109,21 @@ cc_library(
         ":mesh",
         "//intrinsic/geometry/shapes",
         "@com_gitlab_libeigen_eigen//:eigen",
+    ],
+)
+
+cc_library(
+    name = "mesh_volume",
+    srcs = ["mesh_volume.cc"],
+    hdrs = ["mesh_volume.h"],
+    deps = [
+        ":mesh",
+        ":remove_duplicate_vertices_from_mesh",
+        "//intrinsic/eigenmath",
+        "@abseil-cpp//absl/algorithm:container",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
     ],
 )
 
