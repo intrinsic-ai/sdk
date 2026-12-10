@@ -171,6 +171,22 @@ cc_library(
 )
 
 cc_library(
+    name = "geometric_transform",
+    srcs = ["geometric_transform.cc"],
+    hdrs = ["geometric_transform.h"],
+    deps = [
+        "//intrinsic/eigenmath",
+        "//intrinsic/eigenmath:rotation_utils",
+        "//intrinsic/geometry/proto/v1:geometric_transform_cc_proto",
+        "//intrinsic/math:pose3",
+        "//intrinsic/math:proto_conversion",
+        "//intrinsic/util:eigen",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+cc_library(
     name = "geometry",
     srcs = ["geometry.cc"],
     hdrs = ["geometry.h"],
