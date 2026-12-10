@@ -19,6 +19,23 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 package(default_visibility = ["//visibility:public"])
 
 cc_library(
+    name = "multi_loader_geometry_library",
+    srcs = ["multi_loader_geometry_library.cc"],
+    hdrs = ["multi_loader_geometry_library.h"],
+    deps = [
+        ":geometry_deserializer",
+        ":geometry_library",
+        ":geometry_serializer",
+        ":in_memory_storage",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
+        "//intrinsic/geometry/proto/v1:material_cc_proto",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+cc_library(
     name = "dummy_storage",
     srcs = ["dummy_storage.cc"],
     hdrs = ["dummy_storage.h"],
