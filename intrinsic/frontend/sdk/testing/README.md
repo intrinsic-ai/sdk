@@ -16,8 +16,8 @@ limitations under the License.
 # `@intrinsic-ai/testing`
 
 Test utilities used by the SDK's internal tests: `cleanState` (fresh state for each test),
-`deferPromise`, and parameterized tests (`pdescribe`, `pit`). Helpers for testing observables are
-in `@intrinsic-ai/rxjs/testing`.
+`deferPromise`, `settle`, and parameterized tests (`pdescribe`, `pit`). Helpers for testing
+observables are in `@intrinsic-ai/rxjs/testing`.
 
 **Published to npm:** never. It's exported with the SDK's source because the SDK's own internal tests
 use it. The test utils here are not published to npm because they are likely not useful to

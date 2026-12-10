@@ -34,6 +34,7 @@ ts_project(
         "defer_promise.ts",
         "index.ts",
         "parameterize.ts",
+        "settle.ts",
     ],
     declaration = True,
     declaration_map = True,

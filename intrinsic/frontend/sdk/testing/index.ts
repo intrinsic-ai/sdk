@@ -19,3 +19,4 @@
 export * from './clean_state';
 export * from './defer_promise';
 export * from './parameterize';
+export * from './settle';

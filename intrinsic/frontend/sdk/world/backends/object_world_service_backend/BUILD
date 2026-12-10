@@ -21,6 +21,7 @@ ts_project(
         "object_world_service_backend.ts",
         "object_world_service_backend_interfaces.ts",
         "proto_world_object_builder.ts",
+        "pubsub_world_streaming_source.ts",
     ],
     declaration = True,
     declaration_map = True,
@@ -32,6 +33,7 @@ ts_project(
     ],
     deps = [
         "//intrinsic/frontend/sdk/world:node_modules/@bufbuild/protobuf",
+        "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/core",
         "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/rxjs",
         "//intrinsic/frontend/sdk/world:node_modules/@intrinsic-ai/types",
         "//intrinsic/frontend/sdk/world:node_modules/@types/three",

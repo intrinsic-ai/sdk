@@ -18,3 +18,4 @@
 export * from './object_world_service_backend';
 export * from './object_world_service_backend_interfaces';
 export * from './proto_world_object_builder';
+export * from './pubsub_world_streaming_source';
