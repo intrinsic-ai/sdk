@@ -54,6 +54,7 @@ class IconTest(absltest.TestCase):
     mock_insecure_channel.assert_not_called()
     mock_intercept_channel.assert_called_once()
     mock_channel_ready_future.assert_called_once()
+    mock_secure_channel.return_value.close.assert_not_called()
 
   @mock.patch.object(grpc, 'intercept_channel', autospec=True)
   @mock.patch.object(grpc, 'channel_ready_future', autospec=True)
@@ -77,6 +78,7 @@ class IconTest(absltest.TestCase):
     mock_insecure_channel.assert_called_once_with('foo:1234')
     mock_intercept_channel.assert_called_once()
     mock_channel_ready_future.assert_called_once()
+    mock_insecure_channel.return_value.close.assert_not_called()
 
   @mock.patch.object(grpc, 'intercept_channel', autospec=True)
   @mock.patch.object(grpc, 'channel_ready_future', autospec=True)
@@ -100,6 +102,7 @@ class IconTest(absltest.TestCase):
     mock_secure_channel.assert_called_once_with('localhost:8128', credentials)
     mock_insecure_channel.assert_not_called()
     mock_channel_ready_future.assert_called_once()
+    mock_secure_channel.return_value.close.assert_called_once()
 
   @mock.patch.object(grpc, 'intercept_channel', autospec=True)
   @mock.patch.object(grpc, 'channel_ready_future', autospec=True)
@@ -124,6 +127,7 @@ class IconTest(absltest.TestCase):
     mock_insecure_channel.assert_not_called()
     mock_intercept_channel.assert_called_once()
     mock_channel_ready_future.assert_called_once()
+    mock_secure_channel.return_value.close.assert_not_called()
 
   @mock.patch.object(grpc, 'intercept_channel', autospec=True)
   @mock.patch.object(grpc, 'channel_ready_future', autospec=True)
@@ -147,6 +151,7 @@ class IconTest(absltest.TestCase):
     mock_insecure_channel.assert_called_once_with('foo:1234')
     mock_intercept_channel.assert_called_once()
     mock_channel_ready_future.assert_called_once()
+    mock_insecure_channel.return_value.close.assert_not_called()
 
   @mock.patch.object(grpc, 'intercept_channel', autospec=True)
   @mock.patch.object(grpc, 'channel_ready_future', autospec=True)
@@ -172,6 +177,24 @@ class IconTest(absltest.TestCase):
     mock_insecure_channel.assert_not_called()
     mock_intercept_channel.assert_not_called()
     mock_channel_ready_future.assert_called_once()
+    mock_secure_channel.return_value.close.assert_called_once()
+
+  @mock.patch.object(grpc, 'intercept_channel', autospec=True)
+  @mock.patch.object(grpc, 'channel_ready_future', autospec=True)
+  @mock.patch.object(grpc, 'insecure_channel', autospec=True)
+  def test_connect_closes_channel_on_intercept_error(
+      self,
+      mock_insecure_channel,
+      mock_channel_ready_future,
+      mock_intercept_channel,
+  ):
+    mock_intercept_channel.side_effect = RuntimeError('interceptor failed')
+    with self.assertRaises(RuntimeError):
+      icon_api.Client.connect_with_params(
+          connection.ConnectionParams.no_ingress('foo:1234'), insecure=True
+      )
+    mock_channel_ready_future.assert_called_once()
+    mock_insecure_channel.return_value.close.assert_called_once()
 
   def test_generated_action_types(self):
     stub = mock.MagicMock()
