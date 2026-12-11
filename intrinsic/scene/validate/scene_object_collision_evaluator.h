@@ -24,6 +24,7 @@
 #include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_format.h"
 #include "absl/strings/string_view.h"
 #include "intrinsic/geometry/coal/coal_conversion.h"
 #include "intrinsic/geometry/storage/geometry_deserializer.h"
@@ -38,6 +39,12 @@ struct CollisionPair {
   std::string link_b;
 
   friend auto operator<=>(const CollisionPair&, const CollisionPair&) = default;
+
+  template <typename Sink>
+  friend void AbslStringify(Sink& sink, const CollisionPair& pair) {
+    absl::Format(&sink, "CollisionPair{\"%s\", \"%s\"}", pair.link_a,
+                 pair.link_b);
+  }
 };
 
 // Finds the colliding link pairs of a SceneObject for given joint values.
