@@ -41,6 +41,7 @@ import (
 	_ "intrinsic/tools/inctl/cmd/pubsub/pubsub"
 	_ "intrinsic/tools/inctl/cmd/recordings/recordings"
 	_ "intrinsic/tools/inctl/cmd/scene_object/sceneobject"
+	_ "intrinsic/tools/inctl/cmd/serviceaccount/serviceaccount" 
 	_ "intrinsic/tools/inctl/cmd/solution/solution"
 	_ "intrinsic/tools/inctl/cmd/solution_version/solutionversion"
 	_ "intrinsic/tools/inctl/cmd/version/version"
