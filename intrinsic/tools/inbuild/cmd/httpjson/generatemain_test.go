@@ -120,20 +120,20 @@ func TestGenerateInstalledAssetsResolverFlag(t *testing.T) {
 		unwantedLines []string
 	}{
 		{
-			name:          "DefaultTrue",
+			name:          "DefaultFalse",
 			extraArgs:     nil,
 			wantLines:     installedAssetsWantLines,
 			unwantedLines: []string{`	resolver, err := any.NewAnyResolver(ingressAddress)`},
 		},
 		{
-			name:          "ExplicitFalse",
-			extraArgs:     []string{"--incompatible_use_installed_assets_resolver=false"},
+			name:          "ExplicitTrue",
+			extraArgs:     []string{"--incompatible_disallow_installed_assets_resolver=true"},
 			wantLines:     []string{`	resolver, err := any.NewAnyResolver(ingressAddress)`},
 			unwantedLines: []string{`any.NewInstalledAssetsResolver`, `any.NewGreedyResolver`},
 		},
 		{
-			name:          "ExplicitTrue",
-			extraArgs:     []string{"--incompatible_use_installed_assets_resolver=true"},
+			name:          "ExplicitFalse",
+			extraArgs:     []string{"--incompatible_disallow_installed_assets_resolver=false"},
 			wantLines:     installedAssetsWantLines,
 			unwantedLines: []string{`	resolver, err := any.NewAnyResolver(ingressAddress)`},
 		},

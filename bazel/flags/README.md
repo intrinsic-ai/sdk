@@ -173,3 +173,14 @@ in the release notes.
     *   **Removed:** 1.41 (intended)
     *   **Migration:** Remove `exclude_data_from_bundle` so that the referenced
         files are included in the bundle.
+*   `incompatible_disallow_installed_assets_resolver`
+    *   **New behavior (`true`):** `intrinsic_http_image` does not use
+        `InstalledAssetsResolver` to resolve `google.protobuf.Any` messages from
+        the InstalledAssets service. Targets can adjust the value with the
+        attribute of the same name.
+    *   **Added:** 1.40
+    *   **Default `true`:** 1.41 (intended)
+    *   **Removed:** 1.42 (intended)
+    *   **Migration:** Ensure HTTP clients use Binary serialization for
+        `google.protobuf.Any` messages that the Asset or ProtoRegistry service
+        does not know about.
