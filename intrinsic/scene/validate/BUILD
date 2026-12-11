@@ -17,6 +17,29 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 package(default_visibility = ["//visibility:public"])
 
 cc_library(
+    name = "joint_sweep_collision",
+    srcs = ["joint_sweep_collision.cc"],
+    hdrs = ["joint_sweep_collision.h"],
+    implementation_deps = [
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/world/proto:kinematics_component_cc_proto",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":scene_object_collision_evaluator",
+        "//intrinsic/geometry/storage:geometry_deserializer",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/scene/scene_object:scene_object_view",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+cc_library(
     name = "large_mesh",
     srcs = ["large_mesh.cc"],
     hdrs = ["large_mesh.h"],
@@ -48,7 +71,6 @@ cc_library(
         "//intrinsic/world:geometry_types",
         "//intrinsic/world/proto:geometry_component_cc_proto",
         "//intrinsic/world/proto:kinematics_component_cc_proto",
-        "@abseil-cpp//absl/log:absl_check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings",
         "@coal",
@@ -60,6 +82,7 @@ cc_library(
         "//intrinsic/scene/scene_object:scene_object_view",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/log:absl_check",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/strings:string_view",

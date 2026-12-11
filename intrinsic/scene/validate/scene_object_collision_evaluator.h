@@ -23,6 +23,7 @@
 
 #include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/log/absl_check.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/string_view.h"
@@ -88,6 +89,12 @@ class SceneObjectCollisionEvaluator {
       SceneObjectView view,
       const GeometryDeserializer* absl_nullable geometry_deserializer =
           nullptr);
+
+  // Returns the view of the SceneObject that this evaluator checks.
+  const SceneObjectView& view() const {
+    ABSL_DCHECK(data_ != nullptr);
+    return data_->view;
+  }
 
   // Returns the colliding link pairs sorted by (`link_a`, `link_b`), with the
   // joints in `joint_values` (keyed by joint entity name; radians for revolute
