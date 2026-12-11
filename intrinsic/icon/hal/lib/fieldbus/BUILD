@@ -16,8 +16,6 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 package(
     default_visibility = [
-        "//intrinsic/icon/hal:__subpackages__",
-        "//sdk:__subpackages__",
         "//visibility:public",
     ],
 )
