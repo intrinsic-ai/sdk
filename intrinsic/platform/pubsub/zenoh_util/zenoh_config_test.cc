@@ -138,4 +138,45 @@ TEST(ZenohConfigTest, TestCustomEndpointsStringMatch) {
   EXPECT_EQ(config.GenerateJsonString(), kExpectedString);
 }
 
+TEST(ZenohConfigTest, TestClientModeJsonString) {
+  ZenohConfig config;
+  config.set_connect_endpoint("tcp/custom-router:1234");
+  config.set_listen_endpoint({});
+  config.set_mode(ZenohConfig::Mode::kClient);
+
+  const char* kExpectedString = R"json({
+  "connect": {
+    "endpoints": [
+      "tcp/custom-router:1234"
+    ],
+    "timeout_ms": -1
+  },
+  "imw": {
+    "introspection": {
+      "enable": true
+    }
+  },
+  "listen": {
+    "endpoints": []
+  },
+  "mode": "client",
+  "plugins": {},
+  "scouting": {
+    "gossip": {
+      "enabled": false
+    },
+    "multicast": {
+      "enabled": false
+    }
+  },
+  "transport": {
+    "shared_memory": {
+      "enabled": false
+    }
+  }
+})json";
+
+  EXPECT_EQ(config.GenerateJsonString(), kExpectedString);
+}
+
 }  // namespace intrinsic
