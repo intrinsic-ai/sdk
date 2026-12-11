@@ -170,6 +170,60 @@ class Camera:
     )
     return data_classes.CaptureResult(capture_result)
 
+  def start_capture_stream(
+      self,
+      camera_config: data_classes.CameraConfig | None = None,
+      sensor_ids: list[int] | None = None,
+      timeout: datetime.timedelta = (
+          camera_client.DEFAULT_CAPTURE_STREAM_HANDSHAKE_TIMEOUT
+      ),
+  ) -> str:
+    """Starts a streaming capture.
+
+    The captures (`intrinsic_proto.perception.v1.CaptureResult` messages) are
+    streamed on the pubsub topic returned by this function. The stream continues
+    until stop_capture_stream() is called.
+
+    Args:
+      camera_config: Optional. The camera config to use. If not specified, the
+        config that was used to instantiate this class will be used. This can be
+        the camera config which was retrieved from the resource handle.
+      sensor_ids: Optional. List of selected sensor identifiers for
+        CaptureStream() service calls. If not specified, all sensors will be
+        used.
+      timeout: Optional. Maximum duration to wait for the initial
+        CaptureStream() response containing the topic name (does not limit the
+        lifetime of the stream). Defaults to 5 seconds.
+
+    Returns:
+      The pubsub topic name of the capture stream.
+
+    Raises:
+      ValueError: The identifier in camera_config does not match the identifier
+        found in the resource handle this camera was instantiated with, timeout
+        is not positive, or the stream terminates without returning a response.
+      RuntimeError: A capture stream is already active on this camera.
+      TimeoutError: The initial stream response was not received within timeout.
+      grpc.RpcError: A gRPC error occurred while starting the stream.
+    """
+    if camera_config is None:
+      camera_config = self.config
+    elif camera_config.proto.identifier != self.config.proto.identifier:
+      raise ValueError(
+          'The identifier in camera_config does not match the identifier found'
+          ' in the resource handle this camera was instantiated with.'
+      )
+    sensor_ids = sensor_ids or []
+    return self._client.start_capture_stream(
+        camera_config=camera_config.proto,
+        sensor_ids=sensor_ids,
+        timeout=timeout,
+    ).topic_name
+
+  def stop_capture_stream(self) -> None:
+    """Stops the streaming capture."""
+    self._client.stop_capture_stream()
+
   def show_capture(
       self,
       figsize: Tuple[float, float] = (_PLOT_WIDTH_INCHES, _PLOT_HEIGHT_INCHES),
