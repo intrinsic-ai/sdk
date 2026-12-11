@@ -208,6 +208,8 @@ cc_library(
     ],
     deps = [
         ":log_internal",
+        ":realtime_status",
+        ":strerror",
         ":time",
         "//intrinsic/icon/testing:realtime_annotations",
         "@abseil-cpp//absl/log:check",
