@@ -86,6 +86,7 @@ py_library(
         "//intrinsic/util/grpc:error_handling",
         "//intrinsic/util/grpc:interceptor",
         requirement("grpcio"),
+        "@com_google_absl_py//absl/logging",
     ],
 )
 
