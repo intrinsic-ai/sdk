@@ -18,12 +18,15 @@
 #include <cstdlib>
 
 #include "absl/types/span.h"
+#include "intrinsic/geometry/tools/geotk/inspect_commands.h"
 
 namespace intrinsic::geo {
 
 int RunGeotkCli(absl::Span<const char* const> args) {
   CLI::App app{"geotk: Offline geometry inspection and processing toolkit"};
   app.require_subcommand(1);
+
+  SetupInspectCommands(app);
 
   try {
     app.parse(static_cast<int>(args.size()), args.data());

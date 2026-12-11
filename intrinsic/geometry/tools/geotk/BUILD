@@ -18,12 +18,43 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 package(default_visibility = ["//visibility:private"])
 
 cc_library(
+    name = "inspect_commands",
+    srcs = ["inspect_commands.cc"],
+    hdrs = ["inspect_commands.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    implementation_deps = [
+        "//intrinsic/eigenmath",
+        "//intrinsic/geometry/api:axis_aligned_bounding_box_3d",
+        "//intrinsic/geometry/api:compute_axis_aligned_bounding_box_3d",
+        "//intrinsic/geometry/api:exact_geometry",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/api:renderable",
+        "//intrinsic/geometry/mesh:compute_mesh_stats",
+        "//intrinsic/geometry/mesh:mesh_stats",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
+        "//intrinsic/geometry/shapes",
+        "//intrinsic/geometry/storage:geometry_store",
+        "//intrinsic/util/object_store:object_ref",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+    deps = ["@cli11"],
+)
+
+cc_library(
     name = "geotk_cli",
     srcs = ["geotk_cli.cc"],
     hdrs = ["geotk_cli.h"],
     copts = ["-fexceptions"],
     features = ["-use_header_modules"],
-    implementation_deps = ["@cli11"],
+    implementation_deps = [
+        ":inspect_commands",
+        "@cli11",
+    ],
     deps = ["@abseil-cpp//absl/types:span"],
 )
 
