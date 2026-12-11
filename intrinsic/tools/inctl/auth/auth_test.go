@@ -415,6 +415,155 @@ func TestStore_RemoveOrganization(t *testing.T) {
 				wantErr:  false,
 			},
 		},
+		{
+			name: "paired-aliases-removed-via-short-name",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "first-org", Project: "first-project"},
+					{Organization: "first-org@first-project", Project: "first-project"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "first-project"},
+				},
+			},
+			args:  args{name: "first-org"},
+			wants: wants{wantErr: false},
+		},
+		{
+			name: "paired-aliases-removed-via-qualified-name",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "first-org", Project: "first-project"},
+					{Organization: "first-org@first-project", Project: "first-project"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "first-project"},
+				},
+			},
+			args:  args{name: "first-org@first-project"},
+			wants: wants{wantErr: false},
+		},
+		{
+			name: "paired-aliases-preserve-shared-project",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "first-org", Project: "first-project"},
+					{Organization: "first-org@first-project", Project: "first-project"},
+					{Organization: "second-org", Project: "first-project"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "first-project"},
+				},
+			},
+			args: args{name: "first-org"},
+			wants: wants{
+				projects: []string{"first-project"},
+				orgs:     []string{"second-org"},
+				wantErr:  false,
+			},
+		},
+		{
+			name: "multi-project-remove-qualified-preserves-other-project-and-legacy-alias",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "multi-org", Project: "project-b"},
+					{Organization: "multi-org@project-a", Project: "project-a"},
+					{Organization: "multi-org@project-b", Project: "project-b"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "project-a"},
+					{Name: "project-b"},
+				},
+			},
+			args: args{name: "multi-org@project-a"},
+			wants: wants{
+				projects: []string{"project-b"},
+				orgs:     []string{"multi-org", "multi-org@project-b"},
+				wantErr:  false,
+			},
+		},
+		{
+			name: "multi-project-short-name-ambiguous-error",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "multi-org@project-a", Project: "project-a"},
+					{Organization: "multi-org@project-b", Project: "project-b"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "project-a"},
+					{Name: "project-b"},
+				},
+			},
+			args: args{name: "multi-org"},
+			wants: wants{
+				projects: []string{"project-a", "project-b"},
+				orgs:     []string{"multi-org@project-a", "multi-org@project-b"},
+				wantErr:  true,
+			},
+		},
+		{
+			name: "multi-project-short-name-with-legacy-bare-entry-ambiguous-error",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "multi-org", Project: "project-a"},
+					{Organization: "multi-org@project-a", Project: "project-a"},
+					{Organization: "multi-org@project-b", Project: "project-b"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "project-a"},
+					{Name: "project-b"},
+				},
+			},
+			args: args{name: "multi-org"},
+			wants: wants{
+				projects: []string{"project-a", "project-b"},
+				orgs:     []string{"multi-org", "multi-org@project-a", "multi-org@project-b"},
+				wantErr:  true,
+			},
+		},
+		{
+			name: "qualified-only-removed-via-short-name",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "first-org@first-project", Project: "first-project"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "first-project"},
+				},
+			},
+			args:  args{name: "first-org"},
+			wants: wants{wantErr: false},
+		},
+		{
+			name: "short-only-removed-via-qualified-name",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "first-org", Project: "first-project"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "first-project"},
+				},
+			},
+			args:  args{name: "first-org@first-project"},
+			wants: wants{wantErr: false},
+		},
+		{
+			name: "short-only-mismatched-qualified-name-fails",
+			fields: fields{
+				orgs: []OrgInfo{
+					{Organization: "first-org", Project: "first-project"},
+				},
+				projects: []ProjectConfiguration{
+					{Name: "first-project"},
+				},
+			},
+			args: args{name: "first-org@other-project"},
+			wants: wants{
+				projects: []string{"first-project"},
+				orgs:     []string{"first-org"},
+				wantErr:  true,
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
