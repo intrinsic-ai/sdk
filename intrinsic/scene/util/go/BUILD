@@ -18,7 +18,7 @@ go_library(
     name = "sceneobjectdirectory",
     srcs = ["sceneobjectdirectory.go"],
     importpath = "intrinsic/scene/util/go/sceneobjectdirectory",
-    visibility = ["//visibility:private"],
+    visibility = ["//intrinsic/tools/inbuild/cmd/scene_object:__pkg__"],
     deps = [
         "//intrinsic/scene/proto/v1:scene_object_go_proto",
         "//intrinsic/util/proto:registryutil",

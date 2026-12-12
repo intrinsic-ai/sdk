@@ -26,6 +26,7 @@ go_library(
         "//intrinsic/production:intrinsic",
         "//intrinsic/tools/inbuild/cmd/data",
         "//intrinsic/tools/inbuild/cmd/httpjson",
+        "//intrinsic/tools/inbuild/cmd/scene_object",
         "//intrinsic/tools/inbuild/cmd/service",
         "//intrinsic/tools/inbuild/cmd/skill",
         "@com_github_spf13_cobra//:cobra",
