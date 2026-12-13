@@ -63,8 +63,6 @@ func makeTestAsset(pkg, name, version string) *acpb.Asset {
 }
 
 func TestListAndPrintAssets(t *testing.T) {
-	ctx := context.Background()
-
 	assetB := makeTestAsset("ai.intrinsic", "b_skill", "0.0.1")
 	assetA := makeTestAsset("ai.intrinsic", "a_skill", "0.0.1")
 
@@ -73,6 +71,7 @@ func TestListAndPrintAssets(t *testing.T) {
 		view         viewpb.AssetViewType
 		cols         []string
 		filter       *acpb.ListAssetsRequest_AssetFilter
+		pageSize     int64
 		clientFunc   func(ctx context.Context, in *acpb.ListAssetsRequest, opts ...grpc.CallOption) (*acpb.ListAssetsResponse, error)
 		wantContains []string
 		wantErr      bool
@@ -84,9 +83,13 @@ func TestListAndPrintAssets(t *testing.T) {
 			filter: &acpb.ListAssetsRequest_AssetFilter{
 				OnlyDefault: proto.Bool(true),
 			},
+			pageSize: 10,
 			clientFunc: func(_ context.Context, in *acpb.ListAssetsRequest, _ ...grpc.CallOption) (*acpb.ListAssetsResponse, error) {
 				if !in.GetStrictFilter().GetOnlyDefault() {
 					return nil, status.Errorf(codes.InvalidArgument, "expected only_default to be true")
+				}
+				if in.GetPageSize() != 10 {
+					return nil, status.Errorf(codes.InvalidArgument, "got page_size = %d, want 10", in.GetPageSize())
 				}
 				return &acpb.ListAssetsResponse{
 					Assets: []*acpb.Asset{assetA, assetB},
@@ -105,6 +108,7 @@ func TestListAndPrintAssets(t *testing.T) {
 			filter: &acpb.ListAssetsRequest_AssetFilter{
 				Id: proto.String("ai.intrinsic.a_skill"),
 			},
+			pageSize: 20,
 			clientFunc: func(_ context.Context, in *acpb.ListAssetsRequest, _ ...grpc.CallOption) (*acpb.ListAssetsResponse, error) {
 				if in.GetStrictFilter().GetId() != "ai.intrinsic.a_skill" {
 					return nil, status.Errorf(codes.InvalidArgument, "unexpected id: %s", in.GetStrictFilter().GetId())
@@ -119,8 +123,40 @@ func TestListAndPrintAssets(t *testing.T) {
 			},
 		},
 		{
-			name: "client error",
+			name: "custom_page_size_pagination",
 			view: viewpb.AssetViewType_ASSET_VIEW_TYPE_BASIC,
+			cols: []string{"id", "version"},
+			filter: &acpb.ListAssetsRequest_AssetFilter{
+				OnlyDefault: proto.Bool(true),
+			},
+			pageSize: 1,
+			clientFunc: func(_ context.Context, in *acpb.ListAssetsRequest, _ ...grpc.CallOption) (*acpb.ListAssetsResponse, error) {
+				if in.GetPageSize() != 1 {
+					return nil, status.Errorf(codes.InvalidArgument, "got page_size = %d, want 1", in.GetPageSize())
+				}
+				switch in.GetPageToken() {
+				case "":
+					return &acpb.ListAssetsResponse{
+						Assets:        []*acpb.Asset{assetA},
+						NextPageToken: "page2",
+					}, nil
+				case "page2":
+					return &acpb.ListAssetsResponse{
+						Assets: []*acpb.Asset{assetB},
+					}, nil
+				default:
+					return nil, status.Errorf(codes.InvalidArgument, "unexpected page_token: %q", in.GetPageToken())
+				}
+			},
+			wantContains: []string{
+				"ai.intrinsic.a_skill",
+				"ai.intrinsic.b_skill",
+			},
+		},
+		{
+			name:     "client error",
+			view:     viewpb.AssetViewType_ASSET_VIEW_TYPE_BASIC,
+			pageSize: 10,
 			clientFunc: func(_ context.Context, _ *acpb.ListAssetsRequest, _ ...grpc.CallOption) (*acpb.ListAssetsResponse, error) {
 				return nil, status.Error(codes.Internal, "internal server error")
 			},
@@ -141,7 +177,7 @@ func TestListAndPrintAssets(t *testing.T) {
 				t.Fatalf("failed to create printer: %v", err)
 			}
 
-			err = listAndPrintAssets(ctx, fakeClient, tc.view, tc.filter, prtr)
+			err = listAndPrintAssets(t.Context(), fakeClient, tc.view, tc.filter, tc.pageSize, prtr)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("listAndPrintAssets() err = %v, wantErr = %v", err, tc.wantErr)
 				return
