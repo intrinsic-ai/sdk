@@ -133,6 +133,7 @@ intrinsic_http_image(
     name = "inventoryserver_http_image",
     go_proto = "//intrinsic/httpjson/test:inventory_service_go_proto",
     grpc_service = "intrinsic_proto.httpjson.v1.InventoryService",
+    incompatible_disallow_installed_assets_resolver = True,
     proto = "//intrinsic/httpjson/test:inventory_service_proto",
 )
 
@@ -148,6 +149,7 @@ intrinsic_service(
 
 intrinsic_http_image(
     name = "inventoryserver_multiservice_http_image",
+    incompatible_disallow_installed_assets_resolver = True,
     openapi_yaml = ":multiservice_openapi",
     services = {
         "//intrinsic/httpjson/test:inventory_service_go_proto": "intrinsic_proto.httpjson.v1.InventoryService",
