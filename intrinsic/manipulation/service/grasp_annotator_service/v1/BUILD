@@ -38,6 +38,7 @@ protoc_gen_openapi(
 
 intrinsic_http_image(
     name = "grasp_annotator_service_httpjson_bridge",
+    incompatible_disallow_installed_assets_resolver = True,
     openapi_yaml = ":grasp_annotator_service_openapi",
     services = {
         "//intrinsic/manipulation/service/grasp_annotator_service/v1:grasp_annotator_service_go_proto": "intrinsic_proto.grasping.service.grasp_annotator_service.v1.GraspAnnotator",
