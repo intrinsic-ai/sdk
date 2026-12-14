@@ -19,6 +19,21 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 package(default_visibility = ["//visibility:public"])
 
 cc_library(
+    name = "mesh_stats_conversion",
+    srcs = ["mesh_stats_conversion.cc"],
+    hdrs = ["mesh_stats_conversion.h"],
+    deps = [
+        "//intrinsic/eigenmath",
+        "//intrinsic/geometry/api:axis_aligned_bounding_box_3d",
+        "//intrinsic/geometry/mesh:mesh_stats",
+        "//intrinsic/math/proto:point_cc_proto",
+        "//intrinsic/math/proto:vector3_cc_proto",
+        "//intrinsic/scene/proto/v1:geometry_stats_cc_proto",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+cc_library(
     name = "object_properties_conversion",
     srcs = ["object_properties_conversion.cc"],
     hdrs = ["object_properties_conversion.h"],

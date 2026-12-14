@@ -54,11 +54,11 @@ cc_library(
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/api:axis_aligned_bounding_box_3d",
-        "//intrinsic/marshal:riegeli_proto_coder",
-        "//intrinsic/math/proto:point_cc_proto",
-        "//intrinsic/math/proto:vector3_cc_proto",
-        "//intrinsic/scene/proto/v1:geometry_stats_cc_proto",
+        "//intrinsic/marshal:riegeli_coder",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
-        "@com_gitlab_libeigen_eigen//:eigen",
+        "@com_google_riegeli//riegeli/records:record_reader",
+        "@com_google_riegeli//riegeli/records:record_writer",
     ],
 )
