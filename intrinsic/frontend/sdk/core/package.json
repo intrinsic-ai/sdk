@@ -23,6 +23,10 @@
     "./hash": {
       "types": "./hash/index.d.ts",
       "default": "./hash/index.js"
+    },
+    "./reactivity": {
+      "types": "./reactivity/index.d.ts",
+      "default": "./reactivity/index.js"
     }
   },
   "dependencies": {

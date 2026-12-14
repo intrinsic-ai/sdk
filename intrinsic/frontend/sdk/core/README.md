@@ -31,6 +31,7 @@ Framework-agnostic building blocks: API clients and small, dependency-free helpe
 | `pubsub` | `PubSubClient`: publish and subscribe to topics, over WebSocket signaling and a WebRTC data plane. |
 | `math` | Numeric helpers (`clamp`, `degToRad`, `radToDeg`, ...). |
 | `hash` | `cyrb53`: a fast, non-cryptographic string hash. |
+| `reactivity` | `ReactiveValue`: framework-agnostic interface for subscribable reactive values. |
 | `typescript` | Language-level helpers: `assumeExhaustive`, `isRecord`. |
 
 ## What goes here
