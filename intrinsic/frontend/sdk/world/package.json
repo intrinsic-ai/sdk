@@ -69,6 +69,7 @@
     "@intrinsic-ai/core": "workspace:*",
     "@intrinsic-ai/rxjs": "workspace:*",
     "@intrinsic-ai/types": "workspace:*",
+    "@preact/signals-core": "1.14.5",
     "three-mesh-bvh": "~0.9.18"
   },
   "peerDependencies": {
