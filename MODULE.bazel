@@ -522,6 +522,7 @@ npm.npm_translate_lock(
         "//intrinsic/frontend/sdk/core:package.json",
         "//intrinsic/frontend/sdk/rxjs:package.json",
         "//intrinsic/frontend/sdk/testing:package.json",
+        "//intrinsic/frontend/sdk/testing_jasmine:package.json",
         "//intrinsic/frontend/sdk/types:package.json",
         "//intrinsic/frontend/sdk/world:package.json",
     ],
