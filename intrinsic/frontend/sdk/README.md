@@ -21,7 +21,7 @@ directory is a pnpm workspace with one directory per npm package:
 
 | npm package | Directory | Published to npm | What it is |
 |---|---|---|---|
-| `@intrinsic-ai/types` | [`types/`](types/) | not yet | Generated protobuf types for the Intrinsic APIs |
+| `@intrinsic-ai/types` | [`types/`](types/) | yes | Generated protobuf types for the Intrinsic APIs |
 | `@intrinsic-ai/core` | [`core/`](core/) | not yet | Framework-agnostic clients and helpers |
 | `@intrinsic-ai/rxjs` | [`rxjs/`](rxjs/) | not yet | Custom RxJS operators and helpers |
 | `@intrinsic-ai/angular` | [`angular/`](angular/) | not yet | Small Angular utilities |

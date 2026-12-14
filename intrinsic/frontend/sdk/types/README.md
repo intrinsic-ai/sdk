@@ -20,7 +20,7 @@ the Intrinsic APIs (world, geometry, assets, executive, pubsub, ...) and the Goo
 Import them by proto path, for example `@intrinsic-ai/types/world/proto/object_world_service_pb` or
 `@intrinsic-ai/types/google/longrunning/operations_pb`.
 
-**Published to npm:** not yet.
+**Published to npm:** yes ([`@intrinsic-ai/types`](https://www.npmjs.com/package/@intrinsic-ai/types)).
 
 ## Dependencies
 
