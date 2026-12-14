@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "description": "Intrinsic core client libraries and foundational SDK components",
   "type": "module",
+  "license": "Apache-2.0",
   "exports": {
     "./executive": {
       "types": "./executive/dist/index.d.ts",

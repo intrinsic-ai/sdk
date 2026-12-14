@@ -4,6 +4,7 @@
   "description": "Intrinsic RxJS operators and utilities",
   "private": true,
   "type": "module",
+  "license": "Apache-2.0",
   "exports": {
     "./operators": {
       "types": "./operators/index.d.ts",
