@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -675,6 +676,49 @@ func TestOtelGRPCHelpersPropagateTraceContext(t *testing.T) {
 	}
 	metricdatatest.AssertAggregationsEqual(t, wantData, gotMetric.Data,
 		metricdatatest.IgnoreTimestamp(), metricdatatest.IgnoreValue(), metricdatatest.IgnoreExemplars())
+}
+
+func TestGRPCMessageSizeOptionsRecordMessageSizes(t *testing.T) {
+	mp, reader := newRecordingMeterProvider(t)
+
+	srv := grpc.NewServer(newGRPCServerMessageSizeOption(mp))
+	grpc_health_v1.RegisterHealthServer(srv, health.NewServer())
+	addr := grpctest.StartServerT(t, srv)
+
+	conn, err := grpc.NewClient(addr,
+		newGRPCClientMessageSizeOption(mp),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("grpc.NewClient(%q) returned unexpected error: %v", addr, err)
+	}
+	t.Cleanup(func() { conn.Close() })
+
+	if _, err := grpc_health_v1.NewHealthClient(conn).Check(t.Context(), &grpc_health_v1.HealthCheckRequest{}); err != nil {
+		t.Fatalf("Health.Check() returned unexpected error: %v", err)
+	}
+	srv.GracefulStop()
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatalf("reader.Collect() returned unexpected error: %v", err)
+	}
+	var got []string
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			got = append(got, m.Name)
+		}
+	}
+	slices.Sort(got)
+	want := []string{
+		"grpc.client.attempt.rcvd_total_compressed_message_size",
+		"grpc.client.attempt.sent_total_compressed_message_size",
+		"grpc.server.call.rcvd_total_compressed_message_size",
+		"grpc.server.call.sent_total_compressed_message_size",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("recorded metric names returned an unexpected diff (-want +got):\n%s", diff)
+	}
 }
 
 func TestTelemetryMetrics(t *testing.T) {
