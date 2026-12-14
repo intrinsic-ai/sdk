@@ -25,6 +25,9 @@ import "intrinsic/manipulation/grasping/grasp.proto";
 import "intrinsic/manipulation/grasping/grasp_annotations.proto";
 import "intrinsic/manipulation/grasping/grasp_ranker_params.proto";
 import "intrinsic/manipulation/proto/workspace.proto";
+import "intrinsic/math/proto/pose.proto";
+import "intrinsic/math/proto/vector3.proto";
+import "intrinsic/scene/proto/v1/scene_object.proto";
 import "intrinsic/world/proto/object_world_refs.proto";
 import "intrinsic/world/proto/object_world_service.proto";
 import "intrinsic/world/proto/object_world_updates.proto";
@@ -337,14 +340,46 @@ message PlanGraspsResponse {
   int64 num_unexamined_grasps = 9;
 }
 
+// Live workcell inputs read before planning starts that are absent from the
+// request and world snapshot, logged so offline replay does not guess.
+message ResolvedPlannerInputs {
+  // Wrapper gives proto3 explicit presence so an empty category (0 objects)
+  // is distinguishable from an old log or a failed registry lookup.
+  message CategoryObjectNames {
+    repeated string names = 1;
+  }
+
+  // Measured box dimensions and center for unsized box annotations.
+  message BoxDimensions {
+    intrinsic_proto.Vector3 dimensions_in_meters = 1;
+    intrinsic_proto.Pose obj_t_obj_center = 2;
+  }
+
+  // Names of the world objects that the resource registry lists under
+  // `request.grasp_zone.object_category`, before the `grasp_bbox_zone` filter.
+  optional CategoryObjectNames grasp_zone_object_names = 1;
+
+  // Scene object of `request.pose_estimates.object_category` (installed
+  // assets). Omitted if the serialized `SceneObject` exceeds the service's
+  // logging size limit.
+  optional intrinsic_proto.scene_object.v1.SceneObject
+      pose_estimates_scene_object = 2;
+
+  // Box dimensions and center measured from the object mesh when
+  // `obj_dims_in_meters` was unset. A center set in the request still takes
+  // precedence over the measured one.
+  optional BoxDimensions box_dimensions = 3;
+}
+
 // Debug data the service logs for each PlanGrasps request (unless logging is
 // disabled, see `PlanGraspsRequest.disable_logging`), as payload
 // `grasp_planner_debug_data` of a LogItem. The request is logged together
-// with the world snapshot (and `resolved_annotations` when `stored_annotations`
-// were fetched) before planning starts, so it is available even if the service
-// crashes while planning. If the request fails before the snapshot is taken,
-// it is logged without world right before the error. The response or the error
-// is logged when the request completes. All log items of one request have the
+// with the world snapshot, `resolved_annotations` (when `stored_annotations`
+// were fetched), and `resolved_inputs` (when workcell inputs were read) before
+// planning starts, so it is available even if the service crashes while
+// planning. If the request fails earlier, it is logged with whichever inputs
+// were already captured right before the error. The response or the error is
+// logged when the request completes. All log items of one request have the
 // same `logging_id`, and exactly one of `request`, `response` and `error` is
 // set in each of them.
 message GraspPlannerDebugData {
@@ -376,6 +411,9 @@ message GraspPlannerDebugData {
   // annotation types and when the request failed before the annotations were
   // fetched.
   optional intrinsic_proto.grasping.GraspAnnotations resolved_annotations = 6;
+
+  // Workcell inputs read before planning starts, logged with the request item.
+  optional ResolvedPlannerInputs resolved_inputs = 7;
 }
 
 // General-purpose grasp planning service. It only reads the world and never
