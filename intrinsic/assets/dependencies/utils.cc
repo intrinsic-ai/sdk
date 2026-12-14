@@ -96,17 +96,6 @@ absl::StatusOr<const ResolvedDependency::Interface*> FindInterface(
   return &it->second;
 }
 
-absl::StatusOr<GrpcConnection> GetGrpcConnection(const ResolvedDependency& dep,
-                                                 absl::string_view iface) {
-  INTR_ASSIGN_OR_RETURN(const auto* iface_proto, FindInterface(dep, iface));
-  if (!iface_proto->has_grpc() || !iface_proto->grpc().has_connection()) {
-    return absl::InvalidArgumentError(absl::StrCat(
-        "Interface is not gRPC or no connection information is available: ",
-        iface));
-  }
-  return iface_proto->grpc().connection();
-}
-
 std::unique_ptr<intrinsic_proto::data::v1::DataAssets::StubInterface>
 MakeDefaultDataAssetsClient() {
   return intrinsic_proto::data::v1::DataAssets::NewStub(::grpc::CreateChannel(
@@ -117,6 +106,17 @@ MakeDefaultDataAssetsClient() {
 }  // namespace
 
 namespace internal {
+
+absl::StatusOr<GrpcConnection> GetGrpcConnection(const ResolvedDependency& dep,
+                                                 absl::string_view iface) {
+  INTR_ASSIGN_OR_RETURN(const auto* iface_proto, FindInterface(dep, iface));
+  if (!iface_proto->has_grpc() || !iface_proto->grpc().has_connection()) {
+    return absl::InvalidArgumentError(absl::StrCat(
+        "Interface is not gRPC or no connection information is available: ",
+        iface));
+  }
+  return iface_proto->grpc().connection();
+}
 
 absl::Status ConnectManyImpl(
     const ResolvedDependency& dep, absl::Span<const absl::string_view> ifaces,

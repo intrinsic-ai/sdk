@@ -232,6 +232,140 @@ func TestConnect(t *testing.T) {
 	}
 }
 
+func TestGetGRPCConnection(t *testing.T) {
+	tests := []struct {
+		desc           string
+		dep            *rdpb.ResolvedDependency
+		iface          string
+		wantConnection *gcpb.GrpcConnection
+		wantErrorType  error
+		wantError      string
+	}{
+		{
+			desc: "success",
+			dep: &rdpb.ResolvedDependency{
+				Interfaces: map[string]*rdpb.ResolvedDependency_Interface{
+					"grpc://intrinsic_proto.assets.testing.TestService": {
+						Protocol: &rdpb.ResolvedDependency_Interface_Grpc_{
+							Grpc: &rdpb.ResolvedDependency_Interface_Grpc{
+								Connection: &gcpb.GrpcConnection{
+									Address: "localhost:12345",
+									Metadata: []*gcpb.GrpcConnection_Metadata{
+										{
+											Key:   "test_key",
+											Value: "test_value1",
+										},
+										{
+											Key:   "test_key",
+											Value: "test_value2",
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			iface: "grpc://intrinsic_proto.assets.testing.TestService",
+			wantConnection: &gcpb.GrpcConnection{
+				Address: "localhost:12345",
+				Metadata: []*gcpb.GrpcConnection_Metadata{
+					{
+						Key:   "test_key",
+						Value: "test_value1",
+					},
+					{
+						Key:   "test_key",
+						Value: "test_value2",
+					},
+				},
+			},
+		},
+		{
+			desc:          "nil dependency",
+			dep:           nil,
+			iface:         "grpc://intrinsic_proto.assets.testing.TestService",
+			wantErrorType: errMissingInterface,
+			wantError:     "no interfaces provided",
+		},
+		{
+			desc:          "no interfaces",
+			dep:           &rdpb.ResolvedDependency{},
+			iface:         "grpc://intrinsic_proto.assets.testing.TestService",
+			wantErrorType: errMissingInterface,
+			wantError:     "no interfaces provided",
+		},
+		{
+			desc: "missing interface",
+			dep: &rdpb.ResolvedDependency{
+				Interfaces: map[string]*rdpb.ResolvedDependency_Interface{
+					"data://google.protobuf.Empty": {
+						Protocol: &rdpb.ResolvedDependency_Interface_Data_{
+							Data: &rdpb.ResolvedDependency_Interface_Data{
+								Id: &idpb.Id{Package: "ai.intrinsic", Name: "data_asset"},
+							},
+						},
+					},
+				},
+			},
+			iface:         "grpc://intrinsic_proto.assets.testing.TestService",
+			wantErrorType: errMissingInterface,
+			wantError:     "got interfaces: data://google.protobuf.Empty",
+		},
+		{
+			desc: "not a gRPC interface",
+			dep: &rdpb.ResolvedDependency{
+				Interfaces: map[string]*rdpb.ResolvedDependency_Interface{
+					"data://google.protobuf.Empty": {
+						Protocol: &rdpb.ResolvedDependency_Interface_Data_{
+							Data: &rdpb.ResolvedDependency_Interface_Data{
+								Id: &idpb.Id{Package: "ai.intrinsic", Name: "data_asset"},
+							},
+						},
+					},
+				},
+			},
+			iface:         "data://google.protobuf.Empty",
+			wantErrorType: errNotGRPC,
+			wantError:     "is not gRPC",
+		},
+		{
+			desc: "missing connection",
+			dep: &rdpb.ResolvedDependency{
+				Interfaces: map[string]*rdpb.ResolvedDependency_Interface{
+					"grpc://intrinsic_proto.assets.testing.TestService": {
+						Protocol: &rdpb.ResolvedDependency_Interface_Grpc_{
+							Grpc: &rdpb.ResolvedDependency_Interface_Grpc{},
+						},
+					},
+				},
+			},
+			iface:         "grpc://intrinsic_proto.assets.testing.TestService",
+			wantErrorType: errNotGRPC,
+			wantError:     "no connection information",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.desc, func(t *testing.T) {
+			gotConnection, err := getGRPCConnection(tc.dep, tc.iface)
+			if tc.wantErrorType != nil || tc.wantError != "" {
+				if err == nil {
+					t.Errorf("getGRPCConnection() returned no error, want error (%q, %q)", tc.wantErrorType, tc.wantError)
+				} else if tc.wantErrorType != nil && !errors.Is(err, tc.wantErrorType) {
+					t.Errorf("getGRPCConnection() returned error %q, want error type %q", err, tc.wantErrorType)
+				} else if !strings.Contains(err.Error(), tc.wantError) {
+					t.Errorf("getGRPCConnection() returned error %q, want error %q", err, tc.wantError)
+				}
+			} else if err != nil {
+				t.Errorf("getGRPCConnection() returned an unexpected error: %v", err)
+			} else if diff := cmp.Diff(tc.wantConnection, gotConnection, protocmp.Transform()); diff != "" {
+				t.Errorf("getGRPCConnection() returned an unexpected diff (-want +got): %v", diff)
+			}
+		})
+	}
+}
+
 func TestGetDataPayload(t *testing.T) {
 	payload := &emptypb.Empty{}
 	payloadAny := prototestutil.MustWrapInAny(t, payload)

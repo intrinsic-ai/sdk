@@ -44,6 +44,7 @@
 #include "intrinsic/assets/data/proto/v1/data_asset.pb.h"
 #include "intrinsic/assets/dependencies/testing/test_configs.pb.h"
 #include "intrinsic/assets/instances/connect/testing/test_service.grpc.pb.h"
+#include "intrinsic/assets/proto/v1/grpc_connection.pb.h"
 #include "intrinsic/assets/proto/v1/resolved_dependency.pb.h"
 #include "intrinsic/util/proto/parse_text_proto.h"
 #include "intrinsic/util/status/status_macros.h"
@@ -57,6 +58,7 @@ using ::intrinsic::ParseTextProtoOrDie;
 using ::intrinsic_proto::assets::testing::TestRequest;
 using ::intrinsic_proto::assets::testing::TestResponse;
 using ::intrinsic_proto::assets::testing::TestService;
+using ::intrinsic_proto::assets::v1::GrpcConnection;
 using ::intrinsic_proto::assets::v1::ResolvedDependency;
 using ::intrinsic_proto::data::v1::DataAsset;
 using ::protobuf_matchers::EqualsProto;
@@ -303,6 +305,100 @@ TEST_F(UtilsTest, ConnectManyReturnsErrorIfAnyInterfaceFails) {
                         "data://google.protobuf.Empty"}),
       StatusIs(absl::StatusCode::kInvalidArgument));
 }
+
+struct GetGrpcConnectionTestParam {
+  std::string test_name;
+  std::string dep_textproto;
+  std::string iface;
+  std::string expected_connection_textproto;
+  absl::StatusCode expected_code;
+  std::string expected_error_message;
+};
+
+class ParameterizedGetGrpcConnectionTest
+    : public ::testing::TestWithParam<GetGrpcConnectionTestParam> {};
+
+TEST_P(ParameterizedGetGrpcConnectionTest, GetGrpcConnection) {
+  const GetGrpcConnectionTestParam& param = GetParam();
+  const ResolvedDependency dep = ParseTextProtoOrDie(param.dep_textproto);
+
+  absl::StatusOr<GrpcConnection> connection_or =
+      internal::GetGrpcConnection(dep, param.iface);
+
+  if (param.expected_code != absl::StatusCode::kOk) {
+    EXPECT_THAT(
+        connection_or.status(),
+        StatusIs(param.expected_code, HasSubstr(param.expected_error_message)));
+  } else {
+    ASSERT_OK_AND_ASSIGN(GrpcConnection connection, connection_or);
+    const GrpcConnection expected =
+        ParseTextProtoOrDie(param.expected_connection_textproto);
+    EXPECT_THAT(connection, EqualsProto(expected));
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    GetGrpcConnectionTests, ParameterizedGetGrpcConnectionTest,
+    ::testing::Values(
+        GetGrpcConnectionTestParam{
+            "Success",
+            R"pb(interfaces: {
+                   key: "grpc://intrinsic_proto.assets.testing.TestService"
+                   value: {
+                     grpc: {
+                       connection: {
+                         address: "localhost:12345"
+                         metadata: { key: "test_key", value: "test_value1" }
+                         metadata: { key: "test_key", value: "test_value2" }
+                       }
+                     }
+                   }
+                 })pb",
+            "grpc://intrinsic_proto.assets.testing.TestService",
+            R"pb(address: "localhost:12345"
+                 metadata: { key: "test_key", value: "test_value1" }
+                 metadata: { key: "test_key", value: "test_value2" })pb",
+            absl::StatusCode::kOk},
+        GetGrpcConnectionTestParam{
+            "NoInterfaces", "",
+            "grpc://intrinsic_proto.assets.testing.TestService", "",
+            absl::StatusCode::kNotFound, "no interfaces provided"},
+        GetGrpcConnectionTestParam{
+            "MissingInterface",
+            R"pb(interfaces: {
+                   key: "data://google.protobuf.Empty"
+                   value: {
+                     data: {
+                       id: { package: "ai.intrinsic", name: "data_asset" }
+                     }
+                   }
+                 })pb",
+            "grpc://intrinsic_proto.assets.testing.TestService", "",
+            absl::StatusCode::kNotFound,
+            "got interfaces: data://google.protobuf.Empty"},
+        GetGrpcConnectionTestParam{
+            "NotGrpc",
+            R"pb(interfaces: {
+                   key: "data://google.protobuf.Empty"
+                   value: {
+                     data: {
+                       id: { package: "ai.intrinsic", name: "data_asset" }
+                     }
+                   }
+                 })pb",
+            "data://google.protobuf.Empty", "",
+            absl::StatusCode::kInvalidArgument, "is not gRPC"},
+        GetGrpcConnectionTestParam{
+            "MissingConnection",
+            R"pb(interfaces: {
+                   key: "grpc://intrinsic_proto.assets.testing.TestService"
+                   value: { grpc: {} }
+                 })pb",
+            "grpc://intrinsic_proto.assets.testing.TestService", "",
+            absl::StatusCode::kInvalidArgument, "no connection information"}),
+    [](const ::testing::TestParamInfo<GetGrpcConnectionTestParam>& info) {
+      return info.param.test_name;
+    });
 
 struct GetDataPayloadTestParam {
   std::string test_name;

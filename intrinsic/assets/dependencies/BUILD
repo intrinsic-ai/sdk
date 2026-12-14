@@ -27,6 +27,7 @@ go_library(
         "//intrinsic/assets/data/proto/v1:data_assets_go_proto",
         "//intrinsic/assets/instances/connect",
         "//intrinsic/assets/proto:field_metadata_go_proto",
+        "//intrinsic/assets/proto/v1:grpc_connection_go_proto",
         "//intrinsic/assets/proto/v1:resolved_dependency_go_proto",
         "@com_github_golang_glog//:go_default_library",
         "@org_golang_google_grpc//:go_default_library",
@@ -67,6 +68,70 @@ go_test(
 )
 
 cc_library(
+    name = "channel_factory_cc",
+    srcs = ["channel_factory.cc"],
+    hdrs = ["channel_factory.h"],
+    visibility = ["//intrinsic:public_api_users"],
+    deps = [
+        ":utils_cc",
+        "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)
+
+cc_library(
+    name = "fake_channel_factory_cc",
+    testonly = True,
+    srcs = ["fake_channel_factory.cc"],
+    hdrs = ["fake_channel_factory.h"],
+    visibility = ["//intrinsic:public_api_users"],
+    deps = [
+        ":channel_factory_cc",
+        ":utils_cc",
+        "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)
+
+cc_test(
+    name = "channel_factory_test_cc",
+    srcs = ["channel_factory_test.cc"],
+    deps = [
+        ":channel_factory_cc",
+        ":fake_channel_factory_cc",
+        "//intrinsic/assets/instances/connect/testing:test_service_cc_grpc_proto",
+        "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
+        "//intrinsic/util/proto:parse_text_proto",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@com_github_grpc_grpc//:grpc++",
+        "@com_github_grpc_grpc//:grpc_security_base",
+        "@com_google_cel_cpp//internal:testing_no_main",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "utils_cc",
     srcs = ["utils.cc"],
     hdrs = ["utils.h"],
@@ -102,9 +167,11 @@ cc_test(
         "//intrinsic/assets/data/proto/v1:data_asset_cc_proto",
         "//intrinsic/assets/dependencies/testing:test_configs_cc_proto",
         "//intrinsic/assets/instances/connect/testing:test_service_cc_grpc_proto",
+        "//intrinsic/assets/proto/v1:grpc_connection_cc_proto",
         "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
         "//intrinsic/util/proto:parse_text_proto",
         "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:status_matchers",
         "@abseil-cpp//absl/status:statusor",
@@ -129,7 +196,6 @@ py_library(
         "//intrinsic/assets/instances/connect:connect_py",
         "//intrinsic/assets/proto/v1:grpc_connection_py_pb2",
         "//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
-        "//intrinsic/util/grpc:interceptor",
         requirement("grpcio"),
         "@com_google_absl_py//absl/logging",
         "@com_google_protobuf//:protobuf_python",

@@ -68,6 +68,16 @@ class ConnectTestCase:
 
 
 @dataclasses.dataclass(frozen=True)
+class GetGrpcConnectionTestCase:
+  desc: str
+  dep: resolved_dependency_pb2.ResolvedDependency
+  iface: str
+  want_connection: grpc_connection_pb2.GrpcConnection | None = None
+  want_error: type[BaseException] | None = None
+  want_error_message_regex: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class GetDataPayloadTestCase:
   desc: str
   dep: resolved_dependency_pb2.ResolvedDependency
@@ -143,6 +153,98 @@ _CONNECT_TEST_CASES = [
     ),
 ]
 
+
+
+_GET_GRPC_CONNECTION_TEST_CASES = [
+    GetGrpcConnectionTestCase(
+        desc="success",
+        dep=resolved_dependency_pb2.ResolvedDependency(
+            interfaces={
+                "grpc://intrinsic_proto.assets.testing.TestService": resolved_dependency_pb2.ResolvedDependency.Interface(
+                    grpc=resolved_dependency_pb2.ResolvedDependency.Interface.Grpc(
+                        connection=grpc_connection_pb2.GrpcConnection(
+                            address="localhost:12345",
+                            metadata=[
+                                grpc_connection_pb2.GrpcConnection.Metadata(
+                                    key="test_key",
+                                    value="test_value1",
+                                ),
+                                grpc_connection_pb2.GrpcConnection.Metadata(
+                                    key="test_key",
+                                    value="test_value2",
+                                ),
+                            ],
+                        )
+                    )
+                ),
+            },
+        ),
+        iface="grpc://intrinsic_proto.assets.testing.TestService",
+        want_connection=grpc_connection_pb2.GrpcConnection(
+            address="localhost:12345",
+            metadata=[
+                grpc_connection_pb2.GrpcConnection.Metadata(
+                    key="test_key",
+                    value="test_value1",
+                ),
+                grpc_connection_pb2.GrpcConnection.Metadata(
+                    key="test_key",
+                    value="test_value2",
+                ),
+            ],
+        ),
+    ),
+    GetGrpcConnectionTestCase(
+        desc="no interfaces",
+        dep=resolved_dependency_pb2.ResolvedDependency(),
+        iface="grpc://intrinsic_proto.assets.testing.TestService",
+        want_error=utils.MissingInterfaceError,
+        want_error_message_regex="no interfaces provided",
+    ),
+    GetGrpcConnectionTestCase(
+        desc="missing interface",
+        dep=resolved_dependency_pb2.ResolvedDependency(
+            interfaces={
+                "data://google.protobuf.Empty": resolved_dependency_pb2.ResolvedDependency.Interface(
+                    data=resolved_dependency_pb2.ResolvedDependency.Interface.Data(
+                        id=id_pb2.Id(package="ai.intrinsic", name="data_asset"),
+                    ),
+                ),
+            },
+        ),
+        iface="grpc://intrinsic_proto.assets.testing.TestService",
+        want_error=utils.MissingInterfaceError,
+        want_error_message_regex="got interfaces: data://google.protobuf.Empty",
+    ),
+    GetGrpcConnectionTestCase(
+        desc="not a gRPC interface",
+        dep=resolved_dependency_pb2.ResolvedDependency(
+            interfaces={
+                "data://google.protobuf.Empty": resolved_dependency_pb2.ResolvedDependency.Interface(
+                    data=resolved_dependency_pb2.ResolvedDependency.Interface.Data(
+                        id=id_pb2.Id(package="ai.intrinsic", name="data_asset"),
+                    ),
+                ),
+            },
+        ),
+        iface="data://google.protobuf.Empty",
+        want_error=utils.NotGRPCError,
+        want_error_message_regex="is not gRPC",
+    ),
+    GetGrpcConnectionTestCase(
+        desc="missing connection",
+        dep=resolved_dependency_pb2.ResolvedDependency(
+            interfaces={
+                "grpc://intrinsic_proto.assets.testing.TestService": resolved_dependency_pb2.ResolvedDependency.Interface(
+                    grpc=resolved_dependency_pb2.ResolvedDependency.Interface.Grpc()
+                ),
+            },
+        ),
+        iface="grpc://intrinsic_proto.assets.testing.TestService",
+        want_error=utils.NotGRPCError,
+        want_error_message_regex="no connection information",
+    ),
+]
 
 
 _GET_DATA_PAYLOAD_TEST_CASES = [
@@ -389,6 +491,15 @@ class UtilsTest(parameterized.TestCase):
             ],
         )
       mock_connect.assert_not_called()
+
+  @parameterized.parameters(*_GET_GRPC_CONNECTION_TEST_CASES)
+  def test_get_grpc_connection(self, tc: GetGrpcConnectionTestCase):
+    if tc.want_error is not None:
+      with self.assertRaisesRegex(tc.want_error, tc.want_error_message_regex):
+        utils._get_grpc_connection(dep=tc.dep, iface=tc.iface)
+    else:
+      got_connection = utils._get_grpc_connection(dep=tc.dep, iface=tc.iface)
+      self.assertEqual(got_connection, tc.want_connection, msg=tc.desc)
 
   @parameterized.parameters(*_GET_DATA_PAYLOAD_TEST_CASES)
   def test_get_data_payload(self, tc: GetDataPayloadTestCase):
