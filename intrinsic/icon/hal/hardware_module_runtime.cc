@@ -273,26 +273,29 @@ class HardwareModuleRuntime::CallbackHandler final {
     // Logs realtime metrics on creation and destruction.
     // After the potential metrics reset
     // in`CheckAndTriggerEnabledTransitionHook`.
-    ReadStatusScope read_status_scope(
-        metrics_helper_, /*is_active=*/hardware_module_state_code_ ==
-                             intrinsic_fbs::StateCode::kMotionEnabled);
+    {
+      ReadStatusScope read_status_scope(
+          metrics_helper_, /*is_active=*/hardware_module_state_code_ ==
+                               intrinsic_fbs::StateCode::kMotionEnabled);
 
-    if (auto ret = instance_->ReadStatus();
-        !ret.ok() && hardware_module_state_code_ !=
-                         intrinsic_fbs::StateCode::kClearingFaults) {
-      // Reset backoff when we are currently enabled, which means there was no
-      // error just before.
-      const bool reset_backoff = hardware_module_state_code_ ==
-                                 intrinsic_fbs::StateCode::kMotionEnabled;
-      INTRINSIC_RT_LOG_BACKOFF(ERROR, reset_backoff)
-          << "PUBLIC: Call to 'ReadStatus' failed: " << ret.message();
-      if (SetStateDirectly(ret.code() == absl::StatusCode::kAborted
-                               ? intrinsic_fbs::StateCode::kFatallyFaulted
-                               : intrinsic_fbs::StateCode::kFaulted,
-                           ret.message())) {
-        // Cancel all requests since we got a new error.
-        CancelPendingRequests("Request cancelled due to error in ReadStatus");
+      if (auto ret = instance_->ReadStatus();
+          !ret.ok() && hardware_module_state_code_ !=
+                           intrinsic_fbs::StateCode::kClearingFaults) {
+        // Reset backoff when we are currently enabled, which means there was no
+        // error just before.
+        const bool reset_backoff = hardware_module_state_code_ ==
+                                   intrinsic_fbs::StateCode::kMotionEnabled;
+        INTRINSIC_RT_LOG_BACKOFF(ERROR, reset_backoff)
+            << "PUBLIC: Call to 'ReadStatus' failed: " << ret.message();
+        if (SetStateDirectly(ret.code() == absl::StatusCode::kAborted
+                                 ? intrinsic_fbs::StateCode::kFatallyFaulted
+                                 : intrinsic_fbs::StateCode::kFaulted,
+                             ret.message())) {
+          // Cancel all requests since we got a new error.
+          CancelPendingRequests("Request cancelled due to error in ReadStatus");
+        }
       }
+
     }
 
   }
@@ -314,21 +317,25 @@ class HardwareModuleRuntime::CallbackHandler final {
       return;
     }
 
-    // Logs realtime metrics on creation and destruction.
-    ApplyCommandScope apply_command_scope(
-        metrics_helper_, /*is_active=*/hardware_module_state_code_ ==
-                             intrinsic_fbs::StateCode::kMotionEnabled);
+    {
+      // Logs realtime metrics on creation and destruction.
+      ApplyCommandScope apply_command_scope(
+          metrics_helper_, /*is_active=*/hardware_module_state_code_ ==
+                               intrinsic_fbs::StateCode::kMotionEnabled);
 
-    if (auto ret = instance_->ApplyCommand(); !ret.ok()) {
-      INTRINSIC_RT_LOG_THROTTLED(ERROR)
-          << "PUBLIC: Call to 'ApplyCommand' failed: " << ret.message();
-      if (SetStateDirectly(ret.code() == absl::StatusCode::kAborted
-                               ? intrinsic_fbs::StateCode::kFatallyFaulted
-                               : intrinsic_fbs::StateCode::kFaulted,
-                           ret.message())) {
-        // Cancel all requests since we got a new error.
-        CancelPendingRequests("Request cancelled due to error in ApplyCommand");
+      if (auto ret = instance_->ApplyCommand(); !ret.ok()) {
+        INTRINSIC_RT_LOG_THROTTLED(ERROR)
+            << "PUBLIC: Call to 'ApplyCommand' failed: " << ret.message();
+        if (SetStateDirectly(ret.code() == absl::StatusCode::kAborted
+                                 ? intrinsic_fbs::StateCode::kFatallyFaulted
+                                 : intrinsic_fbs::StateCode::kFaulted,
+                             ret.message())) {
+          // Cancel all requests since we got a new error.
+          CancelPendingRequests(
+              "Request cancelled due to error in ApplyCommand");
+        }
       }
+
     }
 
   }
@@ -1068,6 +1075,7 @@ absl::Status HardwareModuleRuntime::Stop() {
   auto status = hardware_module_.instance->Shutdown();
   apply_command_server_->JoinAsyncThread();
   read_status_server_->JoinAsyncThread();
+  deactivate_server_->JoinAsyncThread();
   // Stops and joins the thread.
   state_change_thread_ = {};
   return status;
