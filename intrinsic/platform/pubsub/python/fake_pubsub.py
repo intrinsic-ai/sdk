@@ -36,25 +36,87 @@ _REPLICATION_STORE = "kv_store_repl"
 _T = TypeVar("_T")
 
 
-def _validate_zenoh_keyexpr(keyexpr: str) -> None:
-  """Validates `keyexpr` against `ValidZenohKeyexpr` / `ValidZenohKey` rules."""
-  if not keyexpr:
-    raise status.BuildStatusNotOk(
-        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must not be empty"
-    )
-  if keyexpr.startswith("/"):
-    raise status.BuildStatusNotOk(
-        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must not start with /"
-    )
-  if keyexpr.endswith("/"):
-    raise status.BuildStatusNotOk(
-        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must not end with /"
-    )
-  if any(not part for part in keyexpr.split("/")):
+def _validate_keyexpr_wildcards(part: str) -> None:
+  """Validates wildcard placement inside a non-`*`/`**` keyexpr segment."""
+  idx = 0
+  while idx < len(part):
+    ch = part[idx]
+    if ch == "$":
+      if idx + 1 >= len(part) or part[idx + 1] != "*":
+        raise status.BuildStatusNotOk(
+            status.StatusCode.INVALID_ARGUMENT,
+            "Keyexpr may only use $ as part of $*",
+        )
+      idx += 2
+      continue
+    if ch == "*":
+      raise status.BuildStatusNotOk(
+          status.StatusCode.INVALID_ARGUMENT,
+          "Keyexpr may only use * as a full * or ** segment, or as $*",
+      )
+    idx += 1
+
+
+def _validate_zenoh_segment(part: str, *, allow_wildcards: bool) -> None:
+  """Validates a single `/`-delimited Zenoh key or keyexpr segment."""
+  if not part:
     raise status.BuildStatusNotOk(
         status.StatusCode.INVALID_ARGUMENT,
         "Keyexpr must not contain empty parts",
     )
+  if allow_wildcards and part in ("*", "**"):
+    return
+  if "?" in part or "#" in part:
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT,
+        "Keyexpr must not contain ? or #",
+    )
+  if allow_wildcards:
+    _validate_keyexpr_wildcards(part)
+  elif "*" in part or "$" in part:
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT,
+        "Key must not contain *, $, ?, or #",
+    )
+
+
+def _validate_zenoh_path(value: str, *, allow_wildcards: bool) -> None:
+  """Validates `value` against `ValidZenohKey` or `ValidZenohKeyexpr` rules."""
+  if not value:
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must not be empty"
+    )
+  if value.startswith("/"):
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must not start with /"
+    )
+  if value.endswith("/"):
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must not end with /"
+    )
+  if "\x00" in value:
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT,
+        "Keyexpr must not contain NUL bytes",
+    )
+  try:
+    value.encode("utf-8")
+  except UnicodeEncodeError as exc:
+    raise status.BuildStatusNotOk(
+        status.StatusCode.INVALID_ARGUMENT, "Keyexpr must be valid UTF-8"
+    ) from exc
+  for part in value.split("/"):
+    _validate_zenoh_segment(part, allow_wildcards=allow_wildcards)
+
+
+def _validate_zenoh_key(key: str) -> None:
+  """Validates `key` against `ValidZenohKey` rules."""
+  _validate_zenoh_path(key, allow_wildcards=False)
+
+
+def _validate_zenoh_keyexpr(keyexpr: str) -> None:
+  """Validates `keyexpr` against `ValidZenohKeyexpr` rules."""
+  _validate_zenoh_path(keyexpr, allow_wildcards=True)
 
 
 def _validate_non_negative_int_timeout(timeout: int) -> None:
@@ -194,9 +256,14 @@ class FakeKeyValueStore:
     self._entries: dict[str, any_pb2.Any | bytes] = {}
 
   def _validate_prefixed_key(self, key: str) -> None:
-    """Validates `key` and its store-prefixed Zenoh path."""
-    _validate_zenoh_keyexpr(key)
-    _validate_zenoh_keyexpr(f"{self._key_prefix}/{key}")
+    """Validates `key` and the configured store prefix as Zenoh keys."""
+    _validate_zenoh_key(key)
+    _validate_zenoh_key(self._key_prefix)
+
+  def _validate_prefixed_keyexpr(self, keyexpr: str) -> None:
+    """Validates `keyexpr` as a Zenoh keyexpr and the store prefix as a key."""
+    _validate_zenoh_keyexpr(keyexpr)
+    _validate_zenoh_key(self._key_prefix)
 
   def set(
       self,
@@ -213,7 +280,7 @@ class FakeKeyValueStore:
 
     Raises:
       status.StatusNotOk: With `StatusCode.INVALID_ARGUMENT` if `key` or the
-        configured store prefix is not a valid Zenoh key expression.
+        configured store prefix is not a valid Zenoh key.
     """
     del high_consistency  # Unused.
     self._validate_prefixed_key(key)
@@ -270,7 +337,7 @@ class FakeKeyValueStore:
     Raises:
       TypeError: If `value` does not support the Python buffer protocol.
       status.StatusNotOk: With `StatusCode.INVALID_ARGUMENT` if `key` or the
-        configured store prefix is not a valid Zenoh key expression.
+        configured store prefix is not a valid Zenoh key.
     """
     del buffer_pool  # Unused.
     if type(value) is bytes:  # pylint: disable=unidiomatic-typecheck
@@ -288,7 +355,7 @@ class FakeKeyValueStore:
       *,
       buffer_pool: object = None,
   ) -> None:
-    """Stores raw binary `bytes` at `key`, mirroring `set_raw_with_verification`.
+    """Stores raw `bytes` at `key`, mirroring `set_raw_with_verification`.
 
     Args:
       key: Key to write.
@@ -422,7 +489,7 @@ class FakeKeyValueStore:
 
   def delete(self, key: str) -> None:
     """Removes `key` (or all keys matching a Zenoh `*`/`**`/`$*` keyexpr)."""
-    self._validate_prefixed_key(key)
+    self._validate_prefixed_keyexpr(key)
     with self._lock:
       if "*" not in key:
         self._entries.pop(key, None)
@@ -449,7 +516,7 @@ class FakeKeyValueStore:
       TypeError: If `timeout` is not an `int`.
       status.StatusNotOk: With `StatusCode.UNIMPLEMENTED` on replicated stores
         (`kv_store_repl`), or `StatusCode.INVALID_ARGUMENT` if `timeout < 0` or
-        the store prefix is not a valid Zenoh key segment.
+        the store prefix is not a valid Zenoh key.
     """
     _validate_non_negative_int_timeout(timeout)
     if self._key_prefix == _REPLICATION_STORE:
@@ -458,7 +525,7 @@ class FakeKeyValueStore:
           "ListAllKeys is not supported for replicated KV store; use "
           "ListAllOnpremKeys or ListAllGlobalKeys instead.",
       )
-    _validate_zenoh_keyexpr(f"{self._key_prefix}/**")
+    _validate_zenoh_key(self._key_prefix)
     with self._lock:
       keys = [f"{self._key_prefix}/{key}" for key in self._entries]
     random.shuffle(keys)

@@ -207,9 +207,10 @@ class KVStoreTest(parameterized.TestCase):
       def err_done(pin=err_sentinel):
         del pin
 
+      bad_prefix_store = ps.key_value_store("invalid?prefix")
       with self.assertRaisesRegex(Exception, "Error getting a key"):
-        store.get_all("invalid?key", err_cb, err_done)
-      del err_sentinel, err_cb, err_done
+        bad_prefix_store.get_all("transport_err_key", err_cb, err_done)
+      del bad_prefix_store, err_sentinel, err_cb, err_done
       gc.collect()
       self.assertIsNone(weak_err())
     finally:

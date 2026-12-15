@@ -75,9 +75,7 @@ cc_library(
         "//intrinsic/simulation/gazebo:__pkg__",
     ],
     deps = [
-        "@abseil-cpp//absl/log",
         "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/strings:string_view",
     ],
 )

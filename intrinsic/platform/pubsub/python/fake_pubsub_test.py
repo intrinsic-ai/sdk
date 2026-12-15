@@ -17,6 +17,7 @@
 import contextlib
 import threading
 import types
+from typing import Any
 
 from absl.testing import absltest
 from google.protobuf import any_pb2
@@ -170,11 +171,12 @@ class FakeKeyValueStoreTest(absltest.TestCase):
     self.assertEmpty(store.list_all_keys())
 
     for bad_value in ("text", 123, test_pb2.TestMessageString(data="x"), None):
+      bad_payload: Any = bad_value
       with self.subTest(bad_value=bad_value):
         with self.assertRaises(TypeError):
-          store.set_raw("captures/bad", bad_value)  # pytype: disable=wrong-arg-types
+          store.set_raw("captures/bad", bad_payload)
         with self.assertRaises(TypeError):
-          store.set_raw_with_verification("captures/bad", bad_value)  # pytype: disable=wrong-arg-types
+          store.set_raw_with_verification("captures/bad", bad_payload)
 
   def test_get_raw_buffer_returns_readonly_memoryview(self):
     store = fake_pubsub.FakeKeyValueStore()
@@ -344,7 +346,21 @@ class FakeKeyValueStoreTest(absltest.TestCase):
     store = fake_pubsub.FakeKeyValueStore()
     msg = test_pb2.TestMessageString(data="val")
     invalid_arg = status.StatusCode.INVALID_ARGUMENT
-    for bad_key in ("", "/bad", "bad/", "bad//key"):
+    for bad_key in (
+        "",
+        "/bad",
+        "bad/",
+        "bad//key",
+        "*",
+        "a/*/b",
+        "a/**/b",
+        "a/b$*/c",
+        "a$b",
+        "a?b",
+        "a#b",
+        "a\x00b",
+        "a/\ud800/b",
+    ):
       with self.subTest(bad_key=bad_key):
         with _assert_raises_status(self, invalid_arg):
           store.set(bad_key, msg)
@@ -360,8 +376,28 @@ class FakeKeyValueStoreTest(absltest.TestCase):
           store.get_raw(bad_key)
         with _assert_raises_status(self, invalid_arg):
           store.get_raw_buffer(bad_key)
+
+    for bad_expr in (
+        "",
+        "/bad",
+        "bad/",
+        "bad//key",
+        "?",
+        "#",
+        "a/?/b",
+        "a/#/b",
+        "a*b",
+        "***",
+        "$",
+        "a$b",
+        "$$*",
+        "a$**",
+        "a/\x00/b",
+        "a/\ud800/b",
+    ):
+      with self.subTest(bad_expr=bad_expr):
         with _assert_raises_status(self, invalid_arg):
-          store.delete(bad_key)
+          store.delete(bad_expr)
 
     with _assert_raises_status(self, invalid_arg):
       store.get("valid/key", timeout=-1)
@@ -369,11 +405,12 @@ class FakeKeyValueStoreTest(absltest.TestCase):
       store.list_all_keys(timeout=-1)
 
     for non_int_timeout in (1.5, 0.0, float("nan"), float("inf"), True):
+      bad_timeout: Any = non_int_timeout
       with self.subTest(non_int_timeout=non_int_timeout):
         with self.assertRaises(TypeError):
-          store.get("valid/key", timeout=non_int_timeout)  # pytype: disable=wrong-arg-types
+          store.get("valid/key", timeout=bad_timeout)
         with self.assertRaises(TypeError):
-          store.list_all_keys(timeout=non_int_timeout)  # pytype: disable=wrong-arg-types
+          store.list_all_keys(timeout=bad_timeout)
 
     for bad_raw_timeout in (
         -1,
@@ -621,6 +658,20 @@ class FakeKeyValueStoreTest(absltest.TestCase):
     self.assertCountEqual(
         store.list_all_keys(), [f"kv_store/keep/{i}" for i in range(100)]
     )
+
+  def test_wildcard_store_prefix_raises_invalid_argument(self):
+    msg = test_pb2.TestMessageString(data="v")
+    for bad_prefix in ("ns/*", "ns/**", "ns/a$*b"):
+      with self.subTest(bad_prefix=bad_prefix):
+        store = fake_pubsub.FakeKeyValueStore(bad_prefix)
+        with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
+          store.set("key", msg)
+        with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
+          store.get("key")
+        with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
+          store.delete("key")
+        with _assert_raises_status(self, status.StatusCode.INVALID_ARGUMENT):
+          store.list_all_keys()
 
 
 class FakePubSubTest(absltest.TestCase):

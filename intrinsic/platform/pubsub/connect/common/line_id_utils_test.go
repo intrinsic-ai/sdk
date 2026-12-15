@@ -89,6 +89,35 @@ func TestConversion(t *testing.T) {
 			expectedLineID: "intrinsic-vmp-123",
 		},
 		{
+			name:           "Valid organization-prefixed name is converted to line id",
+			lineName:       "organizations/test-org/factoryLines/intrinsic-vmp-123",
+			expectedLineID: "intrinsic-vmp-123",
+		},
+		{
+			name:                "Trailing invalid characters are rejected",
+			lineName:            "factoryLines/0A",
+			expectError:         true,
+			expectErrorContains: "failed to convert name \"factoryLines/0A\" to line id",
+		},
+		{
+			name:                "Trailing path segment is rejected",
+			lineName:            "factoryLines/intrinsic-vmp-123/extra",
+			expectError:         true,
+			expectErrorContains: "failed to convert name \"factoryLines/intrinsic-vmp-123/extra\" to line id",
+		},
+		{
+			name:                "Arbitrary prefix is rejected",
+			lineName:            "foo/factoryLines/intrinsic-vmp-123",
+			expectError:         true,
+			expectErrorContains: "failed to convert name \"foo/factoryLines/intrinsic-vmp-123\" to line id",
+		},
+		{
+			name:                "Path traversal in organization prefix is rejected",
+			lineName:            "organizations/../factoryLines/intrinsic-vmp-123",
+			expectError:         true,
+			expectErrorContains: "failed to convert name \"organizations/../factoryLines/intrinsic-vmp-123\" to line id",
+		},
+		{
 			name:                "Invalid name is rejected",
 			lineName:            "clusters/vmp-123",
 			expectError:         true,

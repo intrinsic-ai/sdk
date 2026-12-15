@@ -179,4 +179,18 @@ TEST(ZenohConfigTest, TestClientModeJsonString) {
   EXPECT_EQ(config.GenerateJsonString(), kExpectedString);
 }
 
+TEST(ZenohConfigTest, TestGenerateJsonStringInvalidUtf8DoesNotThrow) {
+  ZenohConfig config;
+  config.set_connect_endpoint(std::string("tcp/\xff:7447", 10));
+  config.set_listen_endpoint(std::string("\xfe\xff", 2));
+
+  std::string json_str;
+  EXPECT_NO_THROW(json_str = config.GenerateJsonString());
+  const auto parsed = nlohmann::json::parse(json_str, nullptr, false);
+  ASSERT_FALSE(parsed.is_discarded());
+  EXPECT_EQ(parsed["mode"], "peer");
+  EXPECT_EQ(parsed["connect"]["endpoints"].size(), 1);
+  EXPECT_EQ(parsed["listen"]["endpoints"].size(), 1);
+}
+
 }  // namespace intrinsic

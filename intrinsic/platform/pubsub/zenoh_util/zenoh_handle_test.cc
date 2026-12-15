@@ -69,7 +69,16 @@ TEST(ZenohHandleTest, AddTopicPrefix) {
 TEST(ZenohHandleTest, RemoveTopicPrefix) {
   EXPECT_EQ(*ZenohHandle::remove_topic_prefix("in/foo"), "/foo");
   EXPECT_EQ(*ZenohHandle::remove_topic_prefix("in/"), "/");
-  EXPECT_EQ(ZenohHandle::remove_topic_prefix("").ok(), false);
+  EXPECT_EQ(ZenohHandle::remove_topic_prefix("interipc_ps/tf").value_or(""),
+            "interipc_ps/tf");
+  EXPECT_EQ(ZenohHandle::remove_topic_prefix("interipc_ps/").value_or(""),
+            "interipc_ps/");
+  EXPECT_FALSE(ZenohHandle::remove_topic_prefix("").ok());
+  EXPECT_FALSE(ZenohHandle::remove_topic_prefix("in").ok());
+  EXPECT_FALSE(ZenohHandle::remove_topic_prefix("foo/bar").ok());
+  EXPECT_FALSE(ZenohHandle::remove_topic_prefix("interipc_ps").ok());
+  EXPECT_FALSE(ZenohHandle::remove_topic_prefix("interipc_ps_evil/tf").ok());
+  EXPECT_FALSE(ZenohHandle::remove_topic_prefix(std::string("\0\0\0", 3)).ok());
 }
 
 TEST(ZenohHandleTest, AddKeyPrefix) {
