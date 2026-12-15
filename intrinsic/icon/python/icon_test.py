@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Tests for the ICON Python client API."""
+
 from unittest import mock
 
 from absl.testing import absltest
@@ -234,14 +236,16 @@ class IconTest(absltest.TestCase):
     stub.ClearFaults.return_value = response
     icon_client.clear_faults()
     stub.ClearFaults.assert_called_once_with(
-        service_pb2.ClearFaultsRequest(), timeout=None
+        service_pb2.ClearFaultsRequest(),
+        timeout=20,
     )
 
     response = service_pb2.GetStatusResponse()
     stub.GetStatus.return_value = response
     icon_client.get_status()
     stub.GetStatus.assert_called_once_with(
-        service_pb2.GetStatusRequest(), timeout=None
+        service_pb2.GetStatusRequest(),
+        timeout=20,
     )
 
     # This should fail.
@@ -265,7 +269,7 @@ class IconTest(absltest.TestCase):
     )
     stub.GetActionSignatureByName.assert_called_once_with(
         service_pb2.GetActionSignatureByNameRequest(name='my_action_type'),
-        timeout=None,
+        timeout=20,
     )
 
   def test_get_action_signature_by_name_not_found(self):
@@ -281,7 +285,7 @@ class IconTest(absltest.TestCase):
         service_pb2.GetActionSignatureByNameRequest(
             name='not_found_action_type'
         ),
-        timeout=None,
+        timeout=20,
     )
 
   def test_get_config(self):
@@ -292,7 +296,8 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     self.assertEqual(icon_client.get_config(), response)
     stub.GetConfig.assert_called_once_with(
-        service_pb2.GetConfigRequest(), timeout=None
+        service_pb2.GetConfigRequest(),
+        timeout=20,
     )
 
   def test_get_status(self):
@@ -303,16 +308,19 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     self.assertEqual(icon_client.get_status(), response)
     stub.GetStatus.assert_called_once_with(
-        service_pb2.GetStatusRequest(), timeout=None
+        service_pb2.GetStatusRequest(),
+        timeout=20,
     )
 
   def test_get_status_safety_status(self):
     stub = mock.MagicMock()
+    teaching_mode = safety_status_pb2.MODE_OF_SAFE_OPERATION_TEACHING_1
+    normal_behavior = safety_status_pb2.REQUESTED_BEHAVIOR_NORMAL_OPERATION
     safety_status = safety_status_pb2.SafetyStatus(
-        mode_of_safe_operation=safety_status_pb2.MODE_OF_SAFE_OPERATION_TEACHING_1,
+        mode_of_safe_operation=teaching_mode,
         estop_button_status=safety_status_pb2.BUTTON_STATUS_NOT_AVAILABLE,
         enable_button_status=safety_status_pb2.BUTTON_STATUS_ENGAGED,
-        requested_behavior=safety_status_pb2.REQUESTED_BEHAVIOR_NORMAL_OPERATION,
+        requested_behavior=normal_behavior,
     )
     response = service_pb2.GetStatusResponse(safety_status=safety_status)
     stub.GetStatus.return_value = response
@@ -320,7 +328,8 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     self.assertEqual(icon_client.get_status(), response)
     stub.GetStatus.assert_called_once_with(
-        service_pb2.GetStatusRequest(), timeout=None
+        service_pb2.GetStatusRequest(),
+        timeout=20,
     )
 
   def test_is_action_compatible(self):
@@ -336,7 +345,7 @@ class IconTest(absltest.TestCase):
         service_pb2.IsActionCompatibleRequest(
             action_type_name='linear_move', part_name='robot_gripper'
         ),
-        timeout=None,
+        timeout=20,
     )
 
   def test_list_compatible_parts(self):
@@ -353,7 +362,7 @@ class IconTest(absltest.TestCase):
         service_pb2.ListCompatiblePartsRequest(
             action_type_names=['my_action_type']
         ),
-        timeout=None,
+        timeout=20,
     )
 
   def test_list_parts(self):
@@ -364,7 +373,8 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     self.assertEqual(icon_client.list_parts(), ['foo'])
     stub.ListParts.assert_called_once_with(
-        service_pb2.ListPartsRequest(), timeout=None
+        service_pb2.ListPartsRequest(),
+        timeout=20,
     )
 
   def test_list_action_signatures(self):
@@ -381,7 +391,8 @@ class IconTest(absltest.TestCase):
         list(icon_client.list_action_signatures()), action_signatures
     )
     stub.ListActionSignatures.assert_called_once_with(
-        service_pb2.ListActionSignaturesRequest(), timeout=None
+        service_pb2.ListActionSignaturesRequest(),
+        timeout=20,
     )
 
   def test_enable(self):
@@ -392,7 +403,8 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     icon_client.enable()
     stub.Enable.assert_called_once_with(
-        service_pb2.EnableRequest(), timeout=None
+        service_pb2.EnableRequest(),
+        timeout=20,
     )
 
   def test_enable_with_nondefault_timeout(self):
@@ -407,6 +419,44 @@ class IconTest(absltest.TestCase):
         service_pb2.EnableRequest(), timeout=rpc_timeout
     )
 
+  def test_enable_with_none_timeout(self):
+    stub = mock.MagicMock()
+    stub.Enable.return_value = service_pb2.EnableResponse()
+
+    icon_client = icon_api.Client(stub, rpc_timeout=None)
+    icon_client.enable()
+    stub.Enable.assert_called_once_with(
+        service_pb2.EnableRequest(), timeout=None
+    )
+
+  @mock.patch.object(icon_api.service_pb2_grpc, 'IconApiStub', autospec=True)
+  def test_for_solution_default_and_custom_timeout(self, mock_stub_cls):
+    solution = mock.MagicMock()
+    stub = mock.MagicMock()
+    mock_stub_cls.return_value = stub
+    stub.GetStatus.return_value = service_pb2.GetStatusResponse()
+
+    default_client = icon_api.Client.for_solution(solution)
+    default_client.get_status()
+    stub.GetStatus.assert_called_once_with(
+        service_pb2.GetStatusRequest(),
+        timeout=20,
+    )
+
+    stub.GetStatus.reset_mock()
+    custom_client = icon_api.Client.for_solution(solution, rpc_timeout=5.5)
+    custom_client.get_status()
+    stub.GetStatus.assert_called_once_with(
+        service_pb2.GetStatusRequest(), timeout=5.5
+    )
+
+    stub.GetStatus.reset_mock()
+    infinite_client = icon_api.Client.for_solution(solution, rpc_timeout=None)
+    infinite_client.get_status()
+    stub.GetStatus.assert_called_once_with(
+        service_pb2.GetStatusRequest(), timeout=None
+    )
+
   def test_disable(self):
     stub = mock.MagicMock()
     response = service_pb2.DisableResponse()
@@ -418,7 +468,7 @@ class IconTest(absltest.TestCase):
         service_pb2.DisableRequest(
             group=service_pb2.DisableRequest.HardwareGroup.ALL_HARDWARE
         ),
-        timeout=None,
+        timeout=20,
     )
 
   def test_disable_operational_hardware_only(self):
@@ -430,11 +480,12 @@ class IconTest(absltest.TestCase):
     icon_client.disable(
         group=icon_api.Client.HardwareGroup.OPERATIONAL_HARDWARE_ONLY
     )
+    expected_group = (
+        service_pb2.DisableRequest.HardwareGroup.OPERATIONAL_HARDWARE_ONLY
+    )
     stub.Disable.assert_called_once_with(
-        service_pb2.DisableRequest(
-            group=service_pb2.DisableRequest.HardwareGroup.OPERATIONAL_HARDWARE_ONLY
-        ),
-        timeout=None,
+        service_pb2.DisableRequest(group=expected_group),
+        timeout=20,
     )
 
   def test_clear_faults(self):
@@ -445,7 +496,8 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     icon_client.clear_faults()
     stub.ClearFaults.assert_called_once_with(
-        service_pb2.ClearFaultsRequest(), timeout=None
+        service_pb2.ClearFaultsRequest(),
+        timeout=20,
     )
 
   def test_get_operational_status(self):
@@ -465,7 +517,8 @@ class IconTest(absltest.TestCase):
         result_status.fault_reason, response.operational_status.fault_reason
     )
     stub.GetOperationalStatus.assert_called_once_with(
-        service_pb2.GetOperationalStatusRequest(), timeout=None
+        service_pb2.GetOperationalStatusRequest(),
+        timeout=20,
     )
 
   def test_get_cell_control_hardware_status(self):
@@ -488,7 +541,8 @@ class IconTest(absltest.TestCase):
         response.cell_control_hardware_status.fault_reason,
     )
     stub.GetOperationalStatus.assert_called_once_with(
-        service_pb2.GetOperationalStatusRequest(), timeout=None
+        service_pb2.GetOperationalStatusRequest(),
+        timeout=20,
     )
 
   @mock.patch.object(_session, 'Session', autospec=True)
@@ -552,7 +606,8 @@ class IconTest(absltest.TestCase):
     icon_client = icon_api.Client(stub)
     icon_client.set_speed_override(0.75)
     stub.SetSpeedOverride.assert_called_once_with(
-        service_pb2.SetSpeedOverrideRequest(override_factor=0.75), timeout=None
+        service_pb2.SetSpeedOverrideRequest(override_factor=0.75),
+        timeout=20,
     )
 
   def test_get_logging_mode(self):
@@ -567,7 +622,8 @@ class IconTest(absltest.TestCase):
         icon_client.get_logging_mode(), logging_mode_pb2.LOGGING_MODE_FULL_RATE
     )
     stub.GetLoggingMode.assert_called_once_with(
-        service_pb2.GetLoggingModeRequest(), timeout=None
+        service_pb2.GetLoggingModeRequest(),
+        timeout=20,
     )
 
   def test_set_logging_mode(self):
@@ -581,7 +637,7 @@ class IconTest(absltest.TestCase):
         service_pb2.SetLoggingModeRequest(
             logging_mode=logging_mode_pb2.LOGGING_MODE_FULL_RATE
         ),
-        timeout=None,
+        timeout=20,
     )
 
   def test_get_part_properties(self):
@@ -619,9 +675,7 @@ class IconTest(absltest.TestCase):
     )
     icon_client = icon_api.Client(stub)
     icon_client.set_part_properties({'part_1': {'double_prop': 1.23}})
-    stub.SetPartProperties.assert_called_once_with(
-        expected_request, timeout=None
-    )
+    stub.SetPartProperties.assert_called_once_with(expected_request, timeout=20)
 
 
 if __name__ == '__main__':
