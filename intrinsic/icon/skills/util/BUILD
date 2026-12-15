@@ -93,6 +93,7 @@ cc_library(
     hdrs = ["analog_digital_io_factory.h"],
     deps = [
         ":analog_digital_io",
+        "//intrinsic/assets/dependencies:channel_factory_cc",
         "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
         "//intrinsic/icon/equipment:channel_factory",
         "//intrinsic/icon/equipment:equipment_utils",

@@ -63,7 +63,7 @@ cc_library(
     hdrs = ["resolved_dependency_utils.h"],
     deps = [
         "//intrinsic/assets:interface_utils",
-        "//intrinsic/assets/dependencies:utils_cc",
+        "//intrinsic/assets/dependencies:channel_factory_cc",
         "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
         "//intrinsic/connect/cc/grpc:channel",
         "//intrinsic/icon/control/parts/hal/force_torque_sensor_part:hal_force_torque_sensor_part_config_cc_proto",
