@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"time"
 
 	"intrinsic/assets/cmdutils"
 	"intrinsic/assets/idutils"
@@ -114,46 +115,74 @@ type targetInfo struct {
 	resourceID   string
 }
 
-func runLogsCmd(cmd *cobra.Command, args []string) error {
-	verboseDebug = cmdFlags.GetBool(keyHiddenDebug)
-	verboseOut = cmd.OutOrStderr()
-
-	skillIDs, _ := cmd.Flags().GetStringSlice(keyTypeSkill)
-	serviceNames, _ := cmd.Flags().GetStringSlice(keyTypeService)
-	var assetNames []string
-	if len(skillIDs) == 0 && len(serviceNames) == 0 && len(assetNames) == 0 {
-		cmd.PrintErrln("Error: at least one target must be specified.")
-		return cmd.Help()
+func splitFlagTargets(cmd *cobra.Command, flagName string) []string {
+	raw, _ := cmd.Flags().GetStringSlice(flagName)
+	var out []string
+	for _, item := range raw {
+		out = append(out, strings.Fields(item)...)
 	}
+	return out
+}
+
+func resolveLogTargets(cmd *cobra.Command) ([]targetInfo, error) {
+	skillIDs := splitFlagTargets(cmd, keyTypeSkill)
+	serviceNames := splitFlagTargets(cmd, keyTypeService)
 
 	var targets []targetInfo
 	for _, id := range skillIDs {
 		resourceID, err := getResourceID(rtSkill, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		targets = append(targets, targetInfo{resourceType: rtSkill, resourceID: resourceID})
 	}
 	for _, name := range serviceNames {
 		targets = append(targets, targetInfo{resourceType: rtService, resourceID: name})
 	}
-	ctx, cancelFx := signal.NotifyContext(cmd.Context(), os.Interrupt, os.Kill)
-	defer cancelFx()
+	return targets, nil
+}
 
-	group, ctx := errgroup.WithContext(ctx)
+func runLogsCmd(cmd *cobra.Command, args []string) error {
+	verboseDebug = cmdFlags.GetBool(keyHiddenDebug)
+	verboseOut = cmd.OutOrStderr()
+
+	targets, err := resolveLogTargets(cmd)
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 {
+		_ = cmd.Usage()
+		return errors.New("at least one target must be specified")
+	}
+
+	sigCtx, cancelFx := signal.NotifyContext(cmd.Context(), os.Interrupt, os.Kill)
+	defer cancelFx()
+	cmdTimeout, err := parseCommandTimeout(cmdFlags.GetString(keyTimeout))
+	if err != nil {
+		return err
+	}
+	timeoutCtx := sigCtx
+	if cmdTimeout > 0 {
+		var cancelTimeout context.CancelFunc
+		timeoutCtx, cancelTimeout = context.WithTimeout(sigCtx, cmdTimeout)
+		defer cancelTimeout()
+	}
+
+	group, ctx := errgroup.WithContext(timeoutCtx)
 
 	// If multiple targets are passed, enable --prefix_id by default.
 	prefixID := cmdFlags.GetBool(keyPrefixID)
 	if !cmd.Flag(keyPrefixID).Changed && len(targets) > 1 {
 		prefixID = true
 	}
+	follow := cmdFlags.GetBool(keyFollow)
 
 	// Iterate over all targets and read logs from each of them in parallel.
 	for _, target := range targets {
 		target := target // capture range variable
 		group.Go(func() error {
 			params := &cmdParams{
-				follow:        cmdFlags.GetBool(keyFollow),
+				follow:        follow,
 				timestamps:    cmdFlags.GetBool(keyTimestamps),
 				tailLines:     cmdFlags.GetInt(keyTailLines),
 				projectName:   cmdFlags.GetFlagProject(),
@@ -173,7 +202,7 @@ func runLogsCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	if err := group.Wait(); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
+		if follow && errors.Is(timeoutCtx.Err(), context.DeadlineExceeded) && errors.Is(err, context.DeadlineExceeded) {
 			cmd.PrintErrln("[inctl] Command timeout reached. Increase the --timeout or use --timeout=0 for infinite streaming. Exiting.")
 			return nil
 		}
@@ -181,6 +210,21 @@ func runLogsCmd(cmd *cobra.Command, args []string) error {
 		os.Exit(1) // we are doing custom exit, as we are doing custom error handling
 	}
 	return nil
+}
+
+func parseCommandTimeout(raw string) (time.Duration, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "0" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(trimmed)
+	if err != nil {
+		return 0, fmt.Errorf("invalid --%s value %q: %w", keyTimeout, raw, err)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("invalid --%s value %q: must be >= 0", keyTimeout, raw)
+	}
+	return d, nil
 }
 
 func getResourceID(resType resourceType, target string) (string, error) {
