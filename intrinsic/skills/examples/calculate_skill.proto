@@ -23,8 +23,7 @@ import "intrinsic/assets/services/examples/calcserver/calc_server.proto";
 message CalculateParams {
   intrinsic_proto.assets.v1.ResolvedDependency calculator = 1
       [(intrinsic_proto.assets.field_metadata).dependency = {
-        requires: "grpc://intrinsic_proto.services.Calculator",
-        skill_annotations: { always_provide_connection_info: true }
+        requires: "grpc://intrinsic_proto.services.Calculator"
       }];
 
   intrinsic_proto.services.CalculatorOperation operation = 2;
