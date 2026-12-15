@@ -392,6 +392,7 @@ cc_library(
     srcs = ["simplify_mesh_strict_memoize.cc"],
     hdrs = ["simplify_mesh_strict_memoize.h"],
     visibility = [
+        "//intrinsic/geometry/tools/geotk:__pkg__",
     ],
     deps = [
         ":exact_geometry",

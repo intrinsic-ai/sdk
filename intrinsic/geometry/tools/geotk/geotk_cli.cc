@@ -19,6 +19,7 @@
 
 #include "absl/types/span.h"
 #include "intrinsic/geometry/tools/geotk/inspect_commands.h"
+#include "intrinsic/geometry/tools/geotk/process_commands.h"
 
 namespace intrinsic::geo {
 
@@ -27,6 +28,7 @@ int RunGeotkCli(absl::Span<const char* const> args) {
   app.require_subcommand(1);
 
   SetupInspectCommands(app);
+  SetupProcessCommands(app);
 
   try {
     app.parse(static_cast<int>(args.size()), args.data());

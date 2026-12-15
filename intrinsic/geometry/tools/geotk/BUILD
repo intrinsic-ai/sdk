@@ -46,6 +46,29 @@ cc_library(
 )
 
 cc_library(
+    name = "process_commands",
+    srcs = ["process_commands.cc"],
+    hdrs = ["process_commands.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    implementation_deps = [
+        "//intrinsic/geometry/api:exact_geometry",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/api:simplify_mesh_strict_memoize",
+        "//intrinsic/geometry/internal/mesh",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
+        "//intrinsic/geometry/storage:geometry_store",
+        "//intrinsic/util/object_store:object_ref",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+    deps = ["@cli11"],
+)
+
+cc_library(
     name = "geotk_cli",
     srcs = ["geotk_cli.cc"],
     hdrs = ["geotk_cli.h"],
@@ -53,6 +76,7 @@ cc_library(
     features = ["-use_header_modules"],
     implementation_deps = [
         ":inspect_commands",
+        ":process_commands",
         "@cli11",
     ],
     deps = ["@abseil-cpp//absl/types:span"],
