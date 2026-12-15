@@ -246,22 +246,6 @@ register_toolchains(
 bazel_dep(name = "rules_cc", version = "0.2.28")
 bazel_dep(name = "rules_foreign_cc", version = "0.16.0")
 
-########
-# Rust #
-########
-
-bazel_dep(name = "rules_rs", version = "0.1.3")
-
-rules_rs_toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-rules_rs_toolchains.toolchain(
-    name = "rust_1_89_toolchains",
-    edition = "2021",
-    version = "1.89.0",
-)
-use_repo(rules_rs_toolchains, "default_rust_toolchains", "rust_1_89_toolchains")
-
-register_toolchains("@rust_1_89_toolchains//...")
-
 #########
 # JS/TS #
 #########
@@ -377,7 +361,7 @@ bazel_dep(name = "tcmalloc", version = "0.0.0-20250927-12f2552")
 bazel_dep(name = "tinygltf", version = "2.9.6.bcr.1")
 bazel_dep(name = "tinyxml2", version = "11.0.0.bcr.1")
 bazel_dep(name = "websocketpp", version = "0.8.2.bcr.6")  # bumping transitive dependency to update boost to 1.89.0
-bazel_dep(name = "zenoh-c", version = "1.8.0.bcr.2")
+bazel_dep(name = "zenoh-c", version = "1.8.0.bcr.3")
 
 # gawk@5.3.2.bcr.7+ includes gawk's own regex.h, so it is not shadowed by the
 # llvm toolchain's glibc headers. This line makes sure that all transitive
@@ -510,7 +494,7 @@ single_version_override(
     patches = [
         "//third_party/zenoh_c:zenoh_shm_path.patch",
     ],
-    version = "1.8.0.bcr.2",
+    version = "1.8.0.bcr.3",
 )
 
 npm.npm_translate_lock(
