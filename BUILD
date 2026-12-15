@@ -39,6 +39,10 @@ exports_files(
 
 pip_compile(
     name = "requirements_sdk",
+    extra_args = [
+        "--default-index=https://us-central1-python.pkg.dev/intrinsic-mirror/intrinsic-mirror-pypi/simple/",
+        "--no-emit-index-url",
+    ],
     requirements_in = "requirements.in",
     requirements_txt = "requirements.txt",
     # Disable the automatically generated test target as it is slow, requires
