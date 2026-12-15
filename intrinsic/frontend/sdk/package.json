@@ -8,6 +8,7 @@
     "pnpm": ">=11.5.2"
   },
   "devDependencies": {
+    "@angular/compiler": "22.3.2",
     "@bufbuild/protobuf": "2.17.0",
     "@bufbuild/protoc-gen-es": "2.17.0",
     "@types/node": "24.19.2",

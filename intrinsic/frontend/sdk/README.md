@@ -26,6 +26,7 @@ directory is a pnpm workspace with one directory per npm package:
 | `@intrinsic-ai/rxjs` | [`rxjs/`](rxjs/) | not yet | Custom RxJS operators and helpers |
 | `@intrinsic-ai/angular` | [`angular/`](angular/) | not yet | Small Angular utilities |
 | `@intrinsic-ai/world` | [`world/`](world/) | not yet | World model and three.js world viewer |
+| `@intrinsic-ai/world-angular` | [`world_angular/`](world_angular/) | not yet | Angular bindings for `@intrinsic-ai/world` |
 | `@intrinsic-ai/testing` | [`testing/`](testing/) | never | Test helpers for the SDK's own tests |
 | `@intrinsic-ai/testing-jasmine` | [`testing_jasmine/`](testing_jasmine/) | never | Jasmine helpers for the SDK's own tests |
 
@@ -40,11 +41,13 @@ flowchart BT
   rxjs["@intrinsic-ai/rxjs"]
   angular["@intrinsic-ai/angular"]
   world["@intrinsic-ai/world"]
+  world_angular["@intrinsic-ai/world-angular"]
   core --> types
   world --> core
   world --> rxjs
   world --> types
   world --> angular
+  world_angular --> world
 ```
 
 ## What goes where?

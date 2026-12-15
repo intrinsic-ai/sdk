@@ -509,6 +509,7 @@ npm.npm_translate_lock(
         "//intrinsic/frontend/sdk/testing_jasmine:package.json",
         "//intrinsic/frontend/sdk/types:package.json",
         "//intrinsic/frontend/sdk/world:package.json",
+        "//intrinsic/frontend/sdk/world_angular:package.json",
     ],
     pnpm_lock = "//intrinsic/frontend/sdk:pnpm-lock.yaml",
 )

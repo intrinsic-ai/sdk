@@ -1,0 +1,15 @@
+{
+  "angularCompilerOptions": {
+    // Libraries are compiled in partial mode: the app's Angular compiler
+    // finishes compiling them, so they work with any compatible Angular version.
+    "compilationMode": "partial",
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true,
+    "strictTemplates": true
+  },
+  "compilerOptions": {
+    "experimentalDecorators": true
+  },
+  "extends": "../tsconfig.json",
+  "include": ["**/*.ts"]
+}

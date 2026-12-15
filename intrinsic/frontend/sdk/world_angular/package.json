@@ -1,0 +1,21 @@
+{
+  "name": "@intrinsic-ai/world-angular",
+  "version": "0.0.1",
+  "description": "Angular bindings for @intrinsic-ai/world",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    "./world-viewer": {
+      "types": "./world_viewer/index.d.ts",
+      "default": "./world_viewer/index.js"
+    }
+  },
+  "peerDependencies": {
+    "@angular/core": "^22.2.0",
+    "@intrinsic-ai/world": "workspace:*"
+  },
+  "devDependencies": {
+    "@angular/compiler-cli": "22.3.2"
+  }
+}
