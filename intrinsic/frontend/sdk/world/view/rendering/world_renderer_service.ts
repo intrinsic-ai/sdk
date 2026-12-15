@@ -14,15 +14,14 @@
 
 import * as three from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
-import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
 
 import * as colors from '../colors';
 import type {WorldViewerOptions} from '../world_viewer_options';
 import {OutlineRenderer} from './outline_renderer';
 import {DEFAULT_EXPOSURE, createPMREMGenerator} from './renderer';
 
-// The room environment is the default environment map, used only when the
-// `environmentMap` option isn't set.
+// The room environment is the default environment map, used when a viewer
+// doesn't set its own environment map.
 
 /**
  * The scale of the room environment's lights. Unscaled, its average radiance
@@ -54,8 +53,6 @@ export interface RendererClient {
   ): void;
   setClearColor(color: three.Color, alpha: number): void;
   setSize(width: number, height: number): void;
-  computePlaceholderEnvMap(): three.Texture;
-  loadEnvironmentMap(): Promise<three.Texture>;
 }
 
 class RendererClientImpl implements RendererClient {
@@ -99,14 +96,6 @@ class RendererClientImpl implements RendererClient {
     this.canvas.width = width;
     this.canvas.height = height;
   }
-
-  computePlaceholderEnvMap(): three.Texture {
-    return this.rendererService.computePlaceholderEnvMap();
-  }
-
-  async loadEnvironmentMap(): Promise<three.Texture> {
-    return this.rendererService.loadEnvironmentMap();
-  }
 }
 
 /**
@@ -125,9 +114,7 @@ export class WorldRendererService {
   private readonly capacity = new three.Vector2();
   // Device pixel ratio that the drawing buffer was allocated for.
   private capacityPixelRatio = 0;
-  private envMapPromise?: Promise<three.Texture>;
-  private pmremGenerator?: three.PMREMGenerator;
-  private placeholderEnvMap?: three.Texture;
+  private defaultEnvMap?: three.Texture;
 
   constructor(private readonly options: WorldViewerOptions) {
     if (this.options.suppressRendering) {
@@ -222,84 +209,21 @@ export class WorldRendererService {
   }
 
   /**
-   * Returns the PMREM generator shared by all environment maps. Its shaders
-   * and intermediate render targets are compiled and allocated only once.
+   * Returns a prefiltered default room environment texture for scenes that
+   * don't set their own environment map. Computed once lazily and shared across
+   * all clients, or `null` when rendering is suppressed.
    */
-  private getEnvGenerator(): three.PMREMGenerator | undefined {
+  getDefaultEnvironmentMap(): three.Texture | null {
+    if (this.defaultEnvMap) {
+      return this.defaultEnvMap;
+    }
     if (!this.renderer) {
-      return undefined;
+      return null;
     }
-    this.pmremGenerator ??= createPMREMGenerator(this.renderer);
-    return this.pmremGenerator;
-  }
-
-  computePlaceholderEnvMap(): three.Texture {
-    // The placeholder env-map is simply a uniform 50% grey texture in
-    // every direction. It is used as a placeholder while the default
-    // environment map loads. It is computed once and shared by all clients.
-    if (this.placeholderEnvMap) {
-      return this.placeholderEnvMap;
-    }
-    const gen = this.getEnvGenerator();
-    if (!gen) {
-      return new three.Texture();
-    }
-    const b = new Float32Array(new Array(256 * 64).fill(0.5));
-    const tex = new three.DataTexture(
-      b,
-      64,
-      64,
-      three.RGBAFormat,
-      three.FloatType,
-    );
-    tex.needsUpdate = true;
-    this.placeholderEnvMap = gen.fromEquirectangular(tex).texture;
-    // The equirectangular source is no longer needed once prefiltered.
-    tex.dispose();
-    return this.placeholderEnvMap;
-  }
-
-  /**
-   * Loads the environment map from the `environmentMap` option, prefiltered
-   * for lighting. If the option is unset, uses a generic room environment. If
-   * the map fails to load, uses the placeholder environment map.
-   */
-  async loadEnvironmentMap(): Promise<three.Texture> {
-    if (this.envMapPromise) {
-      return this.envMapPromise;
-    }
-    this.envMapPromise = new Promise((resolve) => {
-      const gen = this.getEnvGenerator();
-      if (!gen) {
-        resolve(new three.Texture());
-        return;
-      }
-      const source = this.options.environmentMap;
-      if (source === undefined) {
-        resolve(createRoomEnvironmentMap(gen));
-        return;
-      }
-      if (source instanceof three.Texture) {
-        resolve(gen.fromEquirectangular(source).texture);
-        return;
-      }
-      const hdrLoader = new HDRLoader();
-      hdrLoader.load(
-        source,
-        (tex) => {
-          const hdrTarget = gen.fromEquirectangular(tex);
-          // The equirectangular source is no longer needed once prefiltered.
-          tex.dispose();
-          resolve(hdrTarget.texture);
-        },
-        undefined,
-        (error) => {
-          console.error('Failed to load the environment map', error);
-          resolve(this.computePlaceholderEnvMap());
-        },
-      );
-    });
-    return this.envMapPromise;
+    const gen = createPMREMGenerator(this.renderer);
+    this.defaultEnvMap = createRoomEnvironmentMap(gen);
+    gen.dispose();
+    return this.defaultEnvMap;
   }
 
   logRenderingStatsPeriodically() {

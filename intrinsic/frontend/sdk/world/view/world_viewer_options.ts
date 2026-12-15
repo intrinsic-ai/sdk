@@ -12,14 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type * as three from 'three';
-
-/**
- * An environment map, which lights the scene and shows in reflections: the URL
- * of an equirectangular HDR (`.hdr`) image, or an equirectangular texture.
- */
-export type EnvironmentMapSource = string | three.Texture;
-
 /** Options that configure all world viewers in an application. */
 export interface WorldViewerOptions {
   /** Shows a frames-per-second counter in each view. */
@@ -28,13 +20,6 @@ export interface WorldViewerOptions {
   readonly suppressRendering: boolean;
   /** Fails instead of falling back to software (CPU) rendering. */
   readonly noSoftwareRendering: boolean;
-  /**
-   * The environment map of all views. If unset, the scene is lit by a generic
-   * room environment.
-   *
-   * TODO(b/588515838): Eventually this will be settable per WorldViewer.
-   */
-  readonly environmentMap?: EnvironmentMapSource;
 }
 
 /** The default world viewer options. */

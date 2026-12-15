@@ -102,6 +102,28 @@ export function createDefaultCamera(): IntrinsicCamera {
 }
 
 /**
+ * Configures the environment lighting of a world viewer's scene.
+ */
+export interface EnvironmentOptions {
+  /**
+   * The environment texture (e.g. an equirectangular HDR/EXR texture with
+   * `mapping = three.EquirectangularReflectionMapping`, a cubemap texture, or a
+   * prefiltered PMREM texture). Three.js automatically prefilters
+   * equirectangular and cubemap textures and caches the result per texture.
+   *
+   * Omit or pass `null` to use the default room environment.
+   */
+  readonly map?: three.Texture | null;
+  /** Multiplier for the environment light intensity. Defaults to `1`. */
+  readonly intensity?: number;
+  /**
+   * Rotation of the environment map. Defaults to `ENVIRONMENT_ROTATION`
+   * (rotating standard y-up maps to the viewer's z-up coordinate system).
+   */
+  readonly rotation?: three.Euler;
+}
+
+/**
  * Event emitted when a 3D scene node is picked.
  */
 export interface NodePickEvent {
@@ -238,6 +260,9 @@ export interface ViewControllerDeps {
   pickerManager: PickerManager;
   objectStateManager: ObjectStateManager;
   worldRendererService: WorldRendererService;
+  // Initial environment lighting configuration. Defaults to a generic room
+  // environment.
+  environment?: EnvironmentOptions;
   // If set, runs the rendering outside of the host app's change detection.
   // Defaults to running it directly.
   runOutsideChangeDetection?: RunOutsideChangeDetection;
@@ -405,7 +430,7 @@ export class ViewController {
     });
 
     this.container.appendChild(this.canvas);
-    this.setupCanvas();
+    this.setupCanvas(deps.environment);
 
     // Set up the camera controls for the current camera, and tear them down
     // when the camera changes or the view is disposed.
@@ -493,11 +518,11 @@ export class ViewController {
   }
 
   /** Sets up rendering into the canvas and starts the render loop. */
-  private setupCanvas() {
+  private setupCanvas(environment?: EnvironmentOptions) {
     // Set up renderer.
     this.renderClient = this.worldRendererService.createClient(this.canvas);
     this.renderClient?.setClearColor(new three.Color(0, 0, 0), 0);
-    this.updateEnvMap();
+    this.setEnvironment(environment);
     // The container may not be laid out yet. Its size is then set once it is.
     if (this.canvas.offsetHeight > 0) {
       this.updateAspectRatio(
@@ -612,22 +637,28 @@ export class ViewController {
     return sub;
   }
 
-  private updateEnvMap() {
-    if (this.renderClient) {
-      this.worldScene.environmentRotation.copy(ENVIRONMENT_ROTATION);
-      this.worldScene.environment =
-        this.renderClient.computePlaceholderEnvMap();
-      this.renderClient
-        .loadEnvironmentMap()
-        .then((envMap) => {
-          this.worldScene.environment = envMap;
-          this.requestNewFrame();
-        })
-        .catch((e) => {
-          console.error('Failed to download env map', e);
-        });
-      this.requestNewFrame();
+  /**
+   * Configures the scene's environment lighting. Any omitted field resets to
+   * its default (a generic room environment, intensity `1`, and
+   * `ENVIRONMENT_ROTATION` for z-up scenes). Pass `null` or no argument to
+   * reset all environment settings to their defaults.
+   */
+  setEnvironment(options?: EnvironmentOptions | null) {
+    const customMap = options?.map ?? null;
+    if (customMap && customMap.mapping === three.UVMapping) {
+      console.warn(
+        'Environment map texture has UVMapping; set texture.mapping to ' +
+          'EquirectangularReflectionMapping (or CubeReflectionMapping) so ' +
+          'three.js prefilters it for lighting.',
+      );
     }
+    this.worldScene.environment =
+      customMap ?? this.worldRendererService.getDefaultEnvironmentMap() ?? null;
+    this.worldScene.environmentIntensity = options?.intensity ?? 1;
+    this.worldScene.environmentRotation.copy(
+      options?.rotation ?? ENVIRONMENT_ROTATION,
+    );
+    this.requestNewFrame();
   }
 
   updateQuaternion(quat: three.Quaternion) {

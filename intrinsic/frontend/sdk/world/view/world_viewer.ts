@@ -38,7 +38,7 @@ import {IntrEntityNode, IntrFrameNode} from './scene/world_scene_nodes';
 import {SceneHelper} from './shapes/scene_helper';
 import {RigidObjectTarget} from './transformer/rigid_object_target';
 import type {Transformer} from './transformer/transformer';
-import type {NodePickEvent} from './view_controller';
+import type {EnvironmentOptions, NodePickEvent} from './view_controller';
 import {ViewController} from './view_controller';
 import type {WorldViewerOptions} from './world_viewer_options';
 import type {WorldViewerPlugin} from './world_viewer_plugin';
@@ -95,6 +95,9 @@ export interface WorldViewerDeps {
   worldRendererService: WorldRendererService;
   // Application-wide world viewer options.
   options: WorldViewerOptions;
+  // Initial environment lighting configuration. Defaults to a generic room
+  // environment.
+  environment?: EnvironmentOptions;
   // If set, runs rendering and other continuous work outside of the host app's
   // change detection, see `RunOutsideChangeDetection`. Defaults to running it
   // directly.
@@ -268,6 +271,7 @@ export class WorldViewer {
       pickerManager: this.pickerManager,
       objectStateManager: this.objectStateManager,
       worldRendererService: deps.worldRendererService,
+      environment: deps.environment,
       showFps: signal(deps.options.showFps).asReadonly(),
       runOutsideChangeDetection: deps.runOutsideChangeDetection,
       injector: this.injector,
@@ -672,6 +676,16 @@ export class WorldViewer {
     } else {
       transformer.detach();
     }
+  }
+
+  /**
+   * Configures the environment lighting of this viewer's scene. Any omitted
+   * field resets to its default (a generic room environment, intensity `1`, and
+   * `ENVIRONMENT_ROTATION` for z-up scenes). Pass `null` or no argument to
+   * reset all environment settings to their defaults.
+   */
+  setEnvironment(options?: EnvironmentOptions | null) {
+    this.viewController.setEnvironment(options);
   }
 
   /**
