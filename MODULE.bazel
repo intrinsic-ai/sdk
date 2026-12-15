@@ -362,6 +362,7 @@ bazel_dep(name = "tinygltf", version = "2.9.6.bcr.1")
 bazel_dep(name = "tinyxml2", version = "11.0.0.bcr.1")
 bazel_dep(name = "websocketpp", version = "0.8.2.bcr.6")  # bumping transitive dependency to update boost to 1.89.0
 bazel_dep(name = "zenoh-c", version = "1.8.0.bcr.3")
+bazel_dep(name = "zenoh-cpp", version = "1.8.0.bcr.1")
 
 # gawk@5.3.2.bcr.7+ includes gawk's own regex.h, so it is not shadowed by the
 # llvm toolchain's glibc headers. This line makes sure that all transitive
