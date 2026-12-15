@@ -263,7 +263,8 @@ jobs:
             //intrinsic/frontend/sdk/core:pack \
             //intrinsic/frontend/sdk/rxjs:pack \
             //intrinsic/frontend/sdk/types:pack \
-            //intrinsic/frontend/sdk/world:pack
+            //intrinsic/frontend/sdk/world:pack \
+            //intrinsic/frontend/sdk/world_angular:pack
 
           mkdir release
           cp "$(bazel cquery --output=files //intrinsic/tools/inctl:inctl_external)" release/inctl-linux-amd64
@@ -275,6 +276,7 @@ jobs:
           cp "$(bazel cquery --output=files //intrinsic/frontend/sdk/rxjs:pack)" release/intrinsic-ai-rxjs-${{ needs.determine-checkout-ref.outputs.semver }}.tgz
           cp "$(bazel cquery --output=files //intrinsic/frontend/sdk/types:pack)" release/intrinsic-ai-types-${{ needs.determine-checkout-ref.outputs.semver }}.tgz
           cp "$(bazel cquery --output=files //intrinsic/frontend/sdk/world:pack)" release/intrinsic-ai-world-${{ needs.determine-checkout-ref.outputs.semver }}.tgz
+          cp "$(bazel cquery --output=files //intrinsic/frontend/sdk/world_angular:pack)" release/intrinsic-ai-world-angular-${{ needs.determine-checkout-ref.outputs.semver }}.tgz
           ls -la release
 
 
