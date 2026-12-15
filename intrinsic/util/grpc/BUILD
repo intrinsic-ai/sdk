@@ -127,6 +127,7 @@ cc_library(
     name = "generic_channel_cache",
     hdrs = ["generic_channel_cache.h"],
     visibility = [
+        "//intrinsic/assets/dependencies:__pkg__",
         "//intrinsic/util/grpc:__pkg__",
     ],
     deps = [
