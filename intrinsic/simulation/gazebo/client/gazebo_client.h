@@ -16,6 +16,7 @@
 #define INTRINSIC_SIMULATION_GAZEBO_CLIENT_GAZEBO_CLIENT_H_
 
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include "absl/status/status.h"
@@ -34,7 +35,7 @@ namespace simulation {
 // The connection is established by querying the `GazeboService` gRPC end-point
 // that is advertised by a Gazebo simulation server running within an Intrinsic
 // application.
-// Subsequently, a gz-tranport node is connected to the simulation server to
+// Subsequently, a gz-transport node is connected to the simulation server to
 // communicate with the server over pub/sub.
 class GazeboClient {
  public:

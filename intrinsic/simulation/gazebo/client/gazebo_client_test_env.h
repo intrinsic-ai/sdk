@@ -55,9 +55,14 @@ class MockGazeboService
 // connected `GazeboClient` clients.
 class GazeboClientTestEnv {
  public:
-  explicit GazeboClientTestEnv(std::string_view ip_address = "127.0.0.1") {
+  explicit GazeboClientTestEnv(
+      std::string_view ip_address = "127.0.0.1",
+      intrinsic_proto::simulation::v1::GetIPResponse::TransportImplementation
+          transport_implementation = intrinsic_proto::simulation::v1::
+              GetIPResponse::TRANSPORT_IMPLEMENTATION_UNSPECIFIED) {
     intrinsic_proto::simulation::v1::GetIPResponse mock_response;
     mock_response.set_ip_address(std::string(ip_address));
+    mock_response.set_transport_implementation(transport_implementation);
     EXPECT_CALL(service_, GetIPForTransportRelay(::testing::_, ::testing::_,
                                                  ::testing::_))
         .WillRepeatedly(

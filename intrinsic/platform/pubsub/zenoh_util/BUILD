@@ -72,6 +72,7 @@ cc_library(
     hdrs = ["zenoh_helpers.h"],
     visibility = [
         "//intrinsic/platform/pubsub:__subpackages__",
+        "//intrinsic/simulation/gazebo:__pkg__",
     ],
     deps = [
         "@abseil-cpp//absl/log",
@@ -87,6 +88,7 @@ cc_library(
     hdrs = ["zenoh_config.h"],
     visibility = [
         "//intrinsic/platform/pubsub:__subpackages__",
+        "//intrinsic/simulation/gazebo:__pkg__",
     ],
     deps = [
         ":zenoh_helpers",

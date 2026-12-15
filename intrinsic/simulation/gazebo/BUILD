@@ -13,6 +13,7 @@
 # limitations under the License.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -32,4 +33,32 @@ cc_library(
 cc_library(
     name = "gz_topic_constants",
     hdrs = ["gz_topic_constants.h"],
+)
+
+cc_library(
+    name = "gz_transport_env",
+    srcs = ["gz_transport_env.cc"],
+    hdrs = ["gz_transport_env.h"],
+    visibility = [
+        "//intrinsic/simulation/gazebo:__subpackages__",
+    ],
+    deps = [
+        "//intrinsic/platform/pubsub/zenoh_util:zenoh_config",
+        "//intrinsic/platform/pubsub/zenoh_util:zenoh_helpers",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/strings:str_format",
+    ],
+)
+
+cc_test(
+    name = "gz_transport_env_test",
+    size = "small",
+    srcs = ["gz_transport_env_test.cc"],
+    deps = [
+        ":gz_transport_env",
+        "//intrinsic/platform/pubsub/zenoh_util:zenoh_config",
+        "@abseil-cpp//absl/flags:flag",
+        "@com_google_googletest//:gtest_main",
+    ],
 )

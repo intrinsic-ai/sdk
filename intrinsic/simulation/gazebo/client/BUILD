@@ -25,6 +25,7 @@ cc_library(
         "//intrinsic/assets/dependencies:utils_cc",
         "//intrinsic/assets/proto/v1:resolved_dependency_cc_proto",
         "//intrinsic/connect/cc/grpc:channel",
+        "//intrinsic/simulation/gazebo:gz_transport_env",
         "//intrinsic/simulation/gazebo/proto/v1:gazebo_service_cc_grpc_proto",
         "//intrinsic/simulation/gazebo/proto/v1:gazebo_service_cc_proto",
         "//intrinsic/util/grpc:channel",
@@ -33,6 +34,7 @@ cc_library(
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/time",
         "@gz-transport",
     ],
@@ -88,6 +90,20 @@ cc_test(
         "@abseil-cpp//absl/time",
         "@com_github_grpc_grpc//:grpc++",
         "@com_github_inazarenko_protobuf_matchers//protobuf-matchers",
+        "@com_google_cel_cpp//internal:testing_no_main",
+        "@com_google_googletest//:gtest_main",
+        "@gz-transport",
+    ],
+)
+
+cc_test(
+    name = "gazebo_client_zenoh_test",
+    size = "small",
+    srcs = ["gazebo_client_zenoh_test.cc"],
+    deps = [
+        ":gazebo_client",
+        ":gazebo_client_test_env",
+        "//intrinsic/simulation/gazebo/proto/v1:gazebo_service_cc_proto",
         "@com_google_cel_cpp//internal:testing_no_main",
         "@com_google_googletest//:gtest_main",
         "@gz-transport",

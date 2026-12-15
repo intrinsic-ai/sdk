@@ -14,6 +14,7 @@
 
 #include "intrinsic/simulation/gazebo/client/gazebo_client.h"
 
+#include <exception>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -21,13 +22,16 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "gz/transport/Helpers.hh"
 #include "gz/transport/Node.hh"
 #include "gz/transport/NodeOptions.hh"
 #include "gz/transport/TopicUtils.hh"
 #include "intrinsic/assets/dependencies/utils.h"
 #include "intrinsic/assets/proto/v1/resolved_dependency.pb.h"
 #include "intrinsic/connect/cc/grpc/channel.h"
+#include "intrinsic/simulation/gazebo/gz_transport_env.h"
 #include "intrinsic/simulation/gazebo/proto/v1/gazebo_service.grpc.pb.h"
 #include "intrinsic/simulation/gazebo/proto/v1/gazebo_service.pb.h"
 #include "intrinsic/util/grpc/channel.h"
@@ -101,14 +105,33 @@ absl::StatusOr<std::shared_ptr<GazeboClient>> GazeboClient::CreateFromChannel(
   INTR_RETURN_IF_ERROR(ToAbslStatus(
       gazebo_service_stub->GetIPForTransportRelay(&ctx, request, &response)));
 
+  std::string_view server_transport_impl;
+  switch (response.transport_implementation()) {
+    case intrinsic_proto::simulation::v1::GetIPResponse::
+        TRANSPORT_IMPLEMENTATION_ZENOH:
+      server_transport_impl = "zenoh";
+      break;
+    case intrinsic_proto::simulation::v1::GetIPResponse::
+        TRANSPORT_IMPLEMENTATION_ZEROMQ:
+      server_transport_impl = "zeromq";
+      break;
+    default:
+      break;
+  }
+  InitGzTransportEnvironment(server_transport_impl);
   INTR_ASSIGN_OR_RETURN(
       gz::transport::NodeOptions node_opts,
       CreateNodeOptions(response.partition().empty() ? kDefaultGzNodePartition
                                                      : response.partition()));
 
-  return std::shared_ptr<GazeboClient>(
-      new GazeboClient(std::move(node_opts), response.ip_address(),
-                       std::move(gazebo_service_stub)));
+  try {
+    return std::shared_ptr<GazeboClient>(
+        new GazeboClient(std::move(node_opts), response.ip_address(),
+                         std::move(gazebo_service_stub)));
+  } catch (const std::exception& e) {
+    return absl::UnavailableError(
+        absl::StrCat("Failed to initialize gz-transport node: ", e.what()));
+  }
 }
 
 GazeboClient::GazeboClient(
@@ -118,11 +141,14 @@ GazeboClient::GazeboClient(
         gazebo_service_stub)
     : node_(std::move(node_options)),
       gazebo_service_stub_(std::move(gazebo_service_stub)) {
-  // By default, gz-transport does not support communication of nodes on
-  // different local networks, e.g. when the sim connection client and the
-  // sim server have different subnets. We need to explicitly tell the
-  // gz-tranport node to relay traffic to the specified sim server ip.
-  node_.AddGlobalRelay(sim_ip);
+  if (gz::transport::getTransportImplementation() != "zenoh" &&
+      !sim_ip.empty()) {
+    // By default, ZeroMQ gz-transport does not support communication of nodes
+    // on different local networks, e.g. when the sim connection client and the
+    // sim server have different subnets. Explicitly relay traffic to the
+    // specified sim server IP.
+    node_.AddGlobalRelay(sim_ip);
+  }
 }
 
 absl::StatusOr<intrinsic_proto::simulation::v1::Topics>

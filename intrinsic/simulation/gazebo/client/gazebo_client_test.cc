@@ -22,6 +22,7 @@
 #include "grpcpp/server.h"
 #include "grpcpp/server_builder.h"
 #include "grpcpp/server_context.h"
+#include "gz/transport/Helpers.hh"
 #include "gz/transport/Node.hh"
 #include "internal/testing.h"
 #include "intrinsic/assets/proto/v1/resolved_dependency.pb.h"
@@ -44,6 +45,7 @@ TEST(GazeboClient, CreateClient) {
   GazeboClientTestEnv env;
 
   ASSERT_OK_AND_ASSIGN(auto gazebo_client, env.CreateClient());
+  EXPECT_EQ(gz::transport::getTransportImplementation(), "zeromq");
   ASSERT_FALSE(gazebo_client->Node().GlobalRelays().empty());
   EXPECT_EQ(gazebo_client->Node().GlobalRelays()[0], "127.0.0.1");
   EXPECT_FALSE(gazebo_client->Node().Options().Partition().empty());
