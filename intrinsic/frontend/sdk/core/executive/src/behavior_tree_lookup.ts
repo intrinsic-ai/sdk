@@ -32,7 +32,8 @@ import {
 export type BehaviorTreeElement =
   BehaviorTree | BehaviorTree_Node | BehaviorTree_Condition;
 
-function unwrapVisitElement(
+/** Returns the tree, node, or condition wrapped by a visitor element. */
+export function unwrapVisitElement(
   element: VisitElement,
 ): BehaviorTreeElement | undefined {
   if (isVisitBehaviorTree(element)) {

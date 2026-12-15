@@ -51,8 +51,11 @@ const DEFAULT_REGISTRY = createRegistry(
   ExtendedStatusSchema,
 );
 
-// Deep behavior trees can exceed the default protobuf recursion limit (100).
-const DEFAULT_RECURSION_LIMIT = 10_000;
+/**
+ * Recursion limit for deserializing protos, since deep behavior trees exceed
+ * the protobuf default (100).
+ */
+export const DEFAULT_RECURSION_LIMIT = 10_000;
 
 /** Configuration options for initializing an ExecutiveClient. */
 export interface ExecutiveClientOptions {

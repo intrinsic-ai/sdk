@@ -26,6 +26,8 @@ ts_project(
         "src/client.ts",
         "src/errors.ts",
         "src/index.ts",
+        "src/operation_event_applier.ts",
+        "src/operation_snapshot.ts",
     ],
     declaration = True,
     declaration_map = True,
