@@ -33,8 +33,11 @@ export interface ReactiveValue<T> {
   (): T;
 
   /**
-   * Calls `fn` with the current value right away, and again whenever the value
-   * changes.
+   * Calls `fn` synchronously with the current value, and again whenever the
+   * value changes.
+   *
+   * Subsequent change notifications may be delivered synchronously or
+   * batched/deferred depending on the underlying implementation.
    * @param fn Callback invoked with the current value and on each subsequent
    *   change.
    * @returns A function that ends the subscription.

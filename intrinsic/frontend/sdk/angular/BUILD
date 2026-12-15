@@ -26,6 +26,9 @@ copy_file(
 
 stamped_package_json(
     name = "package",
+    stamp_dependencies = [
+        "@intrinsic-ai/core",
+    ],
     stamp_var = "STABLE_SEMVER",
 )
 
@@ -37,6 +40,7 @@ npm_package(
         ":license",
         ":package",
         "//intrinsic/frontend/sdk/angular/errors:lib",
+        "//intrinsic/frontend/sdk/angular/reactivity_compat:lib",
         "//intrinsic/frontend/sdk/angular/signals:lib",
     ],
     package = "@intrinsic-ai/angular",

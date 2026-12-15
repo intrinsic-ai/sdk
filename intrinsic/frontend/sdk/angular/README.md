@@ -21,6 +21,7 @@ Small Angular utilities that the other packages and Angular apps share.
 
 ## Dependencies
 
+- **Deps:** `@intrinsic-ai/core`.
 - **Peer deps:** `@angular/core`, `@angular/common`.
 
 ## Subpackages
@@ -28,6 +29,7 @@ Small Angular utilities that the other packages and Angular apps share.
 | Subpackage | Description |
 |---|---|
 | `errors` | `extractErrorMessage`: a readable message from any error, including Angular's `HttpErrorResponse`. |
+| `reactivity-compat` | `toSignal` and `toReactiveValue`: converters between `ReactiveValue` and Angular `Signal`. |
 | `signals` | `explicitEffect`: an effect that only tracks the signals it's given. |
 
 ## What goes here

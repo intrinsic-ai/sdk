@@ -9,10 +9,17 @@
       "types": "./errors/index.d.ts",
       "default": "./errors/index.js"
     },
+    "./reactivity-compat": {
+      "types": "./reactivity_compat/index.d.ts",
+      "default": "./reactivity_compat/index.js"
+    },
     "./signals": {
       "types": "./signals/index.d.ts",
       "default": "./signals/index.js"
     }
+  },
+  "dependencies": {
+    "@intrinsic-ai/core": "workspace:*"
   },
   "peerDependencies": {
     "@angular/common": "^22.2.0",

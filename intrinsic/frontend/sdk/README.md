@@ -43,6 +43,7 @@ flowchart BT
   world["@intrinsic-ai/world"]
   world_angular["@intrinsic-ai/world-angular"]
   core --> types
+  angular --> core
   world --> core
   world --> rxjs
   world --> types
