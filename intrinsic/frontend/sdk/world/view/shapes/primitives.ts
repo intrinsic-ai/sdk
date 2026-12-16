@@ -120,6 +120,7 @@ export function createArrow(
     2 * width,
     new three.MeshBasicMaterial({
       color,
+      toneMapped: false,
     }),
   );
   base.translateZ(baseLength / 2);
@@ -154,6 +155,7 @@ export function createHemisphere(radius: number): three.Mesh {
     transparent: true,
     opacity: 0.5,
     side: three.DoubleSide,
+    toneMapped: false,
   });
   return new three.Mesh(geom, mat);
 }
@@ -481,6 +483,7 @@ export function createLineWithHandles(
     linewidth: lineWidth,
     depthTest: false,
     depthWrite: true,
+    toneMapped: false,
   });
 
   const line = new three.Line(lineGeometry, lineMaterial);

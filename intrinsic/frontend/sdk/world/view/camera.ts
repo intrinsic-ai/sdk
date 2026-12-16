@@ -298,6 +298,7 @@ export class CameraFrustum extends three.Mesh {
         transparent: true,
         opacity: 0.2,
         side: three.DoubleSide,
+        toneMapped: false,
       }),
     );
     this.add(lines);
