@@ -15,10 +15,10 @@
 /**
  * @file The selection state of an app's world views.
  */
-import {Signal, computed, signal, untracked} from '@angular/core';
 import {assumeExhaustive} from '@intrinsic-ai/core/typescript';
 import {Observable, Subject} from 'rxjs';
 
+import {type Signal, computed, signal, untracked} from '../../utils/reactivity';
 import {
   SelectionItem,
   SelectionItemType,

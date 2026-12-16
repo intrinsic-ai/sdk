@@ -15,11 +15,11 @@
 /**
  * @file The object a user focuses for closer inspection and editing.
  */
-import {Signal, signal, untracked} from '@angular/core';
 import {assumeExhaustive} from '@intrinsic-ai/core/typescript';
 import {Observable, Subject} from 'rxjs';
 
 import {NULL_OBJECT_ID, ObjectId} from '../../model/world_ids';
+import {type Signal, signal, untracked} from '../../utils/reactivity';
 import {SelectionItem} from './selection_item';
 import {SelectionChangeOptions} from './selection_model';
 

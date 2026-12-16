@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {untracked} from '@angular/core';
 import {BehaviorSubject, Observable} from 'rxjs';
 
 import {NULL_ENTITY_ID, NULL_OBJECT_ID} from '../model/world_ids';
+import {untracked} from '../utils/reactivity';
 import {HoverModel} from './selection_manager/hover_model';
 import {ObjectFocus} from './selection_manager/object_focus';
 import {
