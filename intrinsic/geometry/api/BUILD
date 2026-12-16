@@ -397,10 +397,10 @@ cc_library(
     deps = [
         ":exact_geometry",
         ":geometry",
-        "//intrinsic/geometry/internal/mesh_simplification:meshopt_buffers",
-        "//intrinsic/geometry/internal/mesh_simplification:meshopt_locality_simplifier",
         "//intrinsic/geometry/internal/util:timeout_predicate",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/geometry/mesh_simplification:meshopt_buffers",
+        "//intrinsic/geometry/mesh_simplification:meshopt_locality_simplifier",
         "//intrinsic/util/object_store:memoize",
         "//intrinsic/util/object_store:object_ref",
         "//intrinsic/util/status:status_macros",
