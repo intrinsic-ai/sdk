@@ -29,8 +29,6 @@ are supported.
     organization under a specified parent organization (can take up to 15
     minutes).
 *   `delete <organization>`: Soft-deletes an organization.
-*   `join <token>`: Accepts an invitation to join an organization using an
-    invitation token.
 *   `members list --org=<organization>`: Lists active members of an organization
     (alias: `member`).
 *   `members invite --org=<organization> --email=<email>`: Invites a user by
@@ -40,13 +38,13 @@ are supported.
 *   `invitations create --org=<organization> --email=<email>`: Creates a user
     invitation by email with optional initial roles (alias: `invitation`).
 *   `invitations list --org=<organization>`: Lists pending invitations and their
-    tokens.
-*   `invitations get <token> --org=<organization>`: Gets details of a pending
-    user invitation by token.
-*   `invitations resend --org=<organization> --token=<token>`: Resends an
+    names.
+*   `invitations get <name> --org=<organization>`: Gets details of a pending
+    user invitation by name.
+*   `invitations resend --org=<organization> --name=<name>`: Resends an
     existing user invitation email.
-*   `invitations withdraw --org=<organization> --token=<token>`: Withdraws a
-    pending user invitation by token.
+*   `invitations withdraw --org=<organization> --name=<name>`: Withdraws a
+    pending user invitation by name.
 *   `roles list --org=<organization>`: Lists all available access control roles
     that can be assigned to users within an organization.
 *   `role-bindings list --org=<organization>`: Lists role bindings on an
@@ -159,22 +157,32 @@ Manages organization invitations.
     inctl organization invitations create --org=my-org --email=user@example.com --roles=admin
     ```
 
-*   **`list`** — View all pending invitations and retrieve invitation tokens:
+*   **`list`** — View all pending invitations and retrieve invitation names:
 
     ```bash
     inctl organization invitations list --org=my-org
     ```
 
-*   **`resend`** — Resend an existing invitation email by token (`--token`):
+*   **`get`** — Get details of a pending invitation by name (`--name` or
+    positional argument):
 
     ```bash
-    inctl organization invitations resend --org=my-org --token=invitation-token
+    inctl organization invitations get invitation-name --org=my-org
+    inctl organization invitations get --org=my-org --name=invitation-name
     ```
 
-*   **`withdraw`** — Cancel/withdraw a pending invitation by token (`--token`):
+*   **`resend`** — Resend an existing invitation email by name (`--name` or
+    positional argument):
 
     ```bash
-    inctl organization invitations withdraw --org=my-org --token=invitation-token
+    inctl organization invitations resend --org=my-org --name=invitation-name
+    ```
+
+*   **`withdraw`** — Cancel/withdraw a pending invitation by name (`--name` or
+    positional argument):
+
+    ```bash
+    inctl organization invitations withdraw --org=my-org --name=invitation-name
     ```
 
 --------------------------------------------------------------------------------
