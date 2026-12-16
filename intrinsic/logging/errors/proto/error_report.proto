@@ -97,10 +97,10 @@ message ErrorReport {
 
         // status may be set if acquiring data failed
         google.rpc.Status status = 4;
-
       }
 
-      reserved 2;
+      reserved 2, 3;
+      reserved "clips_snapshot";
     }
 
     repeated Item items = 1;

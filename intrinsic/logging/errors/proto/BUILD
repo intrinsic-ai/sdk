@@ -34,7 +34,6 @@ proto_library(
     name = "error_report_proto",
     srcs = ["error_report.proto"],
     deps = [
-        "//intrinsic/executive/proto:clips_snapshot_proto",
         "@com_google_googleapis//google/rpc:status_proto",
         "@com_google_protobuf//:any_proto",
     ],
@@ -50,7 +49,6 @@ go_proto_library(
     importpath = "intrinsic/logging/errors/proto/error_report_go_proto",
     protos = [":error_report_proto"],
     deps = [
-        "//intrinsic/executive/proto:clips_snapshot_go_proto",
         "@org_golang_google_genproto_googleapis_rpc//status",
     ],
 )
