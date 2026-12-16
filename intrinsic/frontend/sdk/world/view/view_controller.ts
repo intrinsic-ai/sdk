@@ -47,6 +47,7 @@ import {
   ENVIRONMENT_ROTATION,
 } from './rendering/renderer';
 import {
+  DEFAULT_ROOM_ENVIRONMENT_INTENSITY,
   RendererClient,
   WorldRendererService,
 } from './rendering/world_renderer_service';
@@ -639,7 +640,8 @@ export class ViewController {
 
   /**
    * Configures the scene's environment lighting. Any omitted field resets to
-   * its default (a generic room environment, intensity `1`, and
+   * its default (a generic room environment at
+   * `DEFAULT_ROOM_ENVIRONMENT_INTENSITY`, intensity `1` for custom maps, and
    * `ENVIRONMENT_ROTATION` for z-up scenes). Pass `null` or no argument to
    * reset all environment settings to their defaults.
    */
@@ -654,7 +656,9 @@ export class ViewController {
     }
     this.worldScene.environment =
       customMap ?? this.worldRendererService.getDefaultEnvironmentMap() ?? null;
-    this.worldScene.environmentIntensity = options?.intensity ?? 1;
+    this.worldScene.environmentIntensity =
+      options?.intensity ??
+      (customMap ? 1 : DEFAULT_ROOM_ENVIRONMENT_INTENSITY);
     this.worldScene.environmentRotation.copy(
       options?.rotation ?? ENVIRONMENT_ROTATION,
     );

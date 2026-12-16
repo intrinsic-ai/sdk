@@ -18,21 +18,25 @@ import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.j
 import * as colors from '../colors';
 import type {WorldViewerOptions} from '../world_viewer_options';
 import {OutlineRenderer} from './outline_renderer';
-import {DEFAULT_EXPOSURE, createPMREMGenerator} from './renderer';
-
-// The room environment is the default environment map, used when a viewer
-// doesn't set its own environment map.
-
-/**
- * The scale of the room environment's lights. Unscaled, its average radiance
- * is about 1.05; scaled, it is about 0.13, darker than the
- * peppermint_powerplant_2 HDR map (about 0.23) that the renderer's exposure is
- * tuned for.
- */
-const ROOM_ENVIRONMENT_INTENSITY = 0.12;
 
 /** The blur of the room environment map, as recommended by three.js. */
 const ROOM_ENVIRONMENT_BLUR = 0.04;
+
+/**
+ * Cubemap face resolution for the prefiltered room environment. Because the
+ * room is blurred with `ROOM_ENVIRONMENT_BLUR` (~2.3°), 64x64 per face (the
+ * same resolution three.js derives from a 256x128 HDR map) is visually
+ * indistinguishable from 256x256 while cutting GPU memory and GGX prefiltering
+ * time (notably under software WebGL in tests) by over 10x.
+ */
+const ROOM_ENVIRONMENT_SIZE = 64;
+
+/**
+ * Default intensity for three.js's `RoomEnvironment`. Unscaled, its irradiance
+ * washes out white/light-gray surfaces against the light viewer background
+ * under `NeutralToneMapping`.
+ */
+export const DEFAULT_ROOM_ENVIRONMENT_INTENSITY = 0.7;
 
 /**
  * RendererClient is the public, non-constructible interface for
@@ -220,8 +224,14 @@ export class WorldRendererService {
     if (!this.renderer) {
       return null;
     }
-    const gen = createPMREMGenerator(this.renderer);
-    this.defaultEnvMap = createRoomEnvironmentMap(gen);
+    const gen = new three.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.defaultEnvMap = gen.fromScene(room, ROOM_ENVIRONMENT_BLUR, 0.1, 100, {
+      size: ROOM_ENVIRONMENT_SIZE,
+    }).texture;
+    // The room's geometries/materials and the generator's shaders/intermediate
+    // targets are no longer needed once prefiltered.
+    room.dispose();
     gen.dispose();
     return this.defaultEnvMap;
   }
@@ -267,8 +277,11 @@ function createWebGLRenderer(
   renderer.localClippingEnabled = true;
   renderer.outputColorSpace = three.SRGBColorSpace;
   renderer.setClearColor(colors.VIEWER_BACKGROUND_COLOR_LIGHT);
-  renderer.toneMapping = three.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = DEFAULT_EXPOSURE;
+  // Use Khronos PBR Neutral tone mapping at the default exposure (1.0). It is
+  // the modern glTF/CAD viewer standard: it preserves authored asset colors
+  // without filmic hue shifts and works predictably with user-supplied HDR
+  // environment maps and assets.
+  renderer.toneMapping = three.NeutralToneMapping;
   // We have to manage our own clears.
   renderer.autoClear = false;
   renderer.setPixelRatio(window.devicePixelRatio);
@@ -281,54 +294,4 @@ function createWebGLRenderer(
     }, 3000);
   });
   return renderer;
-}
-
-/**
- * Creates the scene of a generic, softly lit room (three.js's
- * `RoomEnvironment`), with its lights scaled for the renderer's exposure.
- */
-function createRoomEnvironment(): RoomEnvironment {
-  const room = new RoomEnvironment();
-  scaleLightIntensity(room, ROOM_ENVIRONMENT_INTENSITY);
-  return room;
-}
-
-/** Creates an environment map of the room environment, prefiltered for lighting. */
-function createRoomEnvironmentMap(gen: three.PMREMGenerator): three.Texture {
-  const room = createRoomEnvironment();
-  const texture = gen.fromScene(room, ROOM_ENVIRONMENT_BLUR).texture;
-  // The room's geometries and materials are no longer needed once prefiltered.
-  room.dispose();
-  return texture;
-}
-
-/**
- * Scales the intensity of all lights and emissive materials in `scene`.
- *
- * TODO(b/588515838) - The reason this scaling is required is that our renderer
- * is tuned to look good with our peppermint env-map. Without this scaling,
- * things look way too bright with the default env-map. Once we cleanup the
- * env-map API this should be removed.
- */
-function scaleLightIntensity(scene: three.Object3D, scale: number) {
-  const materials = new Set<three.Material>();
-  scene.traverse((object) => {
-    if (object instanceof three.Light) {
-      object.intensity *= scale;
-    } else if (object instanceof three.Mesh) {
-      const material: three.Material | three.Material[] = object.material;
-      for (const m of Array.isArray(material) ? material : [material]) {
-        materials.add(m);
-      }
-    }
-  });
-  for (const material of materials) {
-    if (
-      material instanceof three.MeshLambertMaterial ||
-      material instanceof three.MeshPhongMaterial ||
-      material instanceof three.MeshStandardMaterial
-    ) {
-      material.emissiveIntensity *= scale;
-    }
-  }
 }

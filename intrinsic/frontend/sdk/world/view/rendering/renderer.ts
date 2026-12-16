@@ -27,8 +27,6 @@ import * as colors from '../colors';
 export const CAMERA_NEAR_PLANE = 0.1;
 /** Default camera far plane distance. */
 export const CAMERA_FAR_PLANE = 1000.0;
-/** Exposure for use with the peppermint_powerplant_2 HDRI + ACES tonemapper. */
-export const DEFAULT_EXPOSURE = 4;
 /** Power to be used in the un-tonemapped env map. */
 export const DEFAULT_ENV_POWER = 0.5;
 /**
@@ -82,63 +80,8 @@ export function createOutlinePass(
   return outlinePass;
 }
 
-const PMREM_LOD_MIN = 4;
-const PMREM_EXTRA_LOD_SIGMA = [0.125, 0.215, 0.35, 0.446, 0.526, 0.582];
-
 /**
- * Subclass of PMREMGenerator that uses the pre-0.186.0 spherical Gaussian blur
- * sigmas across CubeUV LOD levels instead of GGX VNDF convolution, preserving
- * the 0.177.0 IBL irradiance and specular mipmap distribution. This prevents
- * the bright equatorial horizon of peppermint_powerplant_2_256x128.hdr envmap
- * from bleeding into the dark +Z irradiance lobe on upward-facing surfaces
- */
-class LegacyPMREMGenerator extends three.PMREMGenerator {
-  declare private _renderer: three.WebGLRenderer;
-  declare private _lodMax: number;
-  declare private _sizeLods: number[];
-  declare private _lodMeshes: three.Mesh[];
-  declare private _blur: (
-    cubeUVRenderTarget: three.WebGLRenderTarget,
-    lodIn: number,
-    lodOut: number,
-    sigma: number,
-  ) => void;
-
-  protected _applyPMREM(cubeUVRenderTarget: three.WebGLRenderTarget) {
-    const autoClear = this._renderer.autoClear;
-    this._renderer.autoClear = false;
-    const n = this._lodMeshes.length;
-    const sigmas: number[] = [];
-    for (let i = 0; i < n; i++) {
-      let sigma = 1.0 / this._sizeLods[i];
-      if (i > this._lodMax - PMREM_LOD_MIN) {
-        sigma = PMREM_EXTRA_LOD_SIGMA[i - this._lodMax + PMREM_LOD_MIN - 1];
-      } else if (i === 0) {
-        sigma = 0;
-      }
-      sigmas.push(sigma);
-    }
-    for (let i = 1; i < n; i++) {
-      const sigma = Math.sqrt(
-        sigmas[i] * sigmas[i] - sigmas[i - 1] * sigmas[i - 1],
-      );
-      this._blur(cubeUVRenderTarget, i - 1, i, sigma);
-    }
-    this._renderer.autoClear = autoClear;
-  }
-}
-
-/**
- * Creates a PMREMGenerator configured with the 0.177.0 Gaussian blur profile.
- */
-export function createPMREMGenerator(
-  renderer: three.WebGLRenderer,
-): three.PMREMGenerator {
-  return new LegacyPMREMGenerator(renderer);
-}
-
-/**
- * Creates a a flat env map.
+ * Creates a flat env map.
  * @param power The intensity of the raw texel values.
  * @param renderer The threejs renderer necessary to create the GPU resource.
  */
@@ -155,7 +98,7 @@ export function createEnvironmentMap(
     three.FloatType,
   );
   tex.needsUpdate = true;
-  const gen = createPMREMGenerator(renderer);
+  const gen = new three.PMREMGenerator(renderer);
   const target = gen.fromEquirectangular(tex);
   // Only the prefiltered target is kept; the generator's shaders and
   // intermediate targets, and the source texture are released.
