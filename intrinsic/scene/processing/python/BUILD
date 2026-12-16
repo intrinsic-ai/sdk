@@ -19,7 +19,7 @@ load("@pybind11_bazel//:build_defs.bzl", "pybind_extension")
 pybind_extension(
     name = "scene_object_editing_py",
     srcs = ["scene_object_editing_py.cc"],
-    visibility = ["//visibility:private"],
+    visibility = ["//visibility:public"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/eigenmath/python:pose3_caster",
