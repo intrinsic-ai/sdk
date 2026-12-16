@@ -30,3 +30,15 @@ export {
 } from './behavior_tree_visitor';
 export {ExecutiveClient, type ExecutiveClientOptions} from './client';
 export {ExecutiveError} from './errors';
+export {
+  type OperationResult,
+  type OperationSnapshot,
+} from './operation_snapshot';
+export {
+  type OperationEventReceiver,
+  type OperationEventSource,
+  type OperationEventSubscription,
+  type OperationFetcher,
+  SyncedOperation,
+  type SyncedOperationListener,
+} from './synced_operation';

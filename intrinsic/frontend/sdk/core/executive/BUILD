@@ -28,6 +28,7 @@ ts_project(
         "src/index.ts",
         "src/operation_event_applier.ts",
         "src/operation_snapshot.ts",
+        "src/synced_operation.ts",
     ],
     declaration = True,
     declaration_map = True,
