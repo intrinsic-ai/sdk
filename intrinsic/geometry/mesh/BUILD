@@ -17,6 +17,24 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 package(default_visibility = ["//visibility:private"])
 
 cc_library(
+    name = "clean_mesh",
+    srcs = ["clean_mesh.cc"],
+    hdrs = ["clean_mesh.h"],
+    visibility = [
+        "//intrinsic/geometry:__subpackages__",
+    ],
+    deps = [
+        ":mesh",
+        "//intrinsic/eigenmath",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:str_format",
+    ],
+)
+
+cc_library(
     name = "compute_mesh_stats",
     srcs = ["compute_mesh_stats.cc"],
     hdrs = ["compute_mesh_stats.h"],
@@ -24,12 +42,12 @@ cc_library(
         "//intrinsic/geometry:__subpackages__",
     ],
     deps = [
+        ":mesh",
         ":mesh_stats",
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/api:axis_aligned_bounding_box_3d",
         "//intrinsic/geometry/api:exact_geometry",
         "//intrinsic/geometry/api:geometry",
-        "//intrinsic/geometry/internal/mesh",
         "//intrinsic/geometry/internal/mesh:mesh_volume",
         "//intrinsic/geometry/internal/mesh:remove_duplicate_vertices_from_mesh",
         "//intrinsic/geometry/shapes",
@@ -40,6 +58,33 @@ cc_library(
         "@abseil-cpp//absl/log",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+cc_library(
+    name = "mesh",
+    srcs = ["mesh.cc"],
+    hdrs = ["mesh.h"],
+    visibility = [
+        "//intrinsic/geometry:__subpackages__",
+        "//intrinsic/scene/service:__pkg__",
+        "//intrinsic/scene/usd:__subpackages__",
+    ],
+    deps = [
+        "//intrinsic/eigenmath",
+        "//intrinsic/geometry/api:triangle",
+        "//intrinsic/geometry/internal/util:eigen_serialization",
+        "//intrinsic/geometry/proto:mesh_cc_proto",
+        "//intrinsic/geometry/proto:triangle_mesh_cc_proto",
+        "//intrinsic/geometry/proto/v1:exact_geometry_cc_proto",
+        "//intrinsic/geometry/proto/v1:triangle_mesh_cc_proto",
+        "//intrinsic/marshal:riegeli_proto_coder",
+        "//intrinsic/math:pose3",
+        "@abseil-cpp//absl/algorithm:container",
+        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/types:span",
     ],
 )
 

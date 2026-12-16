@@ -21,7 +21,7 @@
 #include "Eigen/Core"
 #include "absl/status/status.h"
 #include "absl/strings/string_view.h"
-#include "intrinsic/geometry/internal/mesh/mesh.h"
+#include "intrinsic/geometry/mesh/mesh.h"
 #include "intrinsic/util/full_precision.h"
 #include "intrinsic/util/status/status_macros.h"
 

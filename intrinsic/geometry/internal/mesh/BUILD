@@ -21,27 +21,12 @@ package(default_visibility = [
 ])
 
 cc_library(
-    name = "clean_mesh",
-    srcs = ["clean_mesh.cc"],
-    hdrs = ["clean_mesh.h"],
-    deps = [
-        ":mesh",
-        "//intrinsic/eigenmath",
-        "@abseil-cpp//absl/container:flat_hash_map",
-        "@abseil-cpp//absl/container:flat_hash_set",
-        "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/strings:str_format",
-    ],
-)
-
-cc_library(
     name = "concatenate_meshes",
     srcs = ["concatenate_meshes.cc"],
     hdrs = ["concatenate_meshes.h"],
     deps = [
-        ":mesh",
         ":remove_duplicate_vertices_from_mesh",
+        "//intrinsic/geometry/mesh",
         "@abseil-cpp//absl/log:check",
     ],
 )
@@ -51,9 +36,9 @@ cc_library(
     srcs = ["load_mesh_file_with_scale.cc"],
     hdrs = ["load_mesh_file_with_scale.h"],
     deps = [
-        ":mesh",
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/internal/mesh/io:load_mesh_from_file",
+        "//intrinsic/geometry/mesh",
         "//intrinsic/scene/sdf:sdf_path_resolver",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/log:check",
@@ -81,39 +66,12 @@ cc_library(
     srcs = ["memoized_mesh_from_triangle_mesh.cc"],
     hdrs = ["memoized_mesh_from_triangle_mesh.h"],
     deps = [
-        ":mesh",
         ":mesh_from_triangle_mesh",
         ":triangle_mesh_riegeli_coder",
+        "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/shapes",
         "//intrinsic/util/object_store:memoize",
         "//intrinsic/util/object_store:object_ref",
-    ],
-)
-
-cc_library(
-    name = "mesh",
-    srcs = ["mesh.cc"],
-    hdrs = ["mesh.h"],
-    visibility = [
-        "//intrinsic/geometry:__subpackages__",
-        "//intrinsic/scene/service:__pkg__",
-        "//intrinsic/scene/usd:__subpackages__",
-    ],
-    deps = [
-        "//intrinsic/eigenmath",
-        "//intrinsic/geometry/api:triangle",
-        "//intrinsic/geometry/internal/util:eigen_serialization",
-        "//intrinsic/geometry/proto:mesh_cc_proto",
-        "//intrinsic/geometry/proto:triangle_mesh_cc_proto",
-        "//intrinsic/geometry/proto/v1:exact_geometry_cc_proto",
-        "//intrinsic/geometry/proto/v1:triangle_mesh_cc_proto",
-        "//intrinsic/marshal:riegeli_proto_coder",
-        "//intrinsic/math:pose3",
-        "@abseil-cpp//absl/algorithm:container",
-        "@abseil-cpp//absl/log:check",
-        "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/types:span",
     ],
 )
 
@@ -122,7 +80,7 @@ cc_library(
     srcs = ["mesh_from_triangle_mesh.cc"],
     hdrs = ["mesh_from_triangle_mesh.h"],
     deps = [
-        ":mesh",
+        "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/shapes",
         "@com_gitlab_libeigen_eigen//:eigen",
     ],
@@ -133,9 +91,9 @@ cc_library(
     srcs = ["mesh_volume.cc"],
     hdrs = ["mesh_volume.h"],
     deps = [
-        ":mesh",
         ":remove_duplicate_vertices_from_mesh",
         "//intrinsic/eigenmath",
+        "//intrinsic/geometry/mesh",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/algorithm:container",
         "@abseil-cpp//absl/container:flat_hash_set",
@@ -154,8 +112,8 @@ cc_library(
         "//intrinsic/world/conversion:__subpackages__",
     ],
     deps = [
-        ":mesh",
         "//intrinsic/eigenmath",
+        "//intrinsic/geometry/mesh",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/numeric:bits",
         "@abseil-cpp//absl/status",
@@ -169,8 +127,8 @@ cc_library(
     srcs = ["remove_duplicate_vertices_from_mesh.cc"],
     hdrs = ["remove_duplicate_vertices_from_mesh.h"],
     deps = [
-        ":mesh",
         "//intrinsic/eigenmath:eigen_matrix_hash",
+        "//intrinsic/geometry/mesh",
         "@abseil-cpp//absl/container:flat_hash_map",
         "@abseil-cpp//absl/meta:type_traits",
         "@com_gitlab_libeigen_eigen//:eigen",
@@ -183,9 +141,9 @@ cc_library(
     hdrs = ["mesh_from_primitives.h"],
     deps = [
         ":concatenate_meshes",
-        ":mesh",
         ":mesh_primitives",
         "//intrinsic/geometry/api:affine_transform_of",
+        "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/shapes",
         "//intrinsic/geometry/shapes:geometry_shape",
         "//intrinsic/math:pose3",

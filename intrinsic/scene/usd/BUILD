@@ -75,7 +75,7 @@ cc_library(
         ":utils",
         "//intrinsic/geometry/api:io",
         "//intrinsic/geometry/api:renderable_generation",
-        "//intrinsic/geometry/internal/mesh",
+        "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/proto/v1:material_cc_proto",
         "//intrinsic/geometry/shapes",
         "//intrinsic/geometry/storage:geometry_serializer",
