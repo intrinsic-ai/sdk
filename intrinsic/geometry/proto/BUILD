@@ -20,70 +20,12 @@ load("@com_google_protobuf//bazel:proto_library.bzl", "proto_library")
 load("@com_google_protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@intrinsic_js_rules//:defs.bzl", "js_library")
 load("@io_bazel_rules_go//proto:def.bzl", "go_proto_library")
-load("//bazel:go_macros.bzl", "go_proto_library")
 
 package(default_visibility = ["//visibility:public"])
 
-proto_library(
-    name = "geometry_service_proto",
-    srcs = ["geometry_service.proto"],
-    deps = [
-        "//intrinsic/geometry/proto:geometry_service_types_proto",
-        "//intrinsic/geometry/proto:geometry_storage_refs_proto",
-        "//intrinsic/geometry/proto/v1:geometry_proto",
-        "//intrinsic/geometry/proto/v1:geometry_storage_refs_proto",
-        "@com_google_googleapis//google/api:annotations_proto",
-    ],
-)
-
-cc_proto_library(
-    name = "geometry_service_cc_proto",
-    deps = [":geometry_service_proto"],
-)
-
-cc_grpc_library(
-    name = "geometry_service_cc_grpc_proto",
-    srcs = [":geometry_service_proto"],
-    generate_mocks = True,
-    grpc_only = True,
-    deps = [":geometry_service_cc_proto"],
-)
-
-py_proto_library(
-    name = "geometry_service_py_pb2",
-    deps = [":geometry_service_proto"],
-)
-
-py_grpc_library(
-    name = "geometry_service_py_pb2_grpc",
-    srcs = [":geometry_service_proto"],
-    grpc_library = requirement("grpcio"),
-    deps = [":geometry_service_py_pb2"],
-)
-
 js_library(
     name = "geometry_service_jspb_proto",
-    deps = [":geometry_service_proto"],
-)
-
-go_proto_library(
-    name = "geometry_service_go_proto",
-    compilers = [
-        "@io_bazel_rules_go//proto:go_grpc_v2",
-        "@io_bazel_rules_go//proto:go_proto",
-        "//bazel:go_gen_grpc_gateway",
-    ],
-    importpath = "intrinsic/geometry/proto/geometry_service_go_proto",
-    protos = [":geometry_service_proto"],
-    deps = [
-        "//intrinsic/geometry/proto:geometry_service_types_go_proto",
-        "//intrinsic/geometry/proto:geometry_storage_refs_go_proto",
-        "//intrinsic/geometry/proto/v1:geometry_go_proto",
-        "//intrinsic/geometry/proto/v1:geometry_storage_refs_go_proto",
-        "@org_golang_google_genproto_googleapis_api//annotations",
-        "@org_golang_google_protobuf//types/known/anypb",
-        "@org_golang_google_protobuf//types/known/timestamppb",
-    ],
+    deps = ["//intrinsic/geometry/proto:geometry_service_proto"],
 )
 
 js_library(
@@ -369,6 +311,61 @@ go_proto_library(
 py_proto_library(
     name = "geometry_service_types_py_pb2",
     deps = [":geometry_service_types_proto"],
+)
+
+proto_library(
+    name = "geometry_service_proto",
+    srcs = ["geometry_service.proto"],
+    deps = [
+        ":geometry_service_types_proto",
+        ":geometry_storage_refs_proto",
+        "//intrinsic/geometry/proto/v1:geometry_proto",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_proto",
+        "@com_google_googleapis//google/api:annotations_proto",
+    ],
+)
+
+cc_proto_library(
+    name = "geometry_service_cc_proto",
+    deps = [":geometry_service_proto"],
+)
+
+cc_grpc_library(
+    name = "geometry_service_cc_grpc_proto",
+    srcs = [":geometry_service_proto"],
+    generate_mocks = True,
+    grpc_only = True,
+    deps = [":geometry_service_cc_proto"],
+)
+
+go_proto_library(
+    name = "geometry_service_go_proto",
+    compilers = [
+        "@io_bazel_rules_go//proto:go_grpc_v2",
+        "@io_bazel_rules_go//proto:go_proto",
+        "@com_github_grpc_ecosystem_grpc_gateway_v2//protoc-gen-grpc-gateway:go_gen_grpc_gateway",
+    ],
+    importpath = "intrinsic/geometry/proto/geometry_service_go_proto",
+    protos = [":geometry_service_proto"],
+    deps = [
+        ":geometry_service_types_go_proto",
+        ":geometry_storage_refs_go_proto",
+        "//intrinsic/geometry/proto/v1:geometry_go_proto",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_go_proto",
+        "@org_golang_google_genproto_googleapis_api//annotations",
+    ],
+)
+
+py_proto_library(
+    name = "geometry_service_py_pb2",
+    deps = [":geometry_service_proto"],
+)
+
+py_grpc_library(
+    name = "geometry_service_py_pb2_grpc",
+    srcs = [":geometry_service_proto"],
+    grpc_library = requirement("grpcio"),
+    deps = [":geometry_service_py_pb2"],
 )
 
 proto_library(
