@@ -147,7 +147,6 @@ proto_library(
     srcs = ["clustermigration_api.proto"],
     deps = [
         "@com_google_googleapis//google/api:annotations_proto",
-        "@com_google_googleapis//google/api:field_behavior_proto",
         "@com_google_googleapis//google/longrunning:operations_proto",
         "@com_google_protobuf//:timestamp_proto",
     ],
