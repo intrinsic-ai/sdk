@@ -40,31 +40,6 @@ py_library(
     ],
 )
 
-proto_library(
-    name = "grasp_execution_planner_params_proto",
-    srcs = ["grasp_execution_planner_params.proto"],
-    visibility = ["//intrinsic:public_api_users"],
-    deps = [
-        "//intrinsic/motion_planning/proto/v1:motion_planning_limits_proto",
-        "//intrinsic/motion_planning/proto/v1:motion_specification_proto",
-        "//intrinsic/world/proto:object_world_refs_proto",
-    ],
-)
-
-py_proto_library(
-    name = "grasp_execution_planner_params_py_pb2",
-    visibility = ["//intrinsic:public_api_users"],
-    deps = [":grasp_execution_planner_params_proto"],
-)
-
-cc_proto_library(
-    name = "grasp_execution_planner_params_cc_proto",
-    visibility = [
-        "//visibility:private",
-    ],
-    deps = [":grasp_execution_planner_params_proto"],
-)
-
 py_library(
     name = "grasp_annotator_client",
     srcs = ["grasp_annotator_client.py"],
@@ -268,6 +243,37 @@ go_proto_library(
 py_proto_library(
     name = "grasp_annotator_py_pb2",
     deps = [":grasp_annotator_proto"],
+)
+
+proto_library(
+    name = "grasp_execution_planner_params_proto",
+    srcs = ["grasp_execution_planner_params.proto"],
+    deps = [
+        "//intrinsic/motion_planning/proto/v1:motion_planning_limits_proto",
+        "//intrinsic/motion_planning/proto/v1:motion_specification_proto",
+        "//intrinsic/world/proto:object_world_refs_proto",
+    ],
+)
+
+cc_proto_library(
+    name = "grasp_execution_planner_params_cc_proto",
+    deps = [":grasp_execution_planner_params_proto"],
+)
+
+go_proto_library(
+    name = "grasp_execution_planner_params_go_proto",
+    importpath = "intrinsic/manipulation/grasping/grasp_execution_planner_params_go_proto",
+    protos = [":grasp_execution_planner_params_proto"],
+    deps = [
+        "//intrinsic/motion_planning/proto/v1:motion_planning_limits_go_proto",
+        "//intrinsic/motion_planning/proto/v1:motion_specification_go_proto",
+        "//intrinsic/world/proto:object_world_refs_go_proto",
+    ],
+)
+
+py_proto_library(
+    name = "grasp_execution_planner_params_py_pb2",
+    deps = [":grasp_execution_planner_params_proto"],
 )
 
 proto_library(
