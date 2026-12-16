@@ -134,7 +134,6 @@ absl::StatusOr<IconResolvedDependency::PartName> GetSinglePartNameByType(
 }
 
 }  // namespace
-
 std::unique_ptr<assets::dependencies::ChannelFactory>
 DefaultIconChannelFactory() {
   // ICON returns long trajectories, so use unlimited message size.
