@@ -150,18 +150,21 @@ func TestValidHostname(t *testing.T) {
 
 func TestRegisterControlPlane(t *testing.T) {
 	testCases := []struct {
-		name           string
-		deviceID       string
-		hostname       string
-		region         string
-		private        bool
-		replace        bool
-		noUpdate       bool
-		createdByTest  string
-		retClusterName string
-		wantReq        *clustermanagerpb.CreateClusterRequest
-		wantDeviceID   string
-		wantHostname   string
+		name             string
+		deviceID         string
+		hostname         string
+		region           string
+		private          bool
+		replace          bool
+		copyCluster      string
+		preserveVersions bool
+		redeploySolution bool
+		noUpdate         bool
+		createdByTest    string
+		retClusterName   string
+		wantReq          *clustermanagerpb.CreateClusterRequest
+		wantDeviceID     string
+		wantHostname     string
 	}{
 		{
 			name:     "defaults",
@@ -203,14 +206,17 @@ func TestRegisterControlPlane(t *testing.T) {
 			wantHostname: "node-00000000-0000-0000-0000-0123456789ab",
 		},
 		{
-			name:          "custom-options",
-			deviceID:      "0123456789ab",
-			hostname:      "my-cluster",
-			region:        "us-west1",
-			private:       true,
-			replace:       true,
-			noUpdate:      true,
-			createdByTest: "e2e-test-id",
+			name:             "custom-options",
+			deviceID:         "0123456789ab",
+			hostname:         "my-cluster",
+			region:           "us-west1",
+			private:          true,
+			replace:          true,
+			copyCluster:      "old-cluster",
+			preserveVersions: true,
+			redeploySolution: true,
+			noUpdate:         true,
+			createdByTest:    "e2e-test-id",
 			wantReq: &clustermanagerpb.CreateClusterRequest{
 				ClusterInfo: &clustermanagerpb.CreateClusterInfo{
 					Pending: &clustermanagerpb.PendingDeviceDescription{
@@ -223,7 +229,10 @@ func TestRegisterControlPlane(t *testing.T) {
 					Replace:       true,
 					UpdateMode:    clustermanagerpb.PlatformUpdateMode_PLATFORM_UPDATE_MODE_ON,
 				},
-				CreatedByTest: "e2e-test-id",
+				CopyCluster:      "old-cluster",
+				PreserveVersions: true,
+				RedeploySolution: true,
+				CreatedByTest:    "e2e-test-id",
 			},
 			wantDeviceID: "0123456789ab",
 			wantHostname: "my-cluster",
@@ -237,7 +246,15 @@ func TestRegisterControlPlane(t *testing.T) {
 			deviceRegion = tc.region
 			privateDevice = tc.private
 			replaceDevice = tc.replace
+			copyCluster = tc.copyCluster
+			preserveVersions = tc.preserveVersions
+			redeploySolution = tc.redeploySolution
 			noUpdate = tc.noUpdate
+			t.Cleanup(func() {
+				copyCluster = ""
+				preserveVersions = false
+				redeploySolution = false
+			})
 			t.Setenv("INCTL_CREATED_BY_TEST", tc.createdByTest)
 
 			fakeClient := &fakeClustersServiceClient{retClusterName: tc.retClusterName}
@@ -265,6 +282,7 @@ func TestRegisterControlPlaneErrors(t *testing.T) {
 
 	testCases := []struct {
 		name        string
+		copyCluster string
 		grpcErr     error
 		wantErrText string
 	}{
@@ -284,6 +302,12 @@ func TestRegisterControlPlaneErrors(t *testing.T) {
 			wantErrText: `device "node-1234" does not exist`,
 		},
 		{
+			name:        "not-found-copy-cluster",
+			copyCluster: "missing-old-cluster",
+			grpcErr:     status.Error(codes.NotFound, "missing-old-cluster does not exist; solution cannot be redeployed"),
+			wantErrText: "missing-old-cluster does not exist; solution cannot be redeployed",
+		},
+		{
 			name:        "unauthenticated",
 			grpcErr:     status.Error(codes.Unauthenticated, "invalid token"),
 			wantErrText: "your login key has expired or been replaced",
@@ -294,6 +318,17 @@ func TestRegisterControlPlaneErrors(t *testing.T) {
 			wantErrText: `you do not have the necessary permissions to add a cluster on organization "test-org@test-project"`,
 		},
 		{
+			name:        "permission-denied-unshared-solution",
+			copyCluster: "old-cluster",
+			grpcErr:     status.Error(codes.PermissionDenied, `solution "my-sol" is not shared with organization "test-org"; share the solution with the organization or uncheck Redeploy Solution`),
+			wantErrText: `solution "my-sol" is not shared with organization "test-org"`,
+		},
+		{
+			name:        "invalid-argument",
+			grpcErr:     status.Error(codes.InvalidArgument, "redeploy_solution requires copy_cluster or replace=true"),
+			wantErrText: "redeploy_solution requires copy_cluster or replace=true",
+		},
+		{
 			name:        "internal-error",
 			grpcErr:     status.Error(codes.Internal, "internal failure"),
 			wantErrText: "request failed:",
@@ -302,6 +337,8 @@ func TestRegisterControlPlaneErrors(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			copyCluster = tc.copyCluster
+			t.Cleanup(func() { copyCluster = "" })
 			fakeClient := &fakeClustersServiceClient{retErr: tc.grpcErr}
 			client := authedClient{grpcClient: fakeClient}
 
@@ -314,6 +351,44 @@ func TestRegisterControlPlaneErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRegisterCmdReplacementFlagValidation(t *testing.T) {
+	t.Run("worker rejects replacement flags", func(t *testing.T) {
+		deviceRole = "worker"
+		deviceID = "node-1234"
+		hostname = "worker-1"
+		clusterName = "my-cluster"
+		copyCluster = "old-cluster"
+		t.Cleanup(func() {
+			deviceRole = "control-plane"
+			clusterName = ""
+			copyCluster = ""
+		})
+
+		err := registerCmd.RunE(registerCmd, nil)
+		if err == nil || !strings.Contains(err.Error(), "only supported for role") {
+			t.Fatalf("registerCmd.RunE() error = %v, want role validation error", err)
+		}
+	})
+
+	t.Run("redeploy_solution requires copy_cluster or replace", func(t *testing.T) {
+		deviceRole = "control-plane"
+		deviceID = "node-1234"
+		hostname = "my-cluster"
+		clusterName = ""
+		replaceDevice = false
+		copyCluster = ""
+		redeploySolution = true
+		t.Cleanup(func() {
+			redeploySolution = false
+		})
+
+		err := registerCmd.RunE(registerCmd, nil)
+		if err == nil || !strings.Contains(err.Error(), "--redeploy_solution requires --copy_cluster or --replace") {
+			t.Fatalf("registerCmd.RunE() error = %v, want redeploy_solution validation error", err)
+		}
+	})
 }
 
 func TestRegisterCmdControlPlaneClusterNameValidation(t *testing.T) {
