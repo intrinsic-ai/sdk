@@ -29,6 +29,7 @@
 #include "intrinsic/icon/hal/lib/fieldbus/async_device_request.h"
 #include "intrinsic/icon/hal/lib/fieldbus/device_init_context.h"
 #include "intrinsic/icon/hal/lib/fieldbus/process_variable.h"
+#include "intrinsic/icon/hal/lib/fieldbus/service_variable.h"
 #include "intrinsic/icon/hal/lib/fieldbus/variable_registry.h"
 #include "intrinsic/icon/hal/lib/process_variable_value/v1/process_variable_config.pb.h"
 #include "intrinsic/icon/utils/realtime_status_or.h"
@@ -46,22 +47,6 @@ ProcessVariableDevice::ProcessVariableDevice(
           std::move(constants_to_variable_when_operational)),
       constants_to_variable_when_disabling_(
           std::move(constants_to_variable_when_disabling)) {}
-
-template <typename SourceType, typename TargetType>
-absl::Status RangeCheck(SourceType value, TargetType min_value,
-                        TargetType max_value) {
-  if (value < min_value) {
-    return absl::OutOfRangeError(absl::StrCat("Value is ", value,
-                                              ", but must not be less than ",
-                                              static_cast<double>(min_value)));
-  }
-  if (value > max_value) {
-    return absl::OutOfRangeError(absl::StrCat("Value is ", value,
-                                              ", but must not be greater than ",
-                                              static_cast<double>(max_value)));
-  }
-  return absl::OkStatus();
-}
 
 template <typename SourceType, typename TargetType>
 absl::Status CheckCompatibility(

@@ -29,6 +29,7 @@ cc_library(
         "//intrinsic/icon/hal/lib/fieldbus:bus_component_factory",
         "//intrinsic/icon/hal/lib/fieldbus:device_init_context",
         "//intrinsic/icon/hal/lib/fieldbus:process_variable",
+        "//intrinsic/icon/hal/lib/fieldbus:service_variable",
         "//intrinsic/icon/hal/lib/fieldbus:variable_registry",
         "//intrinsic/icon/hal/lib/process_variable_value/v1:process_variable_config_cc_proto",
         "//intrinsic/icon/utils:realtime_status_or",

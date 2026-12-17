@@ -16,11 +16,13 @@
 #define INTRINSIC_ICON_HAL_LIB_SERVICE_VARIABLE_VALUE_SERVICE_VARIABLE_DEVICE_H_
 
 #include <concepts>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "absl/functional/any_invocable.h"
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "absl/time/time.h"
@@ -31,6 +33,7 @@
 #include "intrinsic/icon/hal/lib/fieldbus/bus_component_factory.h"
 #include "intrinsic/icon/hal/lib/fieldbus/device_init_context.h"
 #include "intrinsic/icon/hal/lib/fieldbus/v1/value_parsing.pb.h"
+#include "intrinsic/icon/hal/lib/fieldbus/variable_registry.h"
 #include "intrinsic/icon/hal/lib/service_variable_value/v1/service_variable_config.pb.h"
 #include "intrinsic/icon/utils/async_buffer.h"
 #include "intrinsic/icon/utils/realtime_status.h"
@@ -38,6 +41,32 @@
 #include "intrinsic/util/thread/thread.h"
 
 namespace intrinsic::fieldbus {
+
+// Wire-serialized SDO write produced by
+// `ApplyAndSerializeServiceVariableWrites`.
+struct SerializedServiceVariableWrite {
+  uint16_t index = 0;
+  uint8_t sub_index = 0;
+  uint16_t bus_position = 0;
+  std::vector<uint8_t> data;
+};
+
+// Executes all `config.sdo_writes()` via `ReadWriteRead` using
+// `variable_registry` and logs old -> new values.
+absl::Status ApplyServiceVariableWrites(
+    const fieldbus::VariableRegistry& variable_registry,
+    const intrinsic_proto::fieldbus::v1::ServiceVariableConfig& config);
+
+// Executes all `config.sdo_writes()` via `ReadWriteRead` using
+// `variable_registry`, logs old -> new values, and returns the validated
+// little-endian payload bytes of each write. Returns `OutOfRangeError` before
+// writing that entry if its `index`, `sub_index`, or `bus_position` does not
+// fit in `uint16_t`, `uint8_t`, or `uint16_t`. Entries are applied in order, so
+// an error on a later entry does not undo earlier writes.
+absl::StatusOr<std::vector<SerializedServiceVariableWrite>>
+ApplyAndSerializeServiceVariableWrites(
+    const fieldbus::VariableRegistry& variable_registry,
+    const intrinsic_proto::fieldbus::v1::ServiceVariableConfig& config);
 
 // Service variable Value Device.
 // Allows to set/get service variable values of a particular bus participant.

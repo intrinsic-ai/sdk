@@ -14,11 +14,15 @@
 
 #include "intrinsic/icon/hal/lib/service_variable_value/service_variable_device.h"
 
+#include <algorithm>
+#include <bit>
 #include <cstdint>
+#include <cstring>
 #include <limits>
-#include <list>
 #include <memory>
+#include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -106,18 +110,30 @@ class SdoToInterfaceWriter {
       interface_handle_;
 };
 
-template <typename SourceType, typename TargetType>
-absl::Status RangeCheck(SourceType value, TargetType min_value,
-                        TargetType max_value) {
-  if (value < min_value) {
-    return absl::OutOfRangeError(absl::StrCat("Value is ", value,
-                                              ", but must not be less than ",
-                                              static_cast<double>(min_value)));
-  }
-  if (value > max_value) {
-    return absl::OutOfRangeError(absl::StrCat("Value is ", value,
-                                              ", but must not be greater than ",
-                                              static_cast<double>(max_value)));
+template <typename T>
+absl::Status ApplyTypedServiceVariableWrite(
+    ServiceVariable variable, const T& value, absl::string_view message,
+    const intrinsic_proto::fieldbus::v1::ServiceVariable& sdo_var,
+    std::vector<SerializedServiceVariableWrite>* serialized_writes) {
+  INTR_ASSIGN_OR_RETURN(const auto value_change,
+                        ReadWriteRead(variable, value));
+  INTRINSIC_RT_LOG(INFO) << message << value_change.first << " -> "
+                         << value_change.second;
+  if (serialized_writes != nullptr) {
+    SerializedServiceVariableWrite entry{
+        .index = static_cast<uint16_t>(sdo_var.index()),
+        .sub_index = static_cast<uint8_t>(sdo_var.sub_index()),
+        .bus_position = static_cast<uint16_t>(sdo_var.bus_position()),
+    };
+    if constexpr (std::is_same_v<T, bool>) {
+      entry.data.push_back(value ? 1 : 0);
+    } else {
+      static_assert(std::endian::native == std::endian::little,
+                    "CoE SDO serialization assumes a little-endian host.");
+      entry.data.resize(sizeof(T));
+      std::memcpy(entry.data.data(), &value, sizeof(T));
+    }
+    serialized_writes->push_back(std::move(entry));
   }
   return absl::OkStatus();
 }
@@ -462,18 +478,62 @@ absl::StatusOr<intrinsic::Thread> SetupSdoPublisher(
     std::vector<intrinsic_proto::fieldbus::v1::SdoStatus>
         service_variable_status_items;
     service_variable_status_items.reserve(service_variable_readers.size());
+    // Starts true so the first all-inactive cycle logs a pause transition and
+    // active-bus errors keep publishing empty exports (matching prior
+    // behavior).
+    bool previously_active = true;
     while (!stop_token.stop_requested()) {
       service_variable_status_items.clear();
+      std::optional<absl::Status> first_failed_precondition;
+      bool saw_other_error = false;
       for (auto& service_variable_reader : service_variable_readers) {
+        if (stop_token.stop_requested()) {
+          break;
+        }
         auto status = service_variable_reader();
         if (!status.ok()) {
-          LOG_EVERY_N_SEC(ERROR, 10) << status;
+          if (status.status().code() == absl::StatusCode::kFailedPrecondition) {
+            if (!first_failed_precondition.has_value()) {
+              first_failed_precondition = status.status();
+            }
+          } else {
+            saw_other_error = true;
+            LOG_EVERY_N_SEC(ERROR, 10) << status;
+          }
         } else {
           service_variable_status_items.push_back(status.value());
         }
       }
+      // Skip state transitions, logging, and publishing on a truncated cycle
+      // when shutdown is requested mid-poll.
+      if (stop_token.stop_requested()) {
+        break;
+      }
 
-      if (should_log) {
+      const bool all_inactive = service_variable_status_items.empty() &&
+                                first_failed_precondition.has_value() &&
+                                !saw_other_error;
+      if (all_inactive) {
+        if (previously_active) {
+          LOG(INFO) << "Service variable reader on topic '" << topic
+                    << "' paused while cyclic bus I/O is inactive.";
+        }
+        previously_active = false;
+      } else {
+        if (first_failed_precondition.has_value()) {
+          LOG_EVERY_N_SEC(ERROR, 10) << *first_failed_precondition;
+        }
+        // Only mark active again when a read succeeds so transient
+        // non-FAILED_PRECONDITION errors while inactive do not falsely log
+        // resumption or emit empty exports.
+        if (!service_variable_status_items.empty() && !previously_active) {
+          LOG(INFO) << "Service variable reader on topic '" << topic
+                    << "' resumed reading active service variables.";
+          previously_active = true;
+        }
+      }
+
+      if (should_log && !service_variable_status_items.empty()) {
         for (const auto& service_variable_status_item :
              service_variable_status_items) {
           std::string value_interpretation = ".";
@@ -501,7 +561,7 @@ absl::StatusOr<intrinsic::Thread> SetupSdoPublisher(
         }
       }
 
-      if (publisher.ok() && should_publish) {
+      if (publisher.ok() && should_publish && previously_active) {
         intrinsic_proto::fieldbus::v1::ServiceVariableExport
             service_variable_export;
         for (const auto& service_variable_item :
@@ -513,8 +573,14 @@ absl::StatusOr<intrinsic::Thread> SetupSdoPublisher(
           LOG_EVERY_N_SEC(ERROR, 10) << "Failed to publish: " << pub_status;
         }
       }
-      // Prevent busy loop.
-      absl::SleepFor(export_interval);
+      // Prevent busy loop while keeping shutdown latency bounded when
+      // stop_requested() fires during a long export_interval.
+      constexpr absl::Duration kStopPollInterval = absl::Milliseconds(100);
+      for (absl::Duration remaining = export_interval;
+           remaining > absl::ZeroDuration() && !stop_token.stop_requested();
+           remaining -= kStopPollInterval) {
+        absl::SleepFor(std::min(remaining, kStopPollInterval));
+      }
     }
   });
   if (auto status = intrinsic::SetThreadName("service_variable_reader",
@@ -526,19 +592,38 @@ absl::StatusOr<intrinsic::Thread> SetupSdoPublisher(
   return thread;
 }
 
-}  // namespace
-
-absl::StatusOr<std::unique_ptr<ServiceVariableDevice>>
-ServiceVariableDevice::Create(
-    fieldbus::DeviceInitContext& init_context,
+absl::Status ApplyServiceVariableWritesInternal(
+    const fieldbus::VariableRegistry& variable_registry,
     const intrinsic_proto::fieldbus::v1::ServiceVariableConfig& config,
-    absl::string_view context_name, absl::Duration cycle_time) {
-  const fieldbus::VariableRegistry& variable_registry =
-      init_context.GetVariableRegistry();
-
-  std::list<fieldbus::ServiceVariable> service_variables;
+    std::vector<SerializedServiceVariableWrite>* serialized_writes) {
   for (const auto& service_variable_write : config.sdo_writes()) {
     const auto& service_variable = service_variable_write.sdo_variable();
+    if (serialized_writes != nullptr) {
+      // Validate CoE address widths before touching the bus for this entry
+      // because SerializedServiceVariableWrite narrows these uint32 proto
+      // fields and not all VariableRegistry implementations check them.
+      if (absl::Status s = RangeCheck(service_variable.index(),
+                                      std::numeric_limits<uint16_t>::min(),
+                                      std::numeric_limits<uint16_t>::max());
+          !s.ok()) {
+        return absl::OutOfRangeError(
+            absl::StrCat("Invalid SDO index: ", s.message()));
+      }
+      if (absl::Status s = RangeCheck(service_variable.sub_index(),
+                                      std::numeric_limits<uint8_t>::min(),
+                                      std::numeric_limits<uint8_t>::max());
+          !s.ok()) {
+        return absl::OutOfRangeError(
+            absl::StrCat("Invalid SDO sub_index: ", s.message()));
+      }
+      if (absl::Status s = RangeCheck(service_variable.bus_position(),
+                                      std::numeric_limits<uint16_t>::min(),
+                                      std::numeric_limits<uint16_t>::max());
+          !s.ok()) {
+        return absl::OutOfRangeError(
+            absl::StrCat("Invalid SDO bus_position: ", s.message()));
+      }
+    }
     INTR_ASSIGN_OR_RETURN(auto variable, variable_registry.GetServiceVariable(
                                              service_variable.index(),
                                              service_variable.sub_index(),
@@ -553,11 +638,9 @@ ServiceVariableDevice::Create(
     switch (value.value_case()) {
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kBoolValue: {
-        INTR_ASSIGN_OR_RETURN(const auto value_change,
-                              ReadWriteRead(variable, value.bool_value()));
-
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.bool_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
@@ -566,11 +649,9 @@ ServiceVariableDevice::Create(
         INTR_RETURN_IF_ERROR(RangeCheck(value.uint8_value(),
                                         std::numeric_limits<uint8_t>::min(),
                                         std::numeric_limits<uint8_t>::max()));
-        INTR_ASSIGN_OR_RETURN(
-            auto value_change,
-            ReadWriteRead(variable, static_cast<uint8_t>(value.uint8_value())));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, static_cast<uint8_t>(value.uint8_value()), message,
+            service_variable, serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
@@ -579,11 +660,9 @@ ServiceVariableDevice::Create(
         INTR_RETURN_IF_ERROR(RangeCheck(value.int8_value(),
                                         std::numeric_limits<int8_t>::min(),
                                         std::numeric_limits<int8_t>::max()));
-        INTR_ASSIGN_OR_RETURN(
-            auto value_change,
-            ReadWriteRead(variable, static_cast<int8_t>(value.int8_value())));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, static_cast<int8_t>(value.int8_value()), message,
+            service_variable, serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
@@ -593,12 +672,9 @@ ServiceVariableDevice::Create(
         INTR_RETURN_IF_ERROR(RangeCheck(value.uint16_value(),
                                         std::numeric_limits<uint16_t>::min(),
                                         std::numeric_limits<uint16_t>::max()));
-        INTR_ASSIGN_OR_RETURN(
-            auto value_change,
-            ReadWriteRead(variable,
-                          static_cast<uint16_t>(value.uint16_value())));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, static_cast<uint16_t>(value.uint16_value()), message,
+            service_variable, serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
@@ -607,59 +683,51 @@ ServiceVariableDevice::Create(
         INTR_RETURN_IF_ERROR(RangeCheck(value.int16_value(),
                                         std::numeric_limits<int16_t>::min(),
                                         std::numeric_limits<int16_t>::max()));
-        INTR_ASSIGN_OR_RETURN(
-            auto value_change,
-            ReadWriteRead(variable, static_cast<int16_t>(value.int16_value())));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, static_cast<int16_t>(value.int16_value()), message,
+            service_variable, serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kUint32Value: {
-        INTR_ASSIGN_OR_RETURN(auto value_change,
-                              ReadWriteRead(variable, value.uint32_value()));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.uint32_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kInt32Value: {
-        INTR_ASSIGN_OR_RETURN(auto value_change,
-                              ReadWriteRead(variable, value.int32_value()));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.int32_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kUint64Value: {
-        INTR_ASSIGN_OR_RETURN(auto value_change,
-                              ReadWriteRead(variable, value.uint64_value()));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.uint64_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kInt64Value: {
-        INTR_ASSIGN_OR_RETURN(auto value_change,
-                              ReadWriteRead(variable, value.int64_value()));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.int64_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kFloatValue: {
-        INTR_ASSIGN_OR_RETURN(auto value_change,
-                              ReadWriteRead(variable, value.float_value()));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.float_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
           kDoubleValue: {
-        INTR_ASSIGN_OR_RETURN(auto value_change,
-                              ReadWriteRead(variable, value.double_value()));
-        INTRINSIC_RT_LOG(INFO)
-            << message << value_change.first << " -> " << value_change.second;
+        INTR_RETURN_IF_ERROR(ApplyTypedServiceVariableWrite(
+            variable, value.double_value(), message, service_variable,
+            serialized_writes));
         break;
       }
       case intrinsic_proto::fieldbus::v1::ServiceVariableValueType::
@@ -669,7 +737,6 @@ ServiceVariableDevice::Create(
             absl::Hex(service_variable.index()),
             ", subindex: ", absl::Hex(service_variable.sub_index()),
             " and pos: ", service_variable.bus_position()));
-        break;
       }
       default: {
         return absl::InvalidArgumentError(absl::StrCat(
@@ -679,8 +746,39 @@ ServiceVariableDevice::Create(
             " and pos: ", service_variable.bus_position()));
       }
     }
-    service_variables.push_back(variable);
   }
+  return absl::OkStatus();
+}
+
+}  // namespace
+
+absl::Status ApplyServiceVariableWrites(
+    const fieldbus::VariableRegistry& variable_registry,
+    const intrinsic_proto::fieldbus::v1::ServiceVariableConfig& config) {
+  return ApplyServiceVariableWritesInternal(variable_registry, config,
+                                            /*serialized_writes=*/nullptr);
+}
+
+absl::StatusOr<std::vector<SerializedServiceVariableWrite>>
+ApplyAndSerializeServiceVariableWrites(
+    const fieldbus::VariableRegistry& variable_registry,
+    const intrinsic_proto::fieldbus::v1::ServiceVariableConfig& config) {
+  std::vector<SerializedServiceVariableWrite> serialized_writes;
+  serialized_writes.reserve(config.sdo_writes_size());
+  INTR_RETURN_IF_ERROR(ApplyServiceVariableWritesInternal(
+      variable_registry, config, &serialized_writes));
+  return serialized_writes;
+}
+
+absl::StatusOr<std::unique_ptr<ServiceVariableDevice>>
+ServiceVariableDevice::Create(
+    fieldbus::DeviceInitContext& init_context,
+    const intrinsic_proto::fieldbus::v1::ServiceVariableConfig& config,
+    absl::string_view context_name, absl::Duration cycle_time) {
+  const fieldbus::VariableRegistry& variable_registry =
+      init_context.GetVariableRegistry();
+
+  INTR_RETURN_IF_ERROR(ApplyServiceVariableWrites(variable_registry, config));
 
   std::vector<std::unique_ptr<SdoToInterfaceWriter>>
       service_variable_interface_writers;
