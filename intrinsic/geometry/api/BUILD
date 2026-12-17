@@ -411,3 +411,32 @@ cc_library(
         "@abseil-cpp//absl/strings:str_format",
     ],
 )
+
+cc_library(
+    name = "simplify_preserving_appearance_memoize",
+    srcs = ["simplify_preserving_appearance_memoize.cc"],
+    hdrs = ["simplify_preserving_appearance_memoize.h"],
+    visibility = [
+        "//intrinsic/geometry/tools/geotk:__pkg__",
+    ],
+    deps = [
+        ":exact_geometry",
+        ":geometry",
+        ":renderable",
+        ":renderable_generation",
+        "//intrinsic/geometry/internal/mesh/io:ai_scene_to_mesh",
+        "//intrinsic/geometry/internal/mesh/io:load_ai_scene_from_buffer",
+        "//intrinsic/geometry/mesh",
+        "//intrinsic/geometry/mesh_simplification:glb_appearance_simplifier",
+        "//intrinsic/geometry/shapes",
+        "//intrinsic/util/object_store:memoize",
+        "//intrinsic/util/object_store:object_ref",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/util/thread:stop_token",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/strings:string_view",
+        "@assimp",
+    ],
+)

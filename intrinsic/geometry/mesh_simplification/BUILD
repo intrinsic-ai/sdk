@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Mesh simplification buffers and helper utilities."""
+"""Mesh simplification buffers, Hausdorff-bounded and appearance-preserving simplifiers."""
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
@@ -62,6 +62,64 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/types:span",
+        "@meshoptimizer",
+    ],
+)
+
+cc_library(
+    name = "glb_appearance_simplifier",
+    srcs = ["glb_appearance_simplifier.cc"],
+    hdrs = ["glb_appearance_simplifier.h"],
+    deps = [
+        ":remapped_triangles",
+        ":uv_seams",
+        ":weld_vertices",
+        "//intrinsic/geometry/gltf:gltf_accessor",
+        "//intrinsic/geometry/gltf:gltf_buffer_reader",
+        "//intrinsic/geometry/gltf:gltf_buffer_writer",
+        "//intrinsic/geometry/gltf:gltf_constants",
+        "//intrinsic/geometry/gltf:gltf_io",
+        "//intrinsic/geometry/gltf:gltf_validation",
+        "//intrinsic/geometry/gltf:unpack_renderable",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/util/thread:stop_token",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@meshoptimizer",
+        "@tinygltf",
+    ],
+)
+
+cc_library(
+    name = "remapped_triangles",
+    hdrs = ["remapped_triangles.h"],
+    visibility = ["//visibility:private"],
+    deps = ["@abseil-cpp//absl/types:span"],
+)
+
+cc_library(
+    name = "weld_vertices",
+    srcs = ["weld_vertices.cc"],
+    hdrs = ["weld_vertices.h"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":remapped_triangles",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@meshoptimizer",
+    ],
+)
+
+cc_library(
+    name = "uv_seams",
+    srcs = ["uv_seams.cc"],
+    hdrs = ["uv_seams.h"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":remapped_triangles",
         "@meshoptimizer",
     ],
 )
