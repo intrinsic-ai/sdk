@@ -25,9 +25,11 @@ from absl.testing import absltest
 from google.protobuf import descriptor_pb2
 from google.protobuf import text_format
 
+from intrinsic.assets.proto import id_pb2
 from intrinsic.executive.proto import proto_builder_pb2
 from intrinsic.solutions import proto_building
 from intrinsic.solutions.testing import compare
+from intrinsic.util.status import extended_status_pb2
 
 
 class ProtoBuildingExternalTest(absltest.TestCase):
@@ -131,8 +133,8 @@ class ProtoBuildingExternalTest(absltest.TestCase):
     )
 
   def test_create_signature(self):
-    self.stub.GetWellKnownTypes.return_value = (
-        proto_builder_pb2.GetWellKnownTypesResponse()
+    self.stub.ListBuilderTypes.return_value = (
+        proto_builder_pb2.ListBuilderTypesResponse()
     )
     expected_fds = text_format.Parse(
         """
@@ -159,9 +161,31 @@ class ProtoBuildingExternalTest(absltest.TestCase):
         }""",
         descriptor_pb2.FileDescriptorSet(),
     )
-    self.stub.Compile.return_value = proto_builder_pb2.ProtoCompileResponse(
-        file_descriptor_set=expected_fds
-    )
+    self.stub.Compile.side_effect = [
+        # Response to the capability check: Newer proto builder services return
+        # files whose source code locations all have the span [0, 0, 0].
+        proto_builder_pb2.ProtoCompileResponse(
+            file_descriptor_set=text_format.Parse(
+                """
+                file {
+                  name: "google/protobuf/empty.proto"
+                  source_code_info {
+                    location {
+                      path: [ 4, 0 ]
+                      span: [ 0, 0, 0 ]
+                      leading_comments: " A generic empty message.\\n"
+                    }
+                  }
+                }
+                """,
+                descriptor_pb2.FileDescriptorSet(),
+            )
+        ),
+        # Response to the main compile request.
+        proto_builder_pb2.ProtoCompileResponse(
+            file_descriptor_set=expected_fds
+        ),
+    ]
 
     with mock.patch(
         'uuid.uuid4',
@@ -211,7 +235,126 @@ class ProtoBuildingExternalTest(absltest.TestCase):
             proto_schema=expected_schema,
         )
     )
-    self.stub.GetWellKnownTypes.assert_called_once()
+    self.stub.ListBuilderTypes.assert_called_once()
+
+  def test_create_signature_falls_back_to_well_known_types(self):
+    self.stub.GetWellKnownTypes.return_value = (
+        proto_builder_pb2.GetWellKnownTypesResponse(
+            types_with_versions=[
+                proto_builder_pb2.TypeWithVersions(
+                    versions=[
+                        proto_builder_pb2.TypeVersion(
+                            message_full_name='google.protobuf.Duration',
+                            file='google/protobuf/duration.proto',
+                        )
+                    ]
+                )
+            ]
+        )
+    )
+    self.stub.Compile.side_effect = [
+        # Response to the capability check: Older proto builder services return
+        # files with the original source code locations (span != [0, 0, 0]).
+        proto_builder_pb2.ProtoCompileResponse(
+            file_descriptor_set=text_format.Parse(
+                """
+                file {
+                  name: "google/protobuf/empty.proto"
+                  source_code_info {
+                    location {
+                      path: [ 4, 0 ]
+                      span: [ 50, 0, 16 ]
+                      leading_comments: " A generic empty message.\\n"
+                    }
+                  }
+                }
+                """,
+                descriptor_pb2.FileDescriptorSet(),
+            )
+        ),
+        # Response to the main compile request.
+        proto_builder_pb2.ProtoCompileResponse(),
+    ]
+
+    self.proto_builder.create_signature(
+        parameters=proto_building.MessageSpec(
+            fields=[
+                proto_building.FieldSpec(
+                    type='google.protobuf.Duration', name='duration', number=1
+                )
+            ]
+        )
+    )
+
+    (compile_request,) = self.stub.Compile.call_args.args
+    self.assertIn(
+        'import "google/protobuf/duration.proto";',
+        compile_request.proto_schema,
+    )
+    self.stub.ListBuilderTypes.assert_not_called()
+
+  def test_list_types(self):
+    my_skill_source = proto_builder_pb2.BuilderType.Source(
+        asset_id=id_pb2.Id(package='ai.intrinsic', name='my_skill')
+    )
+    unsupported_reason = extended_status_pb2.ExtendedStatus(
+        title='Conflicting definitions'
+    )
+    self.stub.ListBuilderTypes.return_value = (
+        proto_builder_pb2.ListBuilderTypesResponse(
+            types=[
+                proto_builder_pb2.BuilderType(
+                    full_name='pkg.MyMessage',
+                    sources=[my_skill_source],
+                    tags=[
+                        proto_builder_pb2.BuilderType.SKILL_PARAM,
+                        proto_builder_pb2.BuilderType.SKILL_RETURN,
+                    ],
+                    supported=proto_builder_pb2.BuilderType.Supported(
+                        file='pkg/my_types.proto'
+                    ),
+                ),
+                proto_builder_pb2.BuilderType(
+                    full_name='pkg.MyUnsupportedMessage',
+                    sources=[my_skill_source],
+                    unsupported=proto_builder_pb2.BuilderType.Unsupported(
+                        reason=unsupported_reason
+                    ),
+                ),
+            ]
+        )
+    )
+
+    types = self.proto_builder.list_types()
+
+    self.assertEqual(
+        types,
+        [
+            proto_building.BuilderType(
+                full_name='pkg.MyMessage',
+                supported=True,
+                file='pkg/my_types.proto',
+                sources=['ai.intrinsic.my_skill'],
+                tags=[
+                    proto_building.BuilderType.Tag.SKILL_PARAM,
+                    proto_building.BuilderType.Tag.SKILL_RETURN,
+                ],
+            ),
+            proto_building.BuilderType(
+                full_name='pkg.MyUnsupportedMessage',
+                supported=False,
+                file='',
+                sources=['ai.intrinsic.my_skill'],
+                tags=[],
+                unsupported_reason=unsupported_reason,
+            ),
+        ],
+    )
+    self.stub.ListBuilderTypes.assert_called_once_with(
+        proto_builder_pb2.ListBuilderTypesRequest(
+            view=proto_builder_pb2.BUILDER_TYPE_VIEW_DETAIL
+        )
+    )
 
 
 if __name__ == '__main__':

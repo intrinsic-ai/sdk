@@ -537,6 +537,8 @@ proto_library(
     name = "proto_builder_proto",
     srcs = ["proto_builder.proto"],
     deps = [
+        "//intrinsic/assets/proto:id_proto",
+        "//intrinsic/util/status:extended_status_proto",
         "@com_google_googleapis//google/api:annotations_proto",
         "@com_google_protobuf//:descriptor_proto",
     ],
@@ -565,6 +567,8 @@ go_proto_library(
     importpath = "intrinsic/executive/proto/proto_builder_go_proto",
     protos = [":proto_builder_proto"],
     deps = [
+        "//intrinsic/assets/proto:id_go_proto",
+        "//intrinsic/util/status:extended_status_go_proto",
         "@org_golang_google_genproto_googleapis_api//annotations",
         "@org_golang_google_protobuf//types/descriptorpb:go_default_library",
     ],
