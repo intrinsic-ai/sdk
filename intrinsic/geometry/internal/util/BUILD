@@ -49,9 +49,9 @@ cc_library(
     hdrs = ["scale_shape.h"],
     visibility = [
         "//intrinsic/geometry:__subpackages__",
+        "//intrinsic/intrinsic_simulation/intrinsic/simulation/world:__pkg__",
         "//intrinsic/perception:__subpackages__",
         "//intrinsic/scene/sdf:__pkg__",
-        "//intrinsic/simulation/world:__pkg__",
         "//intrinsic/world:__subpackages__",
     ],
     deps = [
