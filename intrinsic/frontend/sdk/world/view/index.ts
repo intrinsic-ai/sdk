@@ -54,7 +54,6 @@ export * from './scene/world_root_node';
 export * from './scene/world_scene';
 export * from './scene/world_scene_nodes';
 export * from './world_viewer';
-export * from './world_viewer_options';
 export * from './world_viewer_plugin';
 export * from './world_viewer_styles';
 export * from './world_workspace_service';

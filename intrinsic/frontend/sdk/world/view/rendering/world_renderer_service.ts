@@ -16,9 +16,22 @@ import * as three from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import * as colors from '../colors';
-import type {WorldViewerOptions} from '../world_viewer_options';
 import {OutlineRenderer} from './outline_renderer';
 import type {RenderEffects} from './render_effects';
+
+/** Options that configure a `WorldRendererService`. */
+export interface WorldRendererOptions {
+  /**
+   * Disables WebGL rendering entirely, e.g. in environments without a GPU.
+   * Defaults to `false`.
+   */
+  readonly suppressRendering?: boolean;
+  /**
+   * Fails instead of falling back to software (CPU) rendering.
+   * Defaults to `false`.
+   */
+  readonly noSoftwareRendering?: boolean;
+}
 
 /** The blur of the room environment map, as recommended by three.js. */
 const ROOM_ENVIRONMENT_BLUR = 0.04;
@@ -118,7 +131,7 @@ export class WorldRendererService {
   private capacityPixelRatio = 0;
   private defaultEnvMap?: three.Texture;
 
-  constructor(private readonly options: WorldViewerOptions) {
+  constructor(private readonly options: WorldRendererOptions = {}) {
     if (this.options.suppressRendering) {
       this.renderer = undefined;
       return;

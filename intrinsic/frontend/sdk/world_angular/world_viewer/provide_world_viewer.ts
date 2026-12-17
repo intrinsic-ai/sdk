@@ -15,7 +15,6 @@
 import {
   EnvironmentInjector,
   EnvironmentProviders,
-  InjectionToken,
   NgZone,
   inject,
   makeEnvironmentProviders,
@@ -29,25 +28,14 @@ import {
   xsrfMiddleware,
 } from '@intrinsic-ai/world/services';
 import {
-  DEFAULT_WORLD_VIEWER_OPTIONS,
   GeometryLoaderService,
   GeometryServiceShapeLoader,
   ObjectStateManager,
   PickerManager,
   WorldRendererService,
-  type WorldViewerOptions,
   WorldWorkspaceService,
 } from '@intrinsic-ai/world/view';
 import {SelectionManager} from '@intrinsic-ai/world/view/selection_manager';
-
-/**
- * The options of the app's world viewers. Provide it to override the defaults,
- * e.g. `{provide: WORLD_VIEWER_OPTIONS, useValue: {...DEFAULT_WORLD_VIEWER_OPTIONS, showFps: true}}`.
- */
-export const WORLD_VIEWER_OPTIONS = new InjectionToken<WorldViewerOptions>(
-  'WorldViewerOptions',
-  {providedIn: 'root', factory: () => DEFAULT_WORLD_VIEWER_OPTIONS},
-);
 
 /**
  * Provides the app-level dependencies of the `<world-viewer>` component, shared
@@ -60,8 +48,9 @@ export const WORLD_VIEWER_OPTIONS = new InjectionToken<WorldViewerOptions>(
  * ```
  *
  * The `@intrinsic-ai/world` classes aren't Angular services, so they're
- * provided with factories. To configure the viewers, provide
- * `WORLD_VIEWER_OPTIONS`. To show a world, open it in the
+ * provided with factories. To customize any dependency (such as passing
+ * `WorldRendererOptions` to `WorldRendererService`), register a provider after
+ * `provideWorldViewer()`. To show a world, open it in the
  * `WorldWorkspaceService` first.
  */
 export function provideWorldViewer(): EnvironmentProviders {
@@ -109,7 +98,7 @@ export function provideWorldViewer(): EnvironmentProviders {
     // (browsers limit the number of WebGL contexts).
     {
       provide: WorldRendererService,
-      useFactory: () => new WorldRendererService(inject(WORLD_VIEWER_OPTIONS)),
+      useFactory: () => new WorldRendererService(),
     },
     // Holds the open worlds, by world id.
     {

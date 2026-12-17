@@ -28,7 +28,7 @@ dependencies for Angular apps.
 
 | Subpackage | Description |
 |---|---|
-| [`world-viewer`](world_viewer/) | `WorldViewerComponent` (`<world-viewer>`), `provideWorldViewer`, and `WORLD_VIEWER_OPTIONS`: Angular component and DI providers for `WorldViewer`. |
+| [`world-viewer`](world_viewer/) | `WorldViewerComponent` (`<world-viewer>`) and `provideWorldViewer`: Angular component and DI providers for `WorldViewer`. |
 
 ## What goes here
 

@@ -57,7 +57,6 @@ ts_project(
         "view_controller.ts",
         "view_widget.ts",
         "world_viewer.ts",
-        "world_viewer_options.ts",
         "world_viewer_plugin.ts",
         "world_viewer_styles.ts",
         "world_workspace_service.ts",

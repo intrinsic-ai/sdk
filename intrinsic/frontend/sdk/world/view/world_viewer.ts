@@ -40,7 +40,6 @@ import {RigidObjectTarget} from './transformer/rigid_object_target';
 import type {Transformer} from './transformer/transformer';
 import type {EnvironmentOptions, NodePickEvent} from './view_controller';
 import {ViewController} from './view_controller';
-import type {WorldViewerOptions} from './world_viewer_options';
 import type {WorldViewerPlugin} from './world_viewer_plugin';
 import {
   CONTAINER_CLASS,
@@ -74,6 +73,9 @@ export interface WorldViewerDeps {
   showGimbal: Signal<boolean>;
   // Whether to show frames.
   showFrames: Signal<boolean>;
+  // Whether to show a frames-per-second counter over the view. Defaults to
+  // false.
+  showFps?: Signal<boolean>;
   // Whether objects can be picked (hovered and selected) with the pointer.
   pickingEnabled: Signal<boolean>;
   // Whether the user can move the camera with the pointer.
@@ -93,8 +95,6 @@ export interface WorldViewerDeps {
   assetDepot: AssetDepot;
   // Shared offscreen renderer, so all views share one WebGL context.
   worldRendererService: WorldRendererService;
-  // Application-wide world viewer options.
-  options: WorldViewerOptions;
   // Initial environment lighting configuration. Defaults to a generic room
   // environment.
   environment?: EnvironmentOptions;
@@ -163,6 +163,7 @@ export class WorldViewer {
   readonly showGroundPlane: Signal<boolean>;
   readonly showGimbal: Signal<boolean>;
   readonly showFrames: Signal<boolean>;
+  readonly showFps: Signal<boolean>;
 
   readonly pickingEnabled: Signal<boolean>;
   readonly cameraControlsEnabled: Signal<boolean>;
@@ -246,6 +247,7 @@ export class WorldViewer {
     this.showGroundPlane = deps.showGroundPlane;
     this.showGimbal = deps.showGimbal;
     this.showFrames = deps.showFrames;
+    this.showFps = deps.showFps ?? signal(false).asReadonly();
     this.pickingEnabled = deps.pickingEnabled;
     this.cameraControlsEnabled = deps.cameraControlsEnabled;
     this.camera = deps.camera;
@@ -272,7 +274,7 @@ export class WorldViewer {
       objectStateManager: this.objectStateManager,
       worldRendererService: deps.worldRendererService,
       environment: deps.environment,
-      showFps: signal(deps.options.showFps).asReadonly(),
+      showFps: this.showFps,
       runOutsideChangeDetection: deps.runOutsideChangeDetection,
       injector: this.injector,
     });

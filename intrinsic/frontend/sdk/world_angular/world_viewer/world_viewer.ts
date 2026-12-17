@@ -33,8 +33,6 @@ import {
   createDefaultCamera,
 } from '@intrinsic-ai/world/view';
 
-import {WORLD_VIEWER_OPTIONS} from './provide_world_viewer';
-
 /**
  * The `<world-viewer>` component: an Angular wrapper around a `WorldViewer`
  * from `@intrinsic-ai/world`, which renders a world in 3D.
@@ -83,6 +81,8 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
   readonly showGroundPlane = input<boolean>(true);
   readonly showGimbal = input<boolean>(true);
   readonly showFrames = input<boolean>(true);
+  /** Whether to show a frames-per-second counter over the view. */
+  readonly showFps = input<boolean>(false);
 
   /** Whether objects can be hovered and selected with the pointer. */
   readonly pickingEnabled = input<boolean>(true);
@@ -106,6 +106,7 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
     showGroundPlane: this.showGroundPlane,
     showGimbal: this.showGimbal,
     showFrames: this.showFrames,
+    showFps: this.showFps,
     pickingEnabled: this.pickingEnabled,
     cameraControlsEnabled: this.cameraControlsEnabled,
     camera: this.camera,
@@ -114,7 +115,6 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
     pickerManager: inject(PickerManager),
     assetDepot: inject(AssetDepot),
     worldRendererService: inject(WorldRendererService),
-    options: inject(WORLD_VIEWER_OPTIONS),
     // Render outside of Angular, so that it doesn't trigger change detection.
     runOutsideChangeDetection: (fn) => this.ngZone.runOutsideAngular(fn),
     injector: inject(Injector),
