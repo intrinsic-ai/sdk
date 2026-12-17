@@ -296,13 +296,5 @@ function createWebGLRenderer(
   // We have to manage our own clears.
   renderer.autoClear = false;
   renderer.setPixelRatio(window.devicePixelRatio);
-
-  // Handle WebGL context loss and restore events.
-  canvas.addEventListener('contextlost', (event: Event) => {
-    event.preventDefault();
-    setTimeout(() => {
-      renderer.forceContextRestore();
-    }, 3000);
-  });
   return renderer;
 }
