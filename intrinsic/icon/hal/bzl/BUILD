@@ -64,7 +64,6 @@ go_test(
     importpath = "intrinsic/icon/hal/bzl/hal_manifest_test",
     deps = [
         "//intrinsic/assets/services/proto:service_manifest_go_proto",
-        "//intrinsic/assets/services/proto:service_volume_go_proto",
         "//intrinsic/production:intrinsic",
         "//intrinsic/util:flag",
         "@com_github_golang_glog//:go_default_library",
