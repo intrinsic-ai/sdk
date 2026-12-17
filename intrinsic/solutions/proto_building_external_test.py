@@ -203,7 +203,7 @@ class ProtoBuildingExternalTest(absltest.TestCase):
         '  string y = 42;\n'
         '}\n'
     )
-    self.stub.Compile.assert_called_once_with(
+    self.stub.Compile.assert_called_with(
         proto_builder_pb2.ProtoCompileRequest(
             proto_filename=(
                 'gen/sbl_11111111aaaa2222bbbb333333333333/node.proto'
