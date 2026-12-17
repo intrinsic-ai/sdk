@@ -278,7 +278,7 @@ export class IntrTransformControls
   }
 
   onPointerDown(e: PointerEvent): PointerClaim {
-    if (!this.enabled) return PointerClaim.NONE;
+    if (!this.enabled || !this.parent) return PointerClaim.NONE;
     const handle = this.getHandleFromRaycast(e);
     if (!handle) return PointerClaim.NONE;
     this.prevMouseCoords.copy(this.getNdcFromInput(e));
@@ -308,7 +308,7 @@ export class IntrTransformControls
 
   /** Highlights the hovered handle, if any. Consumes hovers over handles. */
   onHover(e: PointerEvent): boolean {
-    if (!this.enabled) return false;
+    if (!this.enabled || !this.parent) return false;
     this.doHandleHover(e);
     return this.hoveringHandle !== undefined;
   }
@@ -458,8 +458,13 @@ export class IntrTransformControls
 
   private doCenterDrag(mouseCoords: three.Vector2, handle: Handle) {
     if (!this.parent) return;
-    const worldPos = this.getWorldPosition(new three.Vector3());
-    const worldQuat = this.getWorldQuaternion(new three.Quaternion());
+    const worldPos = new three.Vector3();
+    const parentWorldQuat = new three.Quaternion();
+    this.parent.matrixWorld.decompose(
+      worldPos,
+      parentWorldQuat,
+      new three.Vector3(),
+    );
     const normal = this.camera.getWorldDirection(new three.Vector3()).negate();
     const oldIntersection = this.getIntersection(this.prevMouseCoords, normal);
     const newIntersection = this.getIntersection(mouseCoords, normal);
@@ -469,7 +474,7 @@ export class IntrTransformControls
     this.emitChange(
       new three.Matrix4().compose(
         worldPos,
-        worldQuat,
+        parentWorldQuat,
         new three.Vector3(1, 1, 1),
       ),
     );
