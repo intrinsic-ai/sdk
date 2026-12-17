@@ -307,7 +307,7 @@ bazel_dep(name = "boost.filesystem", version = "1.93.0")  # used by coal
 bazel_dep(name = "boost.math", version = "1.93.0")
 bazel_dep(name = "boringssl", version = "0.20261105.0")
 bazel_dep(name = "cel-cpp", version = "0.14.0", repo_name = "com_google_cel_cpp")
-bazel_dep(name = "cel-spec", version = "0.25.3", repo_name = "com_google_cel_spec")
+bazel_dep(name = "cel-spec", version = "0.27.0", repo_name = "com_google_cel_spec")
 bazel_dep(name = "ceres-solver", version = "2.2.0", repo_name = "com_google_ceres_solver")
 bazel_dep(name = "cli11", version = "2.7.2")
 bazel_dep(name = "coacd", version = "1.0.13.bcr.1")
