@@ -113,3 +113,25 @@ cc_library(
         "@abseil-cpp//absl/strings",
     ],
 )
+
+cc_library(
+    name = "entity_editing",
+    srcs = ["entity_editing.cc"],
+    hdrs = ["entity_editing.h"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//intrinsic/math:pose3",
+        "//intrinsic/math:proto_conversion",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
+        "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/scene/proto/v1:scene_object_updates_cc_proto",
+        "//intrinsic/scene/scene_object:scene_object_view",
+        "//intrinsic/scene/util:scene_object_updates",
+        "//intrinsic/scene/validate:scene_object_validation",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+)

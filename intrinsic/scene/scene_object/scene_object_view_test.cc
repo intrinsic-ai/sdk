@@ -21,6 +21,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <random>
 #include <string>
 #include <type_traits>
@@ -39,6 +40,7 @@
 #include "intrinsic/math/pose3.h"
 #include "intrinsic/scene/proto/v1/entity.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
+#include "intrinsic/scene/testing/scene_object_builder.h"
 #include "intrinsic/util/proto/parse_text_proto.h"
 #include "intrinsic/world/proto/kinematics_component.pb.h"
 #include "protobuf-matchers/protocol-buffer-matchers.h"
@@ -525,6 +527,156 @@ TEST(SceneObjectViewTest, ReturnsPoseInParent) {
   EXPECT_THAT(view.GetPoseInParent("missing"),
               StatusIs(absl::StatusCode::kNotFound));
 }
+
+constexpr double kInvSqrt2 = std::numbers::sqrt2 / 2.0;
+
+// Returns a multi-branch scene object with fixed and revolute joints and a
+// root entity carrying a non-identity `parent_t_this` (which is ignored) for
+// testing `GetRelativePose`.
+//
+// base (root)
+// |-- arm_joint (fixed, +90 deg Z at (1, 0, 0))
+// |   `-- arm_link (at (1, 0, 0))
+// |       |-- elbow_joint (revolute Z = +90 deg, inboard (0.5, 0, 0),
+// |       |                outboard (0.5, 0, 0))
+// |       |   `-- forearm_link (at (0, 0, 1))
+// |       `-- shoulder_frame (at (0, 2, 0))
+// `-- side_frame (180 deg Z at (0, 0, 3))
+SceneObject MakeRelativePoseSceneObject() {
+  const eigenmath::Quaterniond rotate_z_90(kInvSqrt2, 0, 0, kInvSqrt2);
+  const eigenmath::Quaterniond rotate_z_180(0, 0, 0, 1);
+
+  Entity root_base;
+  root_base.set_name("base");
+  root_base.mutable_parent_t_this()->mutable_position()->set_x(9);
+  root_base.mutable_parent_t_this()->mutable_orientation()->set_w(1);
+  root_base.mutable_link();
+
+  Entity elbow_joint;
+  elbow_joint.set_name("elbow_joint");
+  elbow_joint.set_parent_name("arm_link");
+  *elbow_joint.mutable_joint() =
+      JointBuilder::Revolute(eigenmath::Vector3d::UnitZ())
+          .WithParentTInboard(Pose3d(eigenmath::Vector3d(0.5, 0, 0)))
+          .WithOutboardTChild(Pose3d(eigenmath::Vector3d(0.5, 0, 0)))
+          .Build();
+  elbow_joint.mutable_joint()->mutable_kinematics_component()->set_raw_value(
+      M_PI_2);
+
+  return SceneObjectBuilder("relative_poses")
+      .AddEntity(std::move(root_base))
+      .AddJoint("arm_joint", "base", JointBuilder::Fixed().Build(),
+                Pose3d(rotate_z_90, eigenmath::Vector3d(1, 0, 0)))
+      .AddLink("arm_link", "arm_joint", {},
+               Pose3d(eigenmath::Vector3d(1, 0, 0)))
+      .AddEntity(std::move(elbow_joint))
+      .AddLink("forearm_link", "elbow_joint", {},
+               Pose3d(eigenmath::Vector3d(0, 0, 1)))
+      .AddFrame("shoulder_frame", "arm_link",
+                Pose3d(eigenmath::Vector3d(0, 2, 0)))
+      .AddFrame("side_frame", "base",
+                Pose3d(rotate_z_180, eigenmath::Vector3d(0, 0, 3)))
+      .Build();
+}
+
+struct RelativePoseCase {
+  std::string name;
+  std::string target_entity;
+  std::string source_entity;
+  Pose3d expected_target_t_source;
+};
+
+// GetRelativePose returns `target_t_source` across self, parent/child,
+// root/descendant, equal-depth sibling, and unequal-depth non-root-LCA pairs,
+// resolving movable joints along the path and ignoring the root's
+// `parent_t_this`.
+class SceneObjectViewRelativePoseTest
+    : public ::testing::TestWithParam<RelativePoseCase> {};
+
+TEST_P(SceneObjectViewRelativePoseTest, ReturnsRelativePoseBetweenEntities) {
+  const RelativePoseCase& test_case = GetParam();
+  ASSERT_OK_AND_ASSIGN(const SceneObjectView view,
+                       SceneObjectView::Create(MakeRelativePoseSceneObject()));
+
+  EXPECT_THAT(
+      view.GetRelativePose(test_case.target_entity, test_case.source_entity),
+      IsOkAndHolds(IsApprox(test_case.expected_target_t_source)));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    RelativePosePairs, SceneObjectViewRelativePoseTest,
+    ::testing::Values(
+        RelativePoseCase{"SameRootEntity", "base", "base", Pose3d::Identity()},
+        RelativePoseCase{"SameNonRootEntity", "arm_link", "arm_link",
+                         Pose3d::Identity()},
+        RelativePoseCase{"ParentToDirectChild", "arm_joint", "arm_link",
+                         Pose3d(eigenmath::Vector3d(1, 0, 0))},
+        RelativePoseCase{"DirectChildToParent", "arm_link", "arm_joint",
+                         Pose3d(eigenmath::Vector3d(-1, 0, 0))},
+        RelativePoseCase{"RootToDescendantThroughMovableJoint", "base",
+                         "forearm_link",
+                         Pose3d(eigenmath::Quaterniond(0, 0, 0, 1),
+                                eigenmath::Vector3d(0.5, 1.5, 1))},
+        RelativePoseCase{"DescendantToRootThroughMovableJoint", "forearm_link",
+                         "base",
+                         Pose3d(eigenmath::Quaterniond(0, 0, 0, 1),
+                                eigenmath::Vector3d(0.5, 1.5, -1))},
+        RelativePoseCase{
+            "NonRootLcaTargetShallower", "shoulder_frame", "forearm_link",
+            Pose3d(eigenmath::Quaterniond(kInvSqrt2, 0, 0, kInvSqrt2),
+                   eigenmath::Vector3d(0.5, -1.5, 1))},
+        RelativePoseCase{
+            "NonRootLcaTargetDeeper", "forearm_link", "shoulder_frame",
+            Pose3d(eigenmath::Quaterniond(kInvSqrt2, 0, 0, -kInvSqrt2),
+                   eigenmath::Vector3d(1.5, 0.5, -1))},
+        RelativePoseCase{
+            "EqualDepthDifferentBranches", "arm_joint", "side_frame",
+            Pose3d(eigenmath::Quaterniond(kInvSqrt2, 0, 0, kInvSqrt2),
+                   eigenmath::Vector3d(0, 1, 3))}),
+    [](const ::testing::TestParamInfo<RelativePoseCase>& info) {
+      return info.param.name;
+    });
+
+struct MissingRelativePoseEntityCase {
+  std::string name;
+  std::string target_entity;
+  std::string source_entity;
+  std::string expected_message_substring;
+};
+
+// GetRelativePose returns NOT_FOUND naming the missing entity when either
+// target or source does not exist in the scene object.
+class SceneObjectViewRelativePoseMissingEntityTest
+    : public ::testing::TestWithParam<MissingRelativePoseEntityCase> {};
+
+TEST_P(SceneObjectViewRelativePoseMissingEntityTest,
+       ReturnsNotFoundWhenEntityDoesNotExist) {
+  const MissingRelativePoseEntityCase& test_case = GetParam();
+  ASSERT_OK_AND_ASSIGN(const SceneObjectView view,
+                       SceneObjectView::Create(MakeRelativePoseSceneObject()));
+
+  EXPECT_THAT(
+      view.GetRelativePose(test_case.target_entity, test_case.source_entity),
+      StatusIs(absl::StatusCode::kNotFound,
+               HasSubstr(test_case.expected_message_substring)));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    MissingRelativePoseEntities, SceneObjectViewRelativePoseMissingEntityTest,
+    ::testing::Values(
+        MissingRelativePoseEntityCase{"MissingTargetEntity", "missing", "base",
+                                      "Entity 'missing'"},
+        MissingRelativePoseEntityCase{"MissingSourceEntity", "base", "missing",
+                                      "Entity 'missing'"},
+        MissingRelativePoseEntityCase{"BothMissingIdentical", "missing",
+                                      "missing", "Entity 'missing'"},
+        MissingRelativePoseEntityCase{"EmptyTargetEntity", "", "base",
+                                      "Entity ''"},
+        MissingRelativePoseEntityCase{"EmptySourceEntity", "base", "",
+                                      "Entity ''"}),
+    [](const ::testing::TestParamInfo<MissingRelativePoseEntityCase>& info) {
+      return info.param.name;
+    });
 
 // A revolute or prismatic joint that has `raw_value` set and no
 // `parent_t_this` is posed by parent_t_inboard * motion(raw_value) *

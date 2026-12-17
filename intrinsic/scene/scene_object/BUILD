@@ -51,6 +51,7 @@ cc_test(
         "//intrinsic/math:pose3",
         "//intrinsic/scene/proto/v1:entity_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
+        "//intrinsic/scene/testing:scene_object_builder",
         "//intrinsic/util/proto:parse_text_proto",
         "//intrinsic/world/proto:kinematics_component_cc_proto",
         "@abseil-cpp//absl/container:flat_hash_map",
