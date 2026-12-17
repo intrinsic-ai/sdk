@@ -258,6 +258,53 @@ class CodeExecutionTest(absltest.TestCase):
     )
     preserve_this_pb2.CustomMessage(my_string="test")
 
+  def test_import_from_file_descriptor_set_enables_import_statements(self):
+    file_descriptor_set = text_format.Parse(
+        """
+        file {
+          name: "intrinsic/my_folder/my_subfolder/my_dependency.proto"
+          package: "my_protos"
+          message_type {
+            name: "MyDependency"
+          }
+          syntax: "proto3"
+        }
+        file {
+          name: "my_main.proto"
+          package: "my_protos"
+          dependency: "intrinsic/my_folder/my_subfolder/my_dependency.proto"
+          syntax: "proto3"
+        }""",
+        descriptor_pb2.FileDescriptorSet(),
+    )
+
+    code_execution.import_from_file_descriptor_set(
+        "my_main_pb2", file_descriptor_set
+    )
+
+    # "intrinsic" is an existing, regular package, "intrinsic.my_folder" and
+    # "intrinsic.my_folder.my_subfolder" are not and placeholder packages need to
+    # be created for them.
+
+    # pytype: disable=import-error
+    # pylint: disable=g-import-not-at-top,import-outside-toplevel
+    from intrinsic.my_folder.my_subfolder import my_dependency_pb2
+    import intrinsic.my_folder.my_subfolder.my_dependency_pb2
+    from intrinsic.my_folder.my_subfolder.my_dependency_pb2 import MyDependency
+    import intrinsic.my_folder.my_subfolder.my_dependency_pb2 as alias_pb2
+
+    # pylint: enable=g-import-not-at-top,import-outside-toplevel
+    # pytype: enable=import-error
+
+    self.assertIs(alias_pb2, my_dependency_pb2)
+    self.assertIs(
+        intrinsic.my_folder.my_subfolder.my_dependency_pb2, my_dependency_pb2
+    )
+    self.assertIs(MyDependency, my_dependency_pb2.MyDependency)
+    self.assertEqual(
+        MyDependency.DESCRIPTOR.full_name, "my_protos.MyDependency"
+    )
+
   def test_import_from_file_descriptor_set_fails_for_invalid_input(self):
     file_descriptor_set = descriptor_pb2.FileDescriptorSet()
 

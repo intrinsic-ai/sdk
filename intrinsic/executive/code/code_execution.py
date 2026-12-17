@@ -14,7 +14,8 @@
 
 """Utilities for executing code from the code execution service."""
 
-import importlib
+from importlib import machinery
+import importlib.util
 import logging
 import sys
 import types
@@ -297,6 +298,44 @@ def _get_file_descriptor_proto_from_set(
   )
 
 
+def _import_or_create_package(package_name: str) -> types.ModuleType:
+  parent_name, _, child_name = package_name.rpartition(".")
+  parent_package = (
+      _import_or_create_package(parent_name) if parent_name else None
+  )
+
+  try:
+    return importlib.import_module(package_name)
+  except ModuleNotFoundError as e:
+    # An error for a name other than "package_name" means that an existing
+    # package failed to import (e.g., "package_name" [transitively] imports a
+    # missing module).
+    if e.name != package_name:
+      raise
+
+  # Empty placeholder package from which no other modules can be imported.
+  package = importlib.util.module_from_spec(
+      machinery.ModuleSpec(package_name, loader=None, is_package=True)
+  )
+  if parent_package is not None:
+    setattr(parent_package, child_name, package)
+  sys.modules[package_name] = package
+  return package
+
+
+def _add_to_sys_modules(module: types.ModuleType) -> None:
+  """Adds the given module and its parent packages to the sys.modules cache.
+
+  Like a regular import, this also ensures that parents are present in the cache
+  and sets the module as an attribute of its parent package.
+  """
+  parent_name, _, child_name = module.__name__.rpartition(".")
+  if parent_name:
+    parent_package = _import_or_create_package(parent_name)
+    setattr(parent_package, child_name, module)
+  sys.modules[module.__name__] = module
+
+
 def _import_from_compatible_file_descriptor_set(
     module_name: str,
     compat_file_descriptor_set: descriptor_pb2.FileDescriptorSet,
@@ -348,18 +387,18 @@ def _import_from_compatible_file_descriptor_set(
   )
 
   # Generate message classes etc. (just like in a generated "*_pb2.py" file).
-  module = types.ModuleType(name=module_name)
+  module = importlib.util.module_from_spec(
+      machinery.ModuleSpec(
+          module_name, loader=None, origin=file_descriptor_proto.name
+      )
+  )
   setattr(module, "DESCRIPTOR", file_descriptor)
   builder.BuildMessageAndEnumDescriptors(file_descriptor, module.__dict__)
   builder.BuildTopDescriptorsAndMessages(
       file_descriptor, module.__name__, module.__dict__
   )
 
-  # Add the module to the sys.modules cache. Technically, we would also need to
-  # load and add all parent modules here (e.g., "import foo.bar" loads "foo" and
-  # then "foo.bar"). But we avoid this additional complexity as long as we don't
-  # strictly need it.
-  sys.modules[module.__name__] = module
+  _add_to_sys_modules(module)
 
   return module
 
