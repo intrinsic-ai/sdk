@@ -91,7 +91,6 @@ cc_library(
     name = "get_footprint_context",
     hdrs = ["get_footprint_context.h"],
     deps = [
-        "//intrinsic/motion_planning:motion_planner_client",
         "//intrinsic/skills/proto:footprint_cc_proto",
         "//intrinsic/world/objects:frame",
         "//intrinsic/world/objects:kinematic_object",
@@ -123,7 +122,6 @@ cc_library(
         ":skill_canceller",
         ":skill_logging_context",
         "//intrinsic/logging/proto:context_cc_proto",
-        "//intrinsic/motion_planning:motion_planner_client",
         "//intrinsic/skills/internal:skill_registry_client_interface",
         "//intrinsic/skills/proto:skill_service_cc_proto",
         "//intrinsic/world/objects:object_world_client",
@@ -153,7 +151,6 @@ cc_library(
         ":skill_canceller",
         ":skill_logging_context",
         "//intrinsic/logging/proto:context_cc_proto",
-        "//intrinsic/motion_planning:motion_planner_client",
         "//intrinsic/world/objects:frame",
         "//intrinsic/world/objects:kinematic_object",
         "//intrinsic/world/objects:object_world_client",

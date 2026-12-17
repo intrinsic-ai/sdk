@@ -31,8 +31,6 @@ from intrinsic.assets import id_utils
 # isort: on
 from intrinsic.icon.release import file_helpers
 from intrinsic.logging.proto import context_pb2
-from intrinsic.motion_planning import motion_planner_client
-from intrinsic.motion_planning.proto.v1 import motion_planner_service_pb2_grpc
 from intrinsic.resources.proto import resource_handle_pb2
 from intrinsic.skills.internal import execute_context_impl
 from intrinsic.skills.internal import get_footprint_context_impl
@@ -131,7 +129,6 @@ def make_test_execute_request(
 def make_test_execute_context(
     canceller: Optional[skill_canceller.SkillCanceller] = None,
     logging_context: Optional[skill_logging_context.SkillLoggingContext] = None,
-    motion_planner: Optional[motion_planner_client.MotionPlannerClient] = None,
     object_world: Optional[object_world_client.ObjectWorldClient] = None,
     resource_handles: Optional[
         dict[str, resource_handle_pb2.ResourceHandle]
@@ -156,14 +153,6 @@ def make_test_execute_context(
         skill_id="mock.package.mock_execute_name",
     )
 
-  if motion_planner is None:
-    motion_planner = motion_planner_client.MotionPlannerClient(
-        world_id=_TEST_WORLD_ID,
-        stub=cast(
-            motion_planner_service_pb2_grpc.MotionPlannerServiceStub,
-            mock.MagicMock(),
-        ),
-    )
   if object_world is None:
     object_world = object_world_client.ObjectWorldClient(
         world_id=_TEST_WORLD_ID,
@@ -178,7 +167,6 @@ def make_test_execute_context(
   return execute_context_impl.ExecuteContextImpl(
       canceller=canceller,
       logging_context=logging_context,
-      motion_planner=motion_planner,
       object_world=object_world,
       resource_handles=resource_handles,
       context_id=context_id,
@@ -207,7 +195,6 @@ def make_test_preview_request(
 def make_test_preview_context(
     canceller: Optional[skill_canceller.SkillCanceller] = None,
     logging_context: Optional[skill_logging_context.SkillLoggingContext] = None,
-    motion_planner: Optional[motion_planner_client.MotionPlannerClient] = None,
     object_world: Optional[object_world_client.ObjectWorldClient] = None,
     resource_handles: Optional[
         dict[str, resource_handle_pb2.ResourceHandle]
@@ -231,14 +218,6 @@ def make_test_preview_context(
         data_logger_context=context_pb2.Context(),
         skill_id="mock.package.mock_preview_name",
     )
-  if motion_planner is None:
-    motion_planner = motion_planner_client.MotionPlannerClient(
-        world_id=_TEST_WORLD_ID,
-        stub=cast(
-            motion_planner_service_pb2_grpc.MotionPlannerServiceStub,
-            mock.MagicMock(),
-        ),
-    )
   if object_world is None:
     object_world = object_world_client.ObjectWorldClient(
         world_id=_TEST_WORLD_ID,
@@ -253,7 +232,6 @@ def make_test_preview_context(
   return preview_context_impl.PreviewContextImpl(
       canceller=canceller,
       logging_context=logging_context,
-      motion_planner=motion_planner,
       object_world=object_world,
       resource_handles=resource_handles,
       context_id=context_id,
@@ -280,7 +258,6 @@ def make_test_get_footprint_request(
 
 
 def make_test_get_footprint_context(
-    motion_planner: Optional[motion_planner_client.MotionPlannerClient] = None,
     object_world: Optional[object_world_client.ObjectWorldClient] = None,
     resource_handles: Optional[
         dict[str, resource_handle_pb2.ResourceHandle]
@@ -297,14 +274,6 @@ def make_test_get_footprint_context(
   """
   if context_id is None:
     context_id = str(uuid.uuid4())
-  if motion_planner is None:
-    motion_planner = motion_planner_client.MotionPlannerClient(
-        world_id=_TEST_WORLD_ID,
-        stub=cast(
-            motion_planner_service_pb2_grpc.MotionPlannerServiceStub,
-            mock.MagicMock(),
-        ),
-    )
   if object_world is None:
     object_world = object_world_client.ObjectWorldClient(
         world_id=_TEST_WORLD_ID,
@@ -317,7 +286,6 @@ def make_test_get_footprint_context(
     resource_handles = {}
 
   return get_footprint_context_impl.GetFootprintContextImpl(
-      motion_planner=motion_planner,
       object_world=object_world,
       resource_handles=resource_handles,
       context_id=context_id,

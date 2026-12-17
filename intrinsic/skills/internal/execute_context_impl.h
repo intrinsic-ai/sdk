@@ -23,7 +23,6 @@
 #include "absl/status/statusor.h"
 #include "grpcpp/channel.h"
 #include "intrinsic/logging/proto/context.pb.h"
-#include "intrinsic/motion_planning/motion_planner_client.h"
 #include "intrinsic/skills/cc/equipment_pack.h"
 #include "intrinsic/skills/cc/skill_canceller.h"
 #include "intrinsic/skills/cc/skill_interface.h"
@@ -39,14 +38,12 @@ class ExecuteContextImpl : public ExecuteContext {
   ExecuteContextImpl(std::shared_ptr<SkillCanceller> canceller,
                      EquipmentPack equipment,
                      SkillLoggingContext logging_context,
-                     motion_planning::MotionPlannerClient motion_planner,
                      world::ObjectWorldClient object_world,
                      std::shared_ptr<grpc::Channel> world_service_channel,
                      std::string context_id)
       : canceller_(canceller),
         equipment_(std::move(equipment)),
         logging_context_(logging_context),
-        motion_planner_(std::move(motion_planner)),
         object_world_(std::move(object_world)),
         world_service_channel_(std::move(world_service_channel)),
         context_id_(std::move(context_id)) {}
@@ -61,10 +58,6 @@ class ExecuteContextImpl : public ExecuteContext {
     return logging_context_;
   }
 
-  motion_planning::MotionPlannerClient& motion_planner() override {
-    return motion_planner_;
-  }
-
   world::ObjectWorldClient& object_world() override { return object_world_; }
 
   absl::StatusOr<std::shared_ptr<grpc::Channel>> GetWorldChannel()
@@ -76,7 +69,6 @@ class ExecuteContextImpl : public ExecuteContext {
   std::shared_ptr<SkillCanceller> canceller_;
   EquipmentPack equipment_;
   SkillLoggingContext logging_context_;
-  motion_planning::MotionPlannerClient motion_planner_;
   world::ObjectWorldClient object_world_;
 
   std::shared_ptr<grpc::Channel> world_service_channel_;

@@ -20,7 +20,6 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "intrinsic/logging/proto/context.pb.h"
-#include "intrinsic/motion_planning/motion_planner_client.h"
 #include "intrinsic/skills/cc/equipment_pack.h"
 #include "intrinsic/skills/cc/skill_canceller.h"
 #include "intrinsic/skills/cc/skill_interface.h"
@@ -38,14 +37,12 @@ class ExecuteContextView : public ExecuteContext {
  public:
   ExecuteContextView(SkillCanceller& canceller, const EquipmentPack& equipment,
                      const SkillLoggingContext& logging_context,
-                     motion_planning::MotionPlannerClient& motion_planner,
                      world::ObjectWorldClient& object_world
                      ,
                      std::string context_id)
       : canceller_(canceller),
         equipment_(equipment),
         logging_context_(logging_context),
-        motion_planner_(motion_planner),
         object_world_(object_world)
         ,
         context_id_(std::move(context_id)) {}
@@ -60,17 +57,12 @@ class ExecuteContextView : public ExecuteContext {
     return logging_context_;
   }
 
-  motion_planning::MotionPlannerClient& motion_planner() override {
-    return motion_planner_;
-  }
-
   world::ObjectWorldClient& object_world() override { return object_world_; }
 
  private:
   SkillCanceller& canceller_;
   const EquipmentPack& equipment_;
   const SkillLoggingContext& logging_context_;
-  motion_planning::MotionPlannerClient& motion_planner_;
   world::ObjectWorldClient& object_world_;
   std::string context_id_;
 };

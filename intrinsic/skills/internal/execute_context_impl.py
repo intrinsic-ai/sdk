@@ -18,7 +18,6 @@ from collections.abc import Mapping
 
 # isort: off
 # isort: on
-from intrinsic.motion_planning import motion_planner_client
 from intrinsic.resources.proto import resource_handle_pb2
 from intrinsic.skills.python import execute_context
 from intrinsic.skills.python import skill_canceller
@@ -35,7 +34,6 @@ class ExecuteContextImpl(execute_context.ExecuteContext):
       Skill for a single activation of a Skill node in a Process (including any
       preparation, planning, or execution calls).
     logging_context: The logging context of the execution.
-    motion_planner: A client for the motion planning service.
     object_world: A client for interacting with the object world.
     resource_handles: A map of resource names to handles.
   """
@@ -53,10 +51,6 @@ class ExecuteContextImpl(execute_context.ExecuteContext):
     return self._logging_context
 
   @property
-  def motion_planner(self) -> motion_planner_client.MotionPlannerClient:
-    return self._motion_planner
-
-  @property
   def object_world(self) -> object_world_client.ObjectWorldClient:
     return self._object_world
 
@@ -70,14 +64,12 @@ class ExecuteContextImpl(execute_context.ExecuteContext):
       self,
       canceller: skill_canceller.SkillCanceller,
       logging_context: skill_logging_context.SkillLoggingContext,
-      motion_planner: motion_planner_client.MotionPlannerClient,
       object_world: object_world_client.ObjectWorldClient,
       resource_handles: dict[str, resource_handle_pb2.ResourceHandle],
       context_id: str,
   ):
     self._canceller = canceller
     self._logging_context = logging_context
-    self._motion_planner = motion_planner
     self._object_world = object_world
     self._resource_handles = resource_handles
     self._context_id = context_id

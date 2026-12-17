@@ -38,7 +38,6 @@
 #include "grpcpp/channel.h"
 #include "grpcpp/server_context.h"
 #include "grpcpp/support/status.h"
-#include "intrinsic/motion_planning/proto/v1/motion_planner_service.grpc.pb.h"
 #include "intrinsic/skills/cc/skill_canceller.h"
 #include "intrinsic/skills/cc/skill_interface.h"
 #include "intrinsic/skills/internal/runtime_data.h"
@@ -267,17 +266,13 @@ class RequestWatcher {
 class SkillProjectorServiceImpl
     : public intrinsic_proto::skills::Projector::Service {
   using ObjectWorldService = ::intrinsic_proto::world::ObjectWorldService;
-  using MotionPlannerService =
-      ::intrinsic_proto::motion_planning::v1::MotionPlannerService;
 
  public:
   // All of the given references will be kept for the lifetime of the created
   // instance.
   explicit SkillProjectorServiceImpl(
       SkillRepository& skill_repository,
-      std::shared_ptr<ObjectWorldService::StubInterface> object_world_service,
-      std::shared_ptr<MotionPlannerService::StubInterface>
-          motion_planner_service);
+      std::shared_ptr<ObjectWorldService::StubInterface> object_world_service);
 
   grpc::Status GetFootprint(
       grpc::ServerContext* context,
@@ -289,7 +284,6 @@ class SkillProjectorServiceImpl
       const intrinsic_proto::skills::GetFootprintRequest& request);
 
   std::shared_ptr<ObjectWorldService::StubInterface> object_world_service_;
-  std::shared_ptr<MotionPlannerService::StubInterface> motion_planner_service_;
   SkillRepository& skill_repository_;
   absl::Mutex message_mutex_;
   google::protobuf::MessageFactory* message_factory_
@@ -301,8 +295,6 @@ class SkillProjectorServiceImpl
 class SkillExecutorServiceImpl
     : public intrinsic_proto::skills::Executor::Service {
   using ObjectWorldService = ::intrinsic_proto::world::ObjectWorldService;
-  using MotionPlannerService =
-      ::intrinsic_proto::motion_planning::v1::MotionPlannerService;
 
  public:
   // All of the given references will be kept for the lifetime of the created
@@ -314,8 +306,6 @@ class SkillExecutorServiceImpl
       SkillRepository& skill_repository,
       std::shared_ptr<grpc::Channel> world_service_channel,
       std::shared_ptr<ObjectWorldService::StubInterface> object_world_service,
-      std::shared_ptr<MotionPlannerService::StubInterface>
-          motion_planner_service,
       RequestWatcher* request_watcher = nullptr);
 
   ~SkillExecutorServiceImpl() override;
@@ -357,7 +347,6 @@ class SkillExecutorServiceImpl
   SkillRepository& skill_repository_;
   std::shared_ptr<grpc::Channel> world_service_channel_;
   std::shared_ptr<ObjectWorldService::StubInterface> object_world_service_;
-  std::shared_ptr<MotionPlannerService::StubInterface> motion_planner_service_;
 
   RequestWatcher* request_watcher_;
 

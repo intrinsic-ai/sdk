@@ -40,8 +40,6 @@
 #include "grpcpp/support/status.h"
 #include "intrinsic/assets/id_utils.h"
 #include "intrinsic/logging/proto/context.pb.h"
-#include "intrinsic/motion_planning/motion_planner_client.h"
-#include "intrinsic/motion_planning/proto/v1/motion_planner_service.grpc.pb.h"
 #include "intrinsic/skills/cc/equipment_pack.h"
 #include "intrinsic/skills/cc/skill_interface.h"
 #include "intrinsic/skills/cc/skill_logging_context.h"
@@ -354,10 +352,8 @@ absl::Status SkillOperations::Clear(bool wait_for_operations) {
 
 SkillProjectorServiceImpl::SkillProjectorServiceImpl(
     SkillRepository& skill_repository,
-    std::shared_ptr<ObjectWorldService::StubInterface> object_world_service,
-    std::shared_ptr<MotionPlannerService::StubInterface> motion_planner_service)
+    std::shared_ptr<ObjectWorldService::StubInterface> object_world_service)
     : object_world_service_(std::move(object_world_service)),
-      motion_planner_service_(std::move(motion_planner_service)),
       skill_repository_(skill_repository),
       message_factory_(google::protobuf::MessageFactory::generated_factory()) {}
 
@@ -400,9 +396,6 @@ grpc::Status SkillProjectorServiceImpl::GetFootprint(
 
   GetFootprintContextImpl footprint_context(
       std::move(equipment),
-      /*motion_planner=*/
-      motion_planning::MotionPlannerClient(request->world_id(),
-                                           motion_planner_service_),
       /*object_world=*/
       world::ObjectWorldClient(request->world_id(), object_world_service_)
       ,
@@ -450,12 +443,10 @@ SkillExecutorServiceImpl::SkillExecutorServiceImpl(
     SkillRepository& skill_repository,
     std::shared_ptr<grpc::Channel> world_service_channel,
     std::shared_ptr<ObjectWorldService::StubInterface> object_world_service,
-    std::shared_ptr<MotionPlannerService::StubInterface> motion_planner_service,
     RequestWatcher* request_watcher)
     : skill_repository_(skill_repository),
       world_service_channel_(std::move(world_service_channel)),
       object_world_service_(std::move(object_world_service)),
-      motion_planner_service_(std::move(motion_planner_service)),
       request_watcher_(request_watcher),
       message_factory_(google::protobuf::MessageFactory::generated_factory()) {}
 
@@ -505,9 +496,6 @@ grpc::Status SkillExecutorServiceImpl::StartExecute(
   auto skill_context = std::make_unique<ExecuteContextImpl>(
       /*canceller=*/operation->canceller(), std::move(equipment),
       /*logging_context=*/logging_context,
-      /*motion_planner=*/
-      motion_planning::MotionPlannerClient(request->world_id(),
-                                           motion_planner_service_),
       /*object_world=*/
       world::ObjectWorldClient(request->world_id(), object_world_service_),
       world_service_channel_, context_id);
@@ -588,9 +576,6 @@ grpc::Status SkillExecutorServiceImpl::StartPreview(
       /*canceller=*/operation->canceller(),
       /*equipment=*/std::move(equipment),
       /*logging_context=*/logging_context,
-      /*motion_planner=*/
-      motion_planning::MotionPlannerClient(request->world_id(),
-                                           motion_planner_service_),
       /*object_world=*/
       world::ObjectWorldClient(request->world_id(), object_world_service_)
 

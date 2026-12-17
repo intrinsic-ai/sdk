@@ -29,9 +29,6 @@
 #include "internal/testing.h"
 #include "intrinsic/assets/id_utils.h"
 #include "intrinsic/logging/proto/context.pb.h"
-#include "intrinsic/motion_planning/motion_planner_client.h"
-#include "intrinsic/motion_planning/proto/v1/motion_planner_service.pb.h"
-#include "intrinsic/motion_planning/proto/v1/motion_planner_service_mock.grpc.pb.h"
 #include "intrinsic/skills/cc/equipment_pack.h"
 #include "intrinsic/skills/cc/skill_canceller.h"
 #include "intrinsic/skills/cc/skill_interface.h"
@@ -135,7 +132,6 @@ TEST(PreviewSkillTest, WrongResultTypeReturnsError) {
                        HasSubstr("Skill returned result of type")));
 }
 
-using intrinsic_proto::motion_planning::v1::MockMotionPlannerServiceStub;
 using intrinsic_proto::world::MockObjectWorldServiceStub;
 
 TEST(SkillTestFactory, MakeExecuteContextProvideAlmostEverything) {
@@ -146,8 +142,6 @@ TEST(SkillTestFactory, MakeExecuteContextProvideAlmostEverything) {
   auto logging_context = SkillLoggingContext{
       .skill_id = "bar",
   };
-  auto motion_planner_service =
-      std::make_shared<MockMotionPlannerServiceStub>();
   auto object_world_service = std::make_shared<MockObjectWorldServiceStub>();
 
   auto skill_test_factory = SkillTestFactory();
@@ -156,16 +150,12 @@ TEST(SkillTestFactory, MakeExecuteContextProvideAlmostEverything) {
       .canceller = canceller.get(),
       .equipment_pack = equipment_pack,
       .logging_context = logging_context,
-      .motion_planner_service = motion_planner_service,
       .object_world_service = object_world_service,
   });
 
   EXPECT_EQ(&context->canceller(), canceller.get());
   EXPECT_TRUE(equipment_pack.GetHandle("foo").ok());
   EXPECT_EQ(context->logging_context().skill_id, "bar");
-  EXPECT_CALL(*motion_planner_service, ClearCache(_, _, _))
-      .WillOnce(Return(grpc::Status::OK));
-  EXPECT_TRUE(context->motion_planner().ClearCache().ok());
   EXPECT_CALL(*object_world_service, ListObjects(_, _, _))
       .WillOnce(Return(grpc::Status::OK));
   EXPECT_TRUE(context->object_world().ListObjects().ok());
@@ -185,8 +175,6 @@ TEST(SkillTestFactory, MakePreviewContextProvideAlmostEverything) {
   auto logging_context = SkillLoggingContext{
       .skill_id = "bar",
   };
-  auto motion_planner_service =
-      std::make_shared<MockMotionPlannerServiceStub>();
   auto object_world_service = std::make_shared<MockObjectWorldServiceStub>();
 
   auto skill_test_factory = SkillTestFactory();
@@ -195,16 +183,12 @@ TEST(SkillTestFactory, MakePreviewContextProvideAlmostEverything) {
       .canceller = canceller.get(),
       .equipment_pack = equipment_pack,
       .logging_context = logging_context,
-      .motion_planner_service = motion_planner_service,
       .object_world_service = object_world_service,
   });
 
   EXPECT_EQ(&context->canceller(), canceller.get());
   EXPECT_TRUE(equipment_pack.GetHandle("foo").ok());
   EXPECT_EQ(context->logging_context().skill_id, "bar");
-  EXPECT_CALL(*motion_planner_service, ClearCache(_, _, _))
-      .WillOnce(Return(grpc::Status::OK));
-  EXPECT_TRUE(context->motion_planner().ClearCache().ok());
   EXPECT_CALL(*object_world_service, ListObjects(_, _, _))
       .WillOnce(Return(grpc::Status::OK));
   EXPECT_TRUE(context->object_world().ListObjects().ok());
@@ -218,22 +202,16 @@ TEST(SkillTestFactory, MakeGetFootprintContextProvideAlmostEverything) {
   auto logging_context = SkillLoggingContext{
       .skill_id = "bar",
   };
-  auto motion_planner_service =
-      std::make_shared<MockMotionPlannerServiceStub>();
   auto object_world_service = std::make_shared<MockObjectWorldServiceStub>();
 
   auto skill_test_factory = SkillTestFactory();
 
   auto context = skill_test_factory.MakeGetFootprintContext({
       .equipment_pack = equipment_pack,
-      .motion_planner_service = motion_planner_service,
       .object_world_service = object_world_service,
   });
 
   EXPECT_TRUE(equipment_pack.GetHandle("foo").ok());
-  EXPECT_CALL(*motion_planner_service, ClearCache(_, _, _))
-      .WillOnce(Return(grpc::Status::OK));
-  EXPECT_TRUE(context->motion_planner().ClearCache().ok());
   EXPECT_CALL(*object_world_service, ListObjects(_, _, _))
       .WillOnce(Return(grpc::Status::OK));
   EXPECT_TRUE(context->object_world().ListObjects().ok());

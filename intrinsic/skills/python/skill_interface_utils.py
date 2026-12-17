@@ -77,7 +77,6 @@ def preview_to_execute_context(
   return execute_context_impl.ExecuteContextImpl(
       canceller=context.canceller,
       logging_context=context.logging_context,
-      motion_planner=context.motion_planner,
       object_world=context.object_world,
       resource_handles=resource_handles,
       context_id=context.context_id,

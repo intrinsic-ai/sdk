@@ -50,7 +50,6 @@ py_library(
     srcs = ["get_footprint_context.py"],
     deps = [
         "//intrinsic/geometry/proto:geometry_service_py_pb2_grpc",
-        "//intrinsic/motion_planning:motion_planner_client_py",
         "//intrinsic/world/python:object_world_client",
         "//intrinsic/world/python:object_world_ids",
         "//intrinsic/world/python:object_world_resources",
@@ -78,7 +77,6 @@ py_library(
         ":skill_canceller",
         ":skill_logging_context",
         "//intrinsic/geometry/proto:geometry_service_py_pb2_grpc",
-        "//intrinsic/motion_planning:motion_planner_client_py",
         "//intrinsic/resources/proto:resource_handle_py_pb2",
         "//intrinsic/world/python:object_world_client",
     ],
@@ -97,7 +95,6 @@ py_library(
         ":skill_canceller",
         ":skill_logging_context",
         "//intrinsic/geometry/proto:geometry_service_py_pb2_grpc",
-        "//intrinsic/motion_planning:motion_planner_client_py",
         "//intrinsic/world/proto:object_world_updates_py_pb2",
         "//intrinsic/world/python:object_world_client",
         "//intrinsic/world/python:object_world_ids",

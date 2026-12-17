@@ -20,7 +20,6 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "intrinsic/logging/proto/context.pb.h"
-#include "intrinsic/motion_planning/motion_planner_client.h"
 #include "intrinsic/skills/cc/equipment_pack.h"
 #include "intrinsic/skills/cc/skill_interface.h"
 #include "intrinsic/skills/proto/equipment.pb.h"
@@ -37,21 +36,15 @@ namespace skills {
 class GetFootprintContextImpl : public GetFootprintContext {
  public:
   GetFootprintContextImpl(EquipmentPack equipment,
-                          motion_planning::MotionPlannerClient motion_planner,
                           world::ObjectWorldClient object_world
                           ,
                           std::string context_id)
       : equipment_(std::move(equipment)),
-        motion_planner_(std::move(motion_planner)),
         object_world_(std::move(object_world))
         ,
         context_id_(std::move(context_id)) {}
 
   absl::string_view context_id() const override { return context_id_; }
-
-  motion_planning::MotionPlannerClient& motion_planner() override {
-    return motion_planner_;
-  }
 
   world::ObjectWorldClient& object_world() override { return object_world_; }
 
@@ -64,7 +57,6 @@ class GetFootprintContextImpl : public GetFootprintContext {
 
  private:
   EquipmentPack equipment_;
-  motion_planning::MotionPlannerClient motion_planner_;
   world::ObjectWorldClient object_world_;
   std::string context_id_;
 };

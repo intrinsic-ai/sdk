@@ -18,7 +18,6 @@
 #include "absl/log/check.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
-#include "intrinsic/motion_planning/motion_planner_client.h"
 #include "intrinsic/skills/proto/footprint.pb.h"
 #include "intrinsic/world/objects/frame.h"
 #include "intrinsic/world/objects/kinematic_object.h"
@@ -40,9 +39,6 @@ class GetFootprintContext {
   // single activation of a Skill node in a Process (including any preparation,
   // planning, or execution calls).
   virtual absl::string_view context_id() const = 0;
-
-  // A client for the motion planning service.
-  virtual motion_planning::MotionPlannerClient& motion_planner() = 0;
 
   // A client for interacting with the object world.
   virtual world::ObjectWorldClient& object_world() = 0;

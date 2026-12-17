@@ -18,7 +18,6 @@ import abc
 
 # isort: off
 # isort: on
-from intrinsic.motion_planning import motion_planner_client
 from intrinsic.skills.python import skill_canceller
 from intrinsic.skills.python import skill_logging_context
 from intrinsic.world.proto import object_world_updates_pb2
@@ -39,7 +38,6 @@ class PreviewContext(abc.ABC):
       Skill for a single activation of a Skill node in a Process (including any
       preparation, planning, or execution calls).
     logging_context: The skill's logging context.
-    motion_planner: A client for the motion planning service.
     object_world: A client for interacting with the object world. NOTE: This
       client should be treated as read-only. Any effect the skill is expected to
       have on the physical world should be recorded using `record_world_update`.
@@ -59,11 +57,6 @@ class PreviewContext(abc.ABC):
   @property
   @abc.abstractmethod
   def logging_context(self) -> skill_logging_context.SkillLoggingContext:
-    pass
-
-  @property
-  @abc.abstractmethod
-  def motion_planner(self) -> motion_planner_client.MotionPlannerClient:
     pass
 
   @property
