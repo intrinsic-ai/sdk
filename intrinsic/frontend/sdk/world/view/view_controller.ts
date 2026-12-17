@@ -1108,7 +1108,7 @@ export class ViewController {
     this.renderClient.render(
       this.worldScene,
       this.camera(),
-      this.worldScene.getOutlinedObjects(),
+      this.worldScene.getRenderEffects(),
     );
   }
 

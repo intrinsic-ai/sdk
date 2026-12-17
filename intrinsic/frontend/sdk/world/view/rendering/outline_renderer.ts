@@ -16,6 +16,7 @@ import * as three from 'three';
 
 import {isMesh, isPoints} from '../../utils/three_typechecks';
 import * as colors from '../colors';
+import type {RenderEffects} from './render_effects';
 
 const QUAD_VERTEX_SHADER = `
 varying vec2 vUv;
@@ -49,19 +50,60 @@ void main() {
   pc_FragColor = vec4(uOutlineColor, edge * 0.25 + inside * 0.125);
 }`;
 
+// Adds a colored glow to the shapes in the mask (composited with
+// AdditiveBlending so highlights brighten surfaces like emitted light).
+const TINT_FRAGMENT_SHADER = `
+uniform sampler2D tMask;
+uniform vec3 uColor;
+uniform float uStrength;
+varying vec2 vUv;
+out vec4 pc_FragColor;
+
+void main() {
+  // The mask is multisampled, so its edges are partially covered.
+  float coverage = clamp(texture(tMask, vUv).a * 2.0, 0.0, 1.0);
+  // uColor is in linear working space; convert to the renderer's output color
+  // space (sRGB) before compositing directly onto the framebuffer.
+  vec3 color = linearToOutputTexel(vec4(uColor, 1.0)).rgb;
+  pc_FragColor = vec4(color, coverage * uStrength);
+}`;
+
+/** How strongly a highlight brightens its objects. */
+const HIGHLIGHT_STRENGTH = 0.15;
+
 /**
- * Renders a scene and outlines a set of its objects.
+ * Renders a scene, and effects for sets of its objects (see `RenderEffects`).
  *
- * The scene is rendered normally. The outlined objects are then also rendered,
- * on their own, into a mask, and a fullscreen pass draws the outline of the
- * mask on top. Like three.js's `OutlinePass`, it hides the other objects while
- * rendering the mask, but it draws a simple, sharp outline (without blurring)
- * in a single extra pass. The outline is drawn on top of everything, so it also
- * shows outlined objects that are hidden behind others.
+ * The scene is rendered normally. The objects of each effect are then also
+ * rendered, on their own, into a mask, and a fullscreen pass draws the effect
+ * of the mask on top:
+ *
+ * - The outline is drawn on top of everything, so it also shows outlined
+ *   objects that are hidden behind others. Like three.js's `OutlinePass`, it
+ *   draws the outline of the mask, but a simple, sharp one (without blurring)
+ *   in a single extra pass.
+ * - Highlights tint only the visible parts of their objects. Their masks are
+ *   depth-tested against the depth of the scene's other shapes.
+ *
+ * The objects are rendered with their own materials, so that e.g. hidden
+ * materials (`Material.visible`) are respected.
  */
 export class OutlineRenderer {
-  private readonly mask = new three.WebGLRenderTarget(1, 1);
+  private readonly outlineMask = new three.WebGLRenderTarget(1, 1);
+  private readonly highlightMask = new three.WebGLRenderTarget(1, 1, {
+    samples: 4,
+  });
   private readonly outlineQuad: three.Mesh;
+  private readonly tintQuad: three.Mesh<
+    three.PlaneGeometry,
+    three.ShaderMaterial
+  >;
+  // Writes only depth, for the depth of the scene in the highlight mask. Both
+  // sides, since e.g. open CAD surfaces are seen from both sides.
+  private readonly depthOnlyMaterial = new three.MeshBasicMaterial({
+    colorWrite: false,
+    side: three.DoubleSide,
+  });
   private readonly quadCamera = new three.OrthographicCamera(
     -1,
     1,
@@ -73,85 +115,199 @@ export class OutlineRenderer {
   private readonly transparent = new three.Color(0, 0, 0);
 
   constructor(private readonly renderer: three.WebGLRenderer) {
-    this.outlineQuad = new three.Mesh(
-      new three.PlaneGeometry(2, 2),
-      new three.ShaderMaterial({
-        vertexShader: QUAD_VERTEX_SHADER,
-        fragmentShader: OUTLINE_FRAGMENT_SHADER,
-        uniforms: {
-          'tMask': {value: this.mask.texture},
-          'uOutlineColor': {value: colors.PRIMARY_LIGHT},
-        },
-        glslVersion: three.GLSL3,
-        toneMapped: false,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-      }),
+    this.outlineQuad = createQuad(OUTLINE_FRAGMENT_SHADER, {
+      'tMask': {value: this.outlineMask.texture},
+      'uOutlineColor': {value: colors.PRIMARY_LIGHT},
+    });
+    this.tintQuad = createQuad(
+      TINT_FRAGMENT_SHADER,
+      {
+        'tMask': {value: this.highlightMask.texture},
+        'uColor': {value: new three.Color()},
+        'uStrength': {value: HIGHLIGHT_STRENGTH},
+      },
+      three.AdditiveBlending,
     );
     const size = renderer.getDrawingBufferSize(new three.Vector2());
     this.setSize(size.x, size.y);
   }
 
-  /** Resizes the mask to `width` x `height` device pixels. */
+  /** Resizes the masks to `width` x `height` device pixels. */
   setSize(width: number, height: number) {
-    this.mask.setSize(Math.max(1, width), Math.max(1, height));
+    this.outlineMask.setSize(Math.max(1, width), Math.max(1, height));
+    this.highlightMask.setSize(Math.max(1, width), Math.max(1, height));
   }
 
   /**
    * Renders `scene` from `camera`, clearing with the renderer's clear color,
-   * and outlines the meshes and points in `outlined` (and their descendants).
+   * and renders the `effects` on top.
+   *
+   * TODO(b/592811073): This rendering code will be simplified once we migrate
+   * to WebGPURenderer
    */
   render(
     scene: three.Scene,
     camera: three.Camera,
-    outlined: Iterable<three.Object3D>,
+    effects: RenderEffects = {},
   ) {
+    // 1. Render the base scene normally directly into the main framebuffer.
     this.renderer.setRenderTarget(null);
     this.renderer.clear(true, true, false);
     this.renderer.render(scene, camera);
 
-    const shapes = collectShapes(outlined);
-    if (shapes.size === 0) {
+    // 2. Expand each effect's objects into the concrete meshes/points that will
+    // be rendered into offscreen masks. Skip the mask passes entirely when
+    // nothing is highlighted or outlined.
+    const highlights = [...(effects.highlights ?? [])]
+      .map(({objects, color}) => ({shapes: collectShapes(objects), color}))
+      .filter(({shapes}) => shapes.size > 0);
+    const outlined = collectShapes(effects.outlined ?? []);
+    if (highlights.length === 0 && outlined.size === 0) {
       return;
     }
-    this.renderMask(scene, camera, shapes);
+
+    // 3. Mask passes identify covered pixels via non-zero alpha, so temporarily
+    // clear the scene background and switch to a transparent clear color.
+    const background = scene.background;
+    scene.background = null;
+    const clearColor = this.renderer.getClearColor(new three.Color());
+    const clearAlpha = this.renderer.getClearAlpha();
+    this.renderer.setClearColor(this.transparent, 0);
+
+    // 4. Composite effects onto the main framebuffer: highlights first (depth-
+    // tested so occluded parts aren't tinted), then outlines on top so outlined
+    // objects remain visible even behind occluders.
+    if (highlights.length > 0) {
+      this.renderHighlights(scene, camera, highlights);
+    }
+    if (outlined.size > 0) {
+      this.renderOutlines(scene, camera, outlined);
+    }
+
+    // 5. Restore the scene and renderer state for subsequent renders/clients.
+    this.renderer.setClearColor(clearColor, clearAlpha);
+    scene.background = background;
+  }
+
+  /** Renders the outline (and faint fill) of `outlined` on top of the scene. */
+  private renderOutlines(
+    scene: three.Scene,
+    camera: three.Camera,
+    outlined: ReadonlySet<three.Object3D>,
+  ) {
+    this.renderer.setRenderTarget(this.outlineMask);
+    this.renderer.clear(true, true, false);
+    renderOnly(this.renderer, scene, camera, outlined);
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.outlineQuad, this.quadCamera);
   }
 
-  /** Renders only `shapes` into the mask. */
-  private renderMask(
+  /** Tints the visible parts of the shapes of each highlight. */
+  private renderHighlights(
     scene: three.Scene,
     camera: three.Camera,
-    shapes: ReadonlySet<three.Object3D>,
+    highlights: ReadonlyArray<{
+      shapes: Set<three.Object3D>;
+      color: three.Color;
+    }>,
   ) {
-    // Hide the other shapes (and the background) while rendering the mask.
+    this.renderer.setRenderTarget(this.highlightMask);
+    this.renderer.clear(true, true, false);
+    this.renderSceneDepth(scene, camera);
+    for (const {shapes, color} of highlights) {
+      // Keep the scene's depth, so that the hidden parts of the shapes fail
+      // the depth test. The visible parts have the same depth, and pass.
+      this.renderer.setRenderTarget(this.highlightMask);
+      this.renderer.clear(true, false, false);
+      renderOnly(this.renderer, scene, camera, shapes);
+      this.tintQuad.material.uniforms['uColor'].value.copy(color);
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.tintQuad, this.quadCamera);
+    }
+  }
+
+  /** Renders the depth of the scene's opaque shapes into the current target. */
+  private renderSceneDepth(scene: three.Scene, camera: three.Camera) {
+    // Shapes that don't write depth (e.g. helpers drawn on top of everything)
+    // or that are transparent don't hide the highlights behind them.
     const hidden: three.Object3D[] = [];
     scene.traverseVisible((object) => {
-      if (isShape(object) && !shapes.has(object)) {
+      if (isShape(object) && !occludes(object)) {
         hidden.push(object);
       }
     });
     for (const object of hidden) {
       object.visible = false;
     }
-    const background = scene.background;
-    scene.background = null;
-    const clearColor = this.renderer.getClearColor(new three.Color());
-    const clearAlpha = this.renderer.getClearAlpha();
-
-    this.renderer.setRenderTarget(this.mask);
-    this.renderer.setClearColor(this.transparent, 0);
-    this.renderer.clear(true, true, false);
+    const overrideMaterial = scene.overrideMaterial;
+    scene.overrideMaterial = this.depthOnlyMaterial;
     this.renderer.render(scene, camera);
-
-    this.renderer.setClearColor(clearColor, clearAlpha);
-    scene.background = background;
+    scene.overrideMaterial = overrideMaterial;
     for (const object of hidden) {
       object.visible = true;
     }
   }
+}
+
+/** Renders only `shapes` of `scene`, hiding its other shapes. */
+function renderOnly(
+  renderer: three.WebGLRenderer,
+  scene: three.Scene,
+  camera: three.Camera,
+  shapes: ReadonlySet<three.Object3D>,
+) {
+  const hidden: three.Object3D[] = [];
+  scene.traverseVisible((object) => {
+    if (isShape(object) && !shapes.has(object)) {
+      hidden.push(object);
+    }
+  });
+  for (const object of hidden) {
+    object.visible = false;
+  }
+  renderer.render(scene, camera);
+  for (const object of hidden) {
+    object.visible = true;
+  }
+}
+
+/** Creates a fullscreen quad that draws with `fragmentShader`. */
+function createQuad(
+  fragmentShader: string,
+  uniforms: Record<string, three.IUniform>,
+  blending: three.Blending = three.NormalBlending,
+): three.Mesh<three.PlaneGeometry, three.ShaderMaterial> {
+  return new three.Mesh(
+    new three.PlaneGeometry(2, 2),
+    new three.ShaderMaterial({
+      vertexShader: QUAD_VERTEX_SHADER,
+      fragmentShader,
+      uniforms,
+      glslVersion: three.GLSL3,
+      toneMapped: false,
+      transparent: true,
+      blending,
+      depthWrite: false,
+      depthTest: false,
+    }),
+  );
+}
+
+/** Whether `shape` hides the shapes behind it. */
+function occludes(shape: three.Object3D): boolean {
+  if (!isMesh(shape)) {
+    return false;
+  }
+  const materials: three.Material[] = Array.isArray(shape.material)
+    ? shape.material
+    : [shape.material];
+  return materials.some(
+    (material) =>
+      material.visible &&
+      material.depthWrite &&
+      material.depthTest &&
+      !material.transparent,
+  );
 }
 
 /** Whether `object` is drawn: a mesh, points, a line or a sprite. */

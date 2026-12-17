@@ -18,6 +18,7 @@ import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.j
 import * as colors from '../colors';
 import type {WorldViewerOptions} from '../world_viewer_options';
 import {OutlineRenderer} from './outline_renderer';
+import type {RenderEffects} from './render_effects';
 
 /** The blur of the room environment map, as recommended by three.js. */
 const ROOM_ENVIRONMENT_BLUR = 0.04;
@@ -46,14 +47,11 @@ export const DEFAULT_ROOM_ENVIRONMENT_INTENSITY = 0.7;
 export interface RendererClient {
   canvas: HTMLCanvasElement;
 
-  /**
-   * Renders `scene` from `camera`, and outlines the meshes and points in
-   * `outlined` (and their descendants).
-   */
+  /** Renders `scene` from `camera`, with the `effects` on top. */
   render(
     scene: three.Scene,
     camera: three.Camera,
-    outlined?: Iterable<three.Object3D>,
+    effects?: RenderEffects,
   ): void;
   setClearColor(color: three.Color, alpha: number): void;
   setSize(width: number, height: number): void;
@@ -78,7 +76,7 @@ class RendererClientImpl implements RendererClient {
   render(
     scene: three.Scene,
     camera: three.Camera,
-    outlined: Iterable<three.Object3D> = [],
+    effects: RenderEffects = {},
   ) {
     // We always have to set the properties before rendering as other clients
     // may have overwritten them.
@@ -87,7 +85,7 @@ class RendererClientImpl implements RendererClient {
       this.context,
       scene,
       camera,
-      outlined,
+      effects,
     );
   }
 
@@ -147,12 +145,12 @@ export class WorldRendererService {
     context: ImageBitmapRenderingContext,
     scene: three.Scene,
     camera: three.Camera,
-    outlined: Iterable<three.Object3D> = [],
+    effects: RenderEffects = {},
   ) {
     this.maybeResize(context);
 
     this.renderer?.setClearColor(this.clearColor, this.clearAlpha);
-    this.outlineRenderer?.render(scene, camera, outlined);
+    this.outlineRenderer?.render(scene, camera, effects);
     // Do not call transferFromImageBitmap if there is no renderer
     // or some frontend components crash and do not render correctly.
     if (this.renderer) {

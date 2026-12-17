@@ -23,6 +23,7 @@ import {type Signal, signal} from '../../utils/reactivity';
 import {DebugObjects} from '../debug';
 import type {ObjectStateManager} from '../object_state_manager';
 import type {PickerManager} from '../picker_manager';
+import type {Highlight, RenderEffects} from '../rendering/render_effects';
 import {createGrid} from '../shapes/primitives';
 import {WorldRootNode} from './world_root_node';
 import type {
@@ -246,16 +247,20 @@ export class WorldScene extends three.Scene {
   }
 
   /**
-   * Returns the nodes in the scene that are outlined during rendering, of all
-   * `WorldRootNode`s in the scene (its root, and e.g. overlays that plugins
-   * add). Call this on each render: the outlined nodes change when objects are
-   * picked and when the scene is rebuilt.
+   * Returns the effects to render for the scene's objects (e.g. the outline of
+   * the picked objects), of all `WorldRootNode`s in the scene (its root, and
+   * e.g. overlays that plugins add). Call this on each render: the effects
+   * change e.g. when objects are picked, hovered, or the scene is rebuilt.
    */
-  *getOutlinedObjects(): Generator<three.Object3D> {
+  getRenderEffects(): RenderEffects {
+    const outlined: three.Object3D[] = [];
+    const highlights: Highlight[] = [];
     for (const child of this.children) {
       if (child instanceof WorldRootNode) {
-        yield* child.getOutlinedObjects();
+        outlined.push(...child.getOutlinedObjects());
+        highlights.push(...child.getHighlights());
       }
     }
+    return {outlined, highlights};
   }
 }

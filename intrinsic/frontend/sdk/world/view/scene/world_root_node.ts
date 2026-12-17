@@ -27,13 +27,16 @@ import {
   explicitEffect,
 } from '../../utils/reactivity';
 import {isMesh} from '../../utils/three_typechecks';
+import * as colors from '../colors';
 import {ObjectStateManager} from '../object_state_manager';
 import {PickerManager} from '../picker_manager';
+import type {Highlight} from '../rendering/render_effects';
 import {MarginShape} from '../shapes/margin_shape';
 import {SceneHelper} from '../shapes/scene_helper';
 import {SceneUpdater} from './scene_updater';
 import {
   IntrEntityNode,
+  IntrFrameNode,
   IntrKinematicRootEntityNode,
   IntrRootEntityNode,
 } from './world_scene_nodes';
@@ -54,6 +57,9 @@ export interface WorldRootNodeDeps {
   injector: Injector;
 }
 
+/** The color that the hovered object is highlighted with. */
+export const HOVER_HIGHLIGHT_COLOR = colors.PRIMARY_LIGHT;
+
 /**
  * WorldSceneRoot represents the root node of the scene graph for a specific
  * world. It provides a simple way to get object/frame/entity nodes by id, as
@@ -69,6 +75,11 @@ export class WorldRootNode extends IntrRootEntityNode {
 
   // The ids of the objects whose shapes are outlined, i.e. the picked ones.
   private outlinedObjectIds: ReadonlySet<number> = new Set();
+  // The id of the hovered object, which is highlighted.
+  private hoveredObjectId = WorldModel.NULL_OBJECT_ID;
+  // The id of the last picked or hovered entity. While an object is deep
+  // picked, this entity is highlighted (if it belongs to the object).
+  private highlightedEntityId = 0;
 
   // Emits (and completes) on teardown.
   private readonly destroyed = new Subject<void>();
@@ -96,7 +107,6 @@ export class WorldRootNode extends IntrRootEntityNode {
   entityCollisionMarginValue = 0;
   hiddenObjects: ReadonlySet<string> = new Set<string>();
   private pickedObjectIds: ReadonlySet<number> = new Set<number>();
-  private pickedEntityId = 0;
 
   constructor(deps: WorldRootNodeDeps) {
     super(
@@ -182,19 +192,11 @@ export class WorldRootNode extends IntrRootEntityNode {
       this.reapplyHiddenObjectsAndMargins();
     });
 
-    // If the scene is loaded, set the picked object again and
-    // highlight the object node in the scene if it has changed.
+    // Unpick the objects that were removed from the model.
     this.mutated.pipe(takeUntil(this.destroyed)).subscribe(() => {
       for (const oid of this.pickedObjectIds) {
-        if (this.model?.hasObjectOrFrame(oid)) {
-          this.getNodeById(oid)?.enableHighlight(true);
-        } else {
+        if (!this.model?.hasObjectOrFrame(oid)) {
           this.pickerManager.removePickedObjectId(oid);
-        }
-      }
-      if (this.pickedEntityId !== 0) {
-        if (this.model?.hasObjectOrFrame(this.pickedEntityId)) {
-          this.getNodeById(this.pickedEntityId)?.enableHighlight(true);
         }
       }
     });
@@ -269,22 +271,17 @@ export class WorldRootNode extends IntrRootEntityNode {
         this.outlineObjects([...picked.values()]);
       });
 
-    this.pickerManager.newEntityPick
-      .pipe(takeUntil(this.destroyed))
-      .subscribe((pick: number) => {
-        this.pickedEntityId = pick;
-      });
-
     this.pickerManager.newHoverPick
       .pipe(takeUntil(this.destroyed))
       .subscribe((oid: number) => {
-        for (const node of this.traverseObjectRoots()) {
-          node.enableHighlight(false);
-        }
+        this.hoveredObjectId = oid;
         for (const node of this.traverseFrames()) {
           node.enableHighlight(false);
         }
-        this.getNodeById(oid)?.enableHighlight(true);
+        const node = this.getNodeById(oid);
+        if (node instanceof IntrFrameNode) {
+          node.enableHighlight(true);
+        }
       });
 
     // Deep object picking
@@ -303,16 +300,7 @@ export class WorldRootNode extends IntrRootEntityNode {
     )
       .pipe(takeUntil(this.destroyed))
       .subscribe((eid: number) => {
-        const objNode = this.getNodeByObjectId(this.deepPickedObjectId);
-        objNode?.enableHighlight(false);
-        const entityNode = this.getNodeByEntityId(eid);
-        // Since other entities are visible, makes sure we only highlight
-        // nodes belonging to the object
-        if (entityNode?.parentObjectId === this.deepPickedObjectId) {
-          // Note - when an object is deep-picked we only want to
-          // highlight the specific picked entity (not its whole subtree).
-          entityNode?.enableHighlight(true, false);
-        }
+        this.highlightedEntityId = eid;
       });
   }
 
@@ -432,6 +420,39 @@ export class WorldRootNode extends IntrRootEntityNode {
 
   private outlineObjects(oids: number[]) {
     this.outlinedObjectIds = new Set(oids);
+  }
+
+  /**
+   * Returns the highlights of the objects in this world: the hovered object,
+   * or, while an object is deep picked, its picked or hovered entity.
+   */
+  *getHighlights(): Generator<Highlight> {
+    const objects = [...this.getHighlightedObjects()];
+    if (objects.length > 0) {
+      yield {objects, color: HOVER_HIGHLIGHT_COLOR};
+    }
+  }
+
+  /**
+   * Yields the nodes to highlight. Behavior differs depending on whether we
+   * are deep picking (an object is focused): while deep picking, only the
+   * picked/hovered entity belonging to the focused object is highlighted;
+   * otherwise, all own entities of the hovered object are highlighted.
+   */
+  private *getHighlightedObjects(): Generator<three.Object3D> {
+    if (this.deepPickedObjectId !== WorldModel.NULL_OBJECT_ID) {
+      // Only the entity is highlighted, not its whole subtree.
+      const entity = this.getNodeByEntityId(this.highlightedEntityId);
+      if (entity && entity.parentObjectId === this.deepPickedObjectId) {
+        yield entity.visualNode;
+      }
+      return;
+    }
+    // Like the outline, this skips phantoms and attached objects.
+    const objectNode = this.getNodeByObjectId(this.hoveredObjectId);
+    for (const entity of objectNode?.traverseOwnEntities() ?? []) {
+      yield entity.visualNode;
+    }
   }
 
   /**

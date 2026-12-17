@@ -26,6 +26,7 @@ export * from './transformer/intr_transform_controls';
 export * from './materials';
 export * from './object_state_manager';
 export * from './rendering/outline_renderer';
+export * from './rendering/render_effects';
 export * from './scene/phantom';
 export * from './picker_manager';
 export * from './input/pointer_router';

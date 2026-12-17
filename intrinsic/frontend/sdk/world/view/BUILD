@@ -32,6 +32,7 @@ ts_project(
         "object_state_manager.ts",
         "picker_manager.ts",
         "rendering/outline_renderer.ts",
+        "rendering/render_effects.ts",
         "rendering/renderer.ts",
         "rendering/world_renderer_service.ts",
         "run_outside_change_detection.ts",
