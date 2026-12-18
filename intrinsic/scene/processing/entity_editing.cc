@@ -16,12 +16,14 @@
 
 #include "intrinsic/scene/processing/entity_editing.h"
 
+#include <cmath>
 #include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
 #include <variant>
 
+#include "absl/container/flat_hash_map.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
@@ -30,6 +32,7 @@
 #include "intrinsic/math/proto_conversion.h"
 #include "intrinsic/scene/proto/v1/collision_rules.pb.h"
 #include "intrinsic/scene/proto/v1/entity.pb.h"
+#include "intrinsic/scene/proto/v1/object_properties.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object_updates.pb.h"
 #include "intrinsic/scene/scene_object/scene_object_view.h"
@@ -48,6 +51,7 @@ using ::intrinsic_proto::scene_object::v1::CreateFrameUpdate;
 using ::intrinsic_proto::scene_object::v1::DeleteEntityUpdate;
 using ::intrinsic_proto::scene_object::v1::Entity;
 using ::intrinsic_proto::scene_object::v1::EntityPoseUpdate;
+using ::intrinsic_proto::scene_object::v1::NamedConfiguration;
 using ::intrinsic_proto::scene_object::v1::ReparentEntityUpdate;
 using ::intrinsic_proto::scene_object::v1::SceneObject;
 using ::intrinsic_proto::scene_object::v1::SceneObjectUpdates;
@@ -303,6 +307,41 @@ absl::StatusOr<SceneObject> AddCollisionExclusion(
       append_update->mutable_exclusion_rule();
   exclusion_rule->set_is_excluded(true);
   *exclusion_rule->mutable_entity_pair() = std::move(entity_pair);
+  return ApplyUpdates(scene_object, updates);
+}
+
+absl::StatusOr<SceneObject> SetNamedConfiguration(
+    const SceneObject& scene_object, absl::string_view config_name,
+    const absl::flat_hash_map<std::string, double>& joint_positions) {
+  if (config_name.empty()) {
+    return absl::InvalidArgumentError("Named configuration has no name");
+  }
+  if (joint_positions.empty()) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("Named configuration '", config_name,
+                     "' joint_positions must contain at least one joint"));
+  }
+  for (const auto& [joint_name, position] : joint_positions) {
+    if (joint_name.empty()) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("Named configuration '", config_name,
+                       "' has a joint position with an empty joint name"));
+    }
+    if (!std::isfinite(position)) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("Named configuration '", config_name, "' joint '",
+                       joint_name, "' position must be finite"));
+    }
+  }
+  INTR_RETURN_IF_ERROR(ValidateSceneObject(scene_object));
+
+  SceneObjectUpdates updates;
+  NamedConfiguration* const config = updates.add_updates()
+                                         ->mutable_set_named_configurations()
+                                         ->add_named_configurations_to_set();
+  config->set_name(config_name);
+  config->mutable_joint_positions()->insert(joint_positions.begin(),
+                                            joint_positions.end());
   return ApplyUpdates(scene_object, updates);
 }
 

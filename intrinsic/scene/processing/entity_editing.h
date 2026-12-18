@@ -21,6 +21,7 @@
 #include <string>
 #include <variant>
 
+#include "absl/container/flat_hash_map.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "intrinsic/math/pose3.h"
@@ -115,6 +116,21 @@ absl::StatusOr<intrinsic_proto::scene_object::v1::SceneObject>
 AddCollisionExclusion(
     const intrinsic_proto::scene_object::v1::SceneObject& scene_object,
     absl::string_view entity_a, absl::string_view entity_b);
+
+// Sets or overwrites a named configuration with finite positions for every
+// movable joint (radians for revolute joints, meters for prismatic joints) in
+// `scene_object`, preserving other existing named configurations and kinematics
+// properties. `config_name`, `joint_positions`, and every joint name in
+// `joint_positions` must be non-empty (so `scene_object` must have at least one
+// movable joint). Returns `INVALID_ARGUMENT` if `scene_object` is invalid, any
+// precondition fails, or `joint_positions.size()` does not match the number of
+// movable joints; returns `NOT_FOUND` if a named joint does not exist as a
+// movable joint.
+absl::StatusOr<intrinsic_proto::scene_object::v1::SceneObject>
+SetNamedConfiguration(
+    const intrinsic_proto::scene_object::v1::SceneObject& scene_object,
+    absl::string_view config_name,
+    const absl::flat_hash_map<std::string, double>& joint_positions);
 
 }  // namespace intrinsic::scene_object
 
