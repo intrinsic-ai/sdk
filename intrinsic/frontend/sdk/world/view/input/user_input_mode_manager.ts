@@ -16,7 +16,8 @@ import {Injector, runInInjectionContext} from '@angular/core';
 import {Subscription} from 'rxjs';
 
 import {computed, signal} from '../../utils/reactivity';
-import {PointerPriority, PointerRouter} from './pointer_router';
+import type {ViewController} from '../view_controller';
+import {PointerPriority} from './pointer_router';
 import {UserInputMode} from './user_input_mode';
 
 // Private interface to track modes and their assigned identifier.
@@ -76,13 +77,14 @@ export class UserInputModeManager {
   );
 
   /**
-   * @param pointerRouter The router of the viewer's canvas, which the active
-   *     mode receives input from.
+   * @param viewController The view controller of the viewer that owns this
+   *     manager. The active mode receives input from its pointer router, and
+   *     modes can use it to interact with the view.
    * @param injector Injector that mode factories passed to `enterMode` run in,
    *     so that they can `inject` their dependencies.
    */
   constructor(
-    private readonly pointerRouter: PointerRouter,
+    private readonly viewController: ViewController,
     private readonly injector: Injector,
   ) {}
 
@@ -99,6 +101,15 @@ export class UserInputModeManager {
     this.activeModeExitSubscription = undefined;
 
     this.registeredModes.clear();
+  }
+
+  /**
+   * Returns the view controller of the viewer that owns this manager. Modes
+   * use it to interact with that viewer's view (e.g. to raycast or request a
+   * new frame).
+   */
+  getViewController(): ViewController {
+    return this.viewController;
   }
 
   /**
@@ -253,10 +264,9 @@ export class UserInputModeManager {
       this.exitMode(modeName);
     });
 
-    this.unregisterActiveMode = this.pointerRouter.register(
-      mode,
-      PointerPriority.MODE,
-    );
+    this.unregisterActiveMode = this.viewController
+      .getPointerRouter()
+      .register(mode, PointerPriority.MODE);
     return {modeName, mode};
   }
 

@@ -292,7 +292,7 @@ export class WorldViewer {
     });
 
     this.userInputModeManager = new UserInputModeManager(
-      this.viewController.getPointerRouter(),
+      this.viewController,
       this.injector,
     );
 
@@ -545,6 +545,17 @@ export class WorldViewer {
    * effect if called before `init`.
    */
   setViewNamespace(viewNamespace: string) {
+    // The wrappers set all inputs whenever any of them changes, so only warn
+    // when the namespace actually changes.
+    if (
+      this.viewInitialized &&
+      viewNamespace !== untracked(this.viewNamespaceSignal)
+    ) {
+      console.warn(
+        `WorldViewer: setViewNamespace('${viewNamespace}') was called after ` +
+          'init, so it has no effect. Set the view namespace before init.',
+      );
+    }
     this.viewNamespaceSignal.set(viewNamespace);
   }
 
