@@ -19,6 +19,7 @@ import {
   Injector,
   NgZone,
   OnDestroy,
+  effect,
   inject,
   input,
 } from '@angular/core';
@@ -97,19 +98,9 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
 
   private readonly ngZone = inject(NgZone);
 
-  /** The wrapped viewer. */
+  /** The wrapped viewer. Its settings follow the inputs (see `syncInputs`). */
   readonly viewer = new WorldViewer({
     container: inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
-    worldId: this.worldId,
-    editable: this.editable,
-    viewNamespace: this.viewNamespace,
-    showGroundPlane: this.showGroundPlane,
-    showGimbal: this.showGimbal,
-    showFrames: this.showFrames,
-    showFps: this.showFps,
-    pickingEnabled: this.pickingEnabled,
-    cameraControlsEnabled: this.cameraControlsEnabled,
-    camera: this.camera,
     worldWorkspaceService: inject(WorldWorkspaceService),
     objectStateManager: inject(ObjectStateManager),
     pickerManager: inject(PickerManager),
@@ -120,6 +111,16 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
     injector: inject(Injector),
   });
 
+  constructor() {
+    // Passes the inputs to the viewer whenever they change. As a component
+    // effect, its first run happens during the first change detection, before
+    // ngAfterViewInit, so the viewer has its inputs (e.g. the view namespace)
+    // by the time it is initialized.
+    effect(() => {
+      this.syncInputs();
+    });
+  }
+
   ngAfterViewInit(): void {
     // The container is in the document now.
     this.viewer.init();
@@ -127,5 +128,20 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.viewer.dispose();
+  }
+
+  /** Passes the current inputs to the viewer. */
+  private syncInputs() {
+    const viewer = this.viewer;
+    viewer.setWorldId(this.worldId());
+    viewer.setEditable(this.editable());
+    viewer.setViewNamespace(this.viewNamespace());
+    viewer.setShowGroundPlane(this.showGroundPlane());
+    viewer.setShowGimbal(this.showGimbal());
+    viewer.setShowFrames(this.showFrames());
+    viewer.setShowFps(this.showFps());
+    viewer.setPickingEnabled(this.pickingEnabled());
+    viewer.setCameraControlsEnabled(this.cameraControlsEnabled());
+    viewer.setCamera(this.camera());
   }
 }

@@ -23,9 +23,11 @@ import {
   type EffectCleanupRegisterFn,
   type EffectRef,
   type Signal,
+  type WritableSignal,
   computed,
   explicitEffect,
   signal,
+  untracked,
 } from '../utils/reactivity';
 import type {IntrinsicCamera} from './camera';
 import {UserInputModeManager} from './input/user_input_mode_manager';
@@ -39,7 +41,7 @@ import {SceneHelper} from './shapes/scene_helper';
 import {RigidObjectTarget} from './transformer/rigid_object_target';
 import type {Transformer} from './transformer/transformer';
 import type {EnvironmentOptions, NodePickEvent} from './view_controller';
-import {ViewController} from './view_controller';
+import {ViewController, createDefaultCamera} from './view_controller';
 import type {WorldViewerPlugin} from './world_viewer_plugin';
 import {
   CONTAINER_CLASS,
@@ -55,34 +57,40 @@ export interface CameraView {
   target: three.Vector3;
 }
 
-/** Dependencies of a `WorldViewer`. */
+/**
+ * Dependencies and initial settings of a `WorldViewer`.
+ *
+ * The settings (`worldId` through `camera`) are initial values: they can be
+ * changed later with the viewer's setters (e.g. `setEditable`).
+ */
 export interface WorldViewerDeps {
   // The element that the viewer fills. It renders the world into it.
   container: HTMLElement;
-  // The world to display.
-  worldId: Signal<string>;
+  // The world to display. Defaults to '' (no world).
+  worldId?: string;
   // Whether the world can be edited, e.g. by moving objects with the
-  // transformer.
-  editable: Signal<boolean>;
-  // Key under which the view is registered with the WorldWorkspaceService.
-  // Empty to not register it.
-  viewNamespace: Signal<string>;
-  // Whether to show the ground plane.
-  showGroundPlane: Signal<boolean>;
-  // Whether to show the orientation gimbal.
-  showGimbal: Signal<boolean>;
-  // Whether to show frames.
-  showFrames: Signal<boolean>;
+  // transformer. Defaults to false.
+  editable?: boolean;
+  // Key under which the view is registered with the WorldWorkspaceService
+  // when `init` is called. Empty (the default) to not register it.
+  viewNamespace?: string;
+  // Whether to show the ground plane. Defaults to true.
+  showGroundPlane?: boolean;
+  // Whether to show the orientation gimbal. Defaults to true.
+  showGimbal?: boolean;
+  // Whether to show frames. Defaults to true.
+  showFrames?: boolean;
   // Whether to show a frames-per-second counter over the view. Defaults to
   // false.
-  showFps?: Signal<boolean>;
+  showFps?: boolean;
   // Whether objects can be picked (hovered and selected) with the pointer.
-  pickingEnabled: Signal<boolean>;
-  // Whether the user can move the camera with the pointer.
-  cameraControlsEnabled: Signal<boolean>;
+  // Defaults to true.
+  pickingEnabled?: boolean;
+  // Whether the user can move the camera with the pointer. Defaults to true.
+  cameraControlsEnabled?: boolean;
   // The camera used to render the world. Pass the same camera to several
-  // viewers to share it between them.
-  camera: Signal<IntrinsicCamera>;
+  // viewers to share it between them. Defaults to a new default camera.
+  camera?: IntrinsicCamera;
   // Holds the workspaces (WorldModel, WorldEditor) of the open worlds, and the
   // registered views.
   worldWorkspaceService: WorldWorkspaceService;
@@ -144,32 +152,34 @@ export interface WorldViewerDeps {
  * ```ts
  * const viewer = new WorldViewer({
  *   container,  // The element to render into.
- *   worldId: signal('world'),
- *   editable: signal(false),
- *   ...  // Other inputs and services, see WorldViewerDeps.
+ *   worldId: 'world',
+ *   editable: false,
+ *   ...  // Other settings and services, see WorldViewerDeps.
  * });
  * // Once the container is attached to the document:
  * viewer.init();
+ * // Settings can be changed at any time:
+ * viewer.setEditable(true);
  * ...
  * // When done with the viewer:
  * viewer.dispose();
  * ```
  */
 export class WorldViewer {
-  readonly worldId: Signal<string>;
-  readonly editable: Signal<boolean>;
-  readonly viewNamespace: Signal<string>;
-
-  readonly showGroundPlane: Signal<boolean>;
-  readonly showGimbal: Signal<boolean>;
-  readonly showFrames: Signal<boolean>;
-  readonly showFps: Signal<boolean>;
-
-  readonly pickingEnabled: Signal<boolean>;
-  readonly cameraControlsEnabled: Signal<boolean>;
-
-  // The camera used to render the world.
-  readonly camera: Signal<IntrinsicCamera>;
+  // The settings of the viewer. They are stored as signals, so that the
+  // viewer reacts to changes, and exposed through plain getters and setters
+  // (see below). The getters read the settings untracked, so calling them in
+  // a reactive context (e.g. a computed) doesn't depend on them.
+  private readonly worldIdSignal: WritableSignal<string>;
+  private readonly editableSignal: WritableSignal<boolean>;
+  private readonly viewNamespaceSignal: WritableSignal<string>;
+  private readonly showGroundPlaneSignal: WritableSignal<boolean>;
+  private readonly showGimbalSignal: WritableSignal<boolean>;
+  private readonly showFramesSignal: WritableSignal<boolean>;
+  private readonly showFpsSignal: WritableSignal<boolean>;
+  private readonly pickingEnabledSignal: WritableSignal<boolean>;
+  private readonly cameraControlsEnabledSignal: WritableSignal<boolean>;
+  private readonly cameraSignal: WritableSignal<IntrinsicCamera>;
 
   // For compatibility with the old non-signals interface, we expose this
   // signal through a public getter.
@@ -241,16 +251,18 @@ export class WorldViewer {
   private readonly deferredPlugins: WorldViewerPlugin[] = [];
 
   constructor(deps: WorldViewerDeps) {
-    this.worldId = deps.worldId;
-    this.editable = deps.editable;
-    this.viewNamespace = deps.viewNamespace;
-    this.showGroundPlane = deps.showGroundPlane;
-    this.showGimbal = deps.showGimbal;
-    this.showFrames = deps.showFrames;
-    this.showFps = deps.showFps ?? signal(false).asReadonly();
-    this.pickingEnabled = deps.pickingEnabled;
-    this.cameraControlsEnabled = deps.cameraControlsEnabled;
-    this.camera = deps.camera;
+    this.worldIdSignal = signal(deps.worldId ?? '');
+    this.editableSignal = signal(deps.editable ?? false);
+    this.viewNamespaceSignal = signal(deps.viewNamespace ?? '');
+    this.showGroundPlaneSignal = signal(deps.showGroundPlane ?? true);
+    this.showGimbalSignal = signal(deps.showGimbal ?? true);
+    this.showFramesSignal = signal(deps.showFrames ?? true);
+    this.showFpsSignal = signal(deps.showFps ?? false);
+    this.pickingEnabledSignal = signal(deps.pickingEnabled ?? true);
+    this.cameraControlsEnabledSignal = signal(
+      deps.cameraControlsEnabled ?? true,
+    );
+    this.cameraSignal = signal(deps.camera ?? createDefaultCamera());
     this.worldWorkspaceService = deps.worldWorkspaceService;
     this.objectStateManager = deps.objectStateManager;
     this.pickerManager = deps.pickerManager;
@@ -260,21 +272,21 @@ export class WorldViewer {
 
     this.viewController = new ViewController({
       container: this.container,
-      worldId: this.worldId,
+      worldId: this.worldIdSignal.asReadonly(),
       worldModel: this.worldModelSignal,
-      viewNamespace: this.viewNamespace,
-      showGimbal: this.showGimbal,
+      viewNamespace: this.viewNamespaceSignal.asReadonly(),
+      showGimbal: this.showGimbalSignal.asReadonly(),
       // Input modes that handle pointer input themselves consume it before
       // picking does (see `UserInputMode`).
-      pickingEnabled: this.pickingEnabled,
-      cameraControlsEnabled: this.cameraControlsEnabled,
-      camera: this.camera,
+      pickingEnabled: this.pickingEnabledSignal.asReadonly(),
+      cameraControlsEnabled: this.cameraControlsEnabledSignal.asReadonly(),
+      camera: this.cameraSignal.asReadonly(),
       assetDepot: deps.assetDepot,
       pickerManager: this.pickerManager,
       objectStateManager: this.objectStateManager,
       worldRendererService: deps.worldRendererService,
       environment: deps.environment,
-      showFps: this.showFps,
+      showFps: this.showFpsSignal.asReadonly(),
       runOutsideChangeDetection: deps.runOutsideChangeDetection,
       injector: this.injector,
     });
@@ -284,7 +296,9 @@ export class WorldViewer {
       this.injector,
     );
 
-    this.addEffect([this.worldId], async ([worldId]) => {
+    this.addEffect([this.worldIdSignal], async ([worldId]) => {
+      // No world to load yet, e.g. until a wrapper sets the id.
+      if (!worldId) return;
       const model =
         await this.worldWorkspaceService.getWorldModelAsync(worldId);
       this.worldModelSignal.set(model);
@@ -306,19 +320,19 @@ export class WorldViewer {
       this.attachTransformerToObjects(this.pickedObjectIds);
     });
 
-    this.addEffect([this.editable], () => {
+    this.addEffect([this.editableSignal], () => {
       this.updateEditable();
     });
 
     this.addEffect(
-      [this.showFrames, this.sceneSignal],
+      [this.showFramesSignal, this.sceneSignal],
       ([showFrames, scene]) => {
         scene.setFramesVisible(showFrames);
       },
     );
 
     this.addEffect(
-      [this.showGroundPlane, this.sceneSignal],
+      [this.showGroundPlaneSignal, this.sceneSignal],
       ([showGroundPlane, scene]) => {
         scene.setGridVisible(showGroundPlane);
       },
@@ -492,24 +506,143 @@ export class WorldViewer {
     this.container.classList.remove(CONTAINER_CLASS);
   }
 
+  /** Returns the id of the displayed world. */
+  getWorldId(): string {
+    return untracked(this.worldIdSignal);
+  }
+
+  /** Sets the id of the world to display. */
+  setWorldId(worldId: string) {
+    this.worldIdSignal.set(worldId);
+  }
+
+  /**
+   * Returns whether the world can be edited, e.g. by moving objects with the
+   * transformer.
+   */
+  isEditable(): boolean {
+    return untracked(this.editableSignal);
+  }
+
+  /** Sets whether the world can be edited. */
+  setEditable(editable: boolean) {
+    this.editableSignal.set(editable);
+  }
+
+  /**
+   * Returns the key under which the view is registered with the
+   * WorldWorkspaceService when `init` is called, or '' if it isn't registered.
+   *
+   * TODO(b/595300699) - This is a legacy input that will be removed soon.
+   */
+  getViewNamespace(): string {
+    return untracked(this.viewNamespaceSignal);
+  }
+
+  /**
+   * Sets the key under which the view is registered with the
+   * WorldWorkspaceService. Set it to '' to not register the view. Only takes
+   * effect if called before `init`.
+   */
+  setViewNamespace(viewNamespace: string) {
+    this.viewNamespaceSignal.set(viewNamespace);
+  }
+
+  /** Returns whether the ground plane is shown. */
+  getShowGroundPlane(): boolean {
+    return untracked(this.showGroundPlaneSignal);
+  }
+
+  /** Sets whether to show the ground plane. */
+  setShowGroundPlane(show: boolean) {
+    this.showGroundPlaneSignal.set(show);
+  }
+
+  /** Returns whether the orientation gimbal is shown. */
+  getShowGimbal(): boolean {
+    return untracked(this.showGimbalSignal);
+  }
+
+  /** Sets whether to show the orientation gimbal. */
+  setShowGimbal(show: boolean) {
+    this.showGimbalSignal.set(show);
+  }
+
+  /** Returns whether frames are shown. */
+  getShowFrames(): boolean {
+    return untracked(this.showFramesSignal);
+  }
+
+  /** Sets whether to show frames. */
+  setShowFrames(show: boolean) {
+    this.showFramesSignal.set(show);
+  }
+
+  /** Returns whether a frames-per-second counter is shown over the view. */
+  getShowFps(): boolean {
+    return untracked(this.showFpsSignal);
+  }
+
+  /** Sets whether to show a frames-per-second counter over the view. */
+  setShowFps(show: boolean) {
+    this.showFpsSignal.set(show);
+  }
+
+  /**
+   * Returns whether objects can be picked (hovered and selected) with the
+   * pointer.
+   */
+  isPickingEnabled(): boolean {
+    return untracked(this.pickingEnabledSignal);
+  }
+
+  /** Sets whether objects can be picked with the pointer. */
+  setPickingEnabled(enabled: boolean) {
+    this.pickingEnabledSignal.set(enabled);
+  }
+
+  /** Returns whether the user can move the camera with the pointer. */
+  isCameraControlsEnabled(): boolean {
+    return untracked(this.cameraControlsEnabledSignal);
+  }
+
+  /** Sets whether the user can move the camera with the pointer. */
+  setCameraControlsEnabled(enabled: boolean) {
+    this.cameraControlsEnabledSignal.set(enabled);
+  }
+
+  /** Returns the camera used to render the world. */
+  getCamera(): IntrinsicCamera {
+    return untracked(this.cameraSignal);
+  }
+
+  /**
+   * Sets the camera used to render the world. Set the same camera on several
+   * viewers to share it between them.
+   */
+  setCamera(camera: IntrinsicCamera) {
+    this.cameraSignal.set(camera);
+  }
+
   private checkAndEmitLoaded() {
     if (this.viewInitialized && this.worldModelSignal() && this.editor) {
       this.loaded.next(true);
     }
   }
 
-  /**
-   * Returns the world ID associated with this world.
-   * TODO(b/505779015) - Users of WorldViewer should access the world ID using this
-   * method, instead of accessing the worldId input signal. That input may be removed
-   * in the future.
-   */
-  getWorldId(): string {
-    return this.worldId();
-  }
-
   getWorldModelSignal(): Signal<WorldModel | undefined> {
     return this.worldModelSignal.asReadonly();
+  }
+
+  /**
+   * Returns a signal of the id of the displayed world, for callers that need
+   * to react to changes of it. Prefer `getWorldId` otherwise.
+   *
+   * TODO(b/595300699) - Remove once callers (e.g. PosingControls) no longer need
+   * to react to world id changes of a live viewer.
+   */
+  getWorldIdSignal(): Signal<string> {
+    return this.worldIdSignal.asReadonly();
   }
 
   /**
@@ -640,7 +773,7 @@ export class WorldViewer {
 
   private updateEditable() {
     if (!this.sceneSignal().root) return;
-    this.transformer?.setEnabled(this.editable());
+    this.transformer?.setEnabled(this.editableSignal());
   }
 
   // attach the transformer to the TCP of the selected robot if we're on the robot.
