@@ -33,4 +33,9 @@ export interface RenderEffects {
   readonly outlined?: Iterable<three.Object3D>;
   /** The highlights. Only the visible parts of the objects are tinted. */
   readonly highlights?: Iterable<Highlight>;
+  /**
+   * The objects to dim (and their descendants). Only the visible parts of
+   * the objects are darkened.
+   */
+  readonly dimmed?: Iterable<three.Object3D>;
 }

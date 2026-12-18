@@ -449,6 +449,22 @@ export class WorldRootNode extends IntrRootEntityNode {
   }
 
   /**
+   * Returns the visual objects to dim: while an object is deep picked, all
+   * other objects in this world are dimmed to keep focus on the deep-picked
+   * object.
+   */
+  *getDimmedObjects(): Generator<three.Object3D> {
+    if (this.deepPickedObjectId === WorldModel.NULL_OBJECT_ID) {
+      return;
+    }
+    for (const rootNode of this.traverseObjectRoots()) {
+      if (rootNode.parentObjectId !== this.deepPickedObjectId) {
+        yield* rootNode.getVisualObjects();
+      }
+    }
+  }
+
+  /**
    * Returns the nodes whose shapes are outlined: the visual and collision
    * geometry nodes of the outlined (picked) objects' entities.
    */

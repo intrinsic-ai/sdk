@@ -250,10 +250,10 @@ export class WorldScene extends three.Scene {
   }
 
   /**
-   * Sets additional render effects (outlines, highlights) for `source`,
-   * replacing any effects previously set for the same `source`. Later calls
-   * take precedence over earlier ones when highlights overlap. Pass `undefined`
-   * (or call `clearRenderEffects`) to remove them.
+   * Sets additional render effects (outlines, highlights, dimmed objects) for
+   * `source`, replacing any effects previously set for the same `source`. Later
+   * calls take precedence over earlier ones when highlights overlap. Pass
+   * `undefined` (or call `clearRenderEffects`) to remove them.
    */
   setRenderEffects(source: unknown, effects: RenderEffects | undefined) {
     // Re-insert so newer updates move to the end and win precedence.
@@ -275,17 +275,19 @@ export class WorldScene extends three.Scene {
 
   /**
    * Returns the effects to render for the scene's objects (e.g. the outline of
-   * the picked objects and hover/custom highlights), combining all
-   * `WorldRootNode`s, debug objects, and effects registered via
+   * the picked objects, hover/custom highlights, and dimmed objects), combining
+   * all `WorldRootNode`s, debug objects, and effects registered via
    * `setRenderEffects`. Call this on each render.
    */
   getRenderEffects(): RenderEffects {
     const outlined: three.Object3D[] = [];
     const highlights: Highlight[] = [];
+    const dimmed: three.Object3D[] = [];
     for (const child of this.children) {
       if (child instanceof WorldRootNode) {
         outlined.push(...child.getOutlinedObjects());
         highlights.push(...child.getHighlights());
+        dimmed.push(...child.getDimmedObjects());
       }
     }
     highlights.push(...this.debugObjects.getHighlights());
@@ -296,7 +298,10 @@ export class WorldScene extends three.Scene {
       if (effects.highlights) {
         highlights.push(...effects.highlights);
       }
+      if (effects.dimmed) {
+        dimmed.push(...effects.dimmed);
+      }
     }
-    return {outlined, highlights};
+    return {outlined, highlights, dimmed};
   }
 }

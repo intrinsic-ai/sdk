@@ -70,6 +70,9 @@ void main() {
 
 /** How strongly a highlight brightens its objects. */
 const HIGHLIGHT_STRENGTH = 0.15;
+/** How strongly dimming fades inactive objects toward a soft neutral grey. */
+const DIM_STRENGTH = 0.55;
+const DIM_COLOR = new three.Color(0xdcdcdc);
 
 /**
  * Renders a scene, and effects for sets of its objects (see `RenderEffects`).
@@ -82,8 +85,8 @@ const HIGHLIGHT_STRENGTH = 0.15;
  *   objects that are hidden behind others. Like three.js's `OutlinePass`, it
  *   draws the outline of the mask, but a simple, sharp one (without blurring)
  *   in a single extra pass.
- * - Highlights tint only the visible parts of their objects. Their masks are
- *   depth-tested against the depth of the scene's other shapes.
+ * - Highlights tint and dimming fades only the visible parts of their objects.
+ *   Their masks are depth-tested against the depth of the scene's other shapes.
  *
  * The objects are rendered with their own materials, so that e.g. hidden
  * materials (`Material.visible`) are respected.
@@ -156,11 +159,12 @@ export class OutlineRenderer {
     this.renderer.render(scene, camera);
 
     // 2. Expand each effect's objects into the concrete meshes/points that will
-    // be rendered into offscreen masks. Skip the mask passes entirely when
-    // nothing is highlighted or outlined.
+    // be rendered into offscreen masks. Skip the mask passes entirely when no
+    // effects are active.
+    const dimmed = collectShapes(effects.dimmed ?? []);
     const highlights = resolveHighlights(effects.highlights ?? []);
     const outlined = collectShapes(effects.outlined ?? []);
-    if (highlights.length === 0 && outlined.size === 0) {
+    if (dimmed.size === 0 && highlights.length === 0 && outlined.size === 0) {
       return;
     }
 
@@ -172,11 +176,11 @@ export class OutlineRenderer {
     const clearAlpha = this.renderer.getClearAlpha();
     this.renderer.setClearColor(this.transparent, 0);
 
-    // 4. Composite effects onto the main framebuffer: highlights first (depth-
-    // tested so occluded parts aren't tinted), then outlines on top so outlined
-    // objects remain visible even behind occluders.
-    if (highlights.length > 0) {
-      this.renderHighlights(scene, camera, highlights);
+    // 4. Composite effects onto the main framebuffer: dimming and highlights
+    // first (depth-tested so occluded parts aren't faded/tinted), then outlines
+    // on top so outlined objects remain visible even behind occluders.
+    if (dimmed.size > 0 || highlights.length > 0) {
+      this.renderDepthTestedTints(scene, camera, dimmed, highlights);
     }
     if (outlined.size > 0) {
       this.renderOutlines(scene, camera, outlined);
@@ -200,10 +204,11 @@ export class OutlineRenderer {
     this.renderer.render(this.outlineQuad, this.quadCamera);
   }
 
-  /** Tints the visible parts of the shapes of each highlight. */
-  private renderHighlights(
+  /** Fades dimmed shapes and tints highlighted shapes (visible parts only). */
+  private renderDepthTestedTints(
     scene: three.Scene,
     camera: three.Camera,
+    dimmed: ReadonlySet<three.Object3D>,
     highlights: ReadonlyArray<{
       shapes: ReadonlySet<three.Object3D>;
       color: three.Color;
@@ -212,16 +217,47 @@ export class OutlineRenderer {
     this.renderer.setRenderTarget(this.highlightMask);
     this.renderer.clear(true, true, false);
     this.renderSceneDepth(scene, camera);
-    for (const {shapes, color} of highlights) {
-      // Keep the scene's depth, so that the hidden parts of the shapes fail
-      // the depth test. The visible parts have the same depth, and pass.
-      this.renderer.setRenderTarget(this.highlightMask);
-      this.renderer.clear(true, false, false);
-      renderOnly(this.renderer, scene, camera, shapes);
-      this.tintQuad.material.uniforms['uColor'].value.copy(color);
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(this.tintQuad, this.quadCamera);
+    if (dimmed.size > 0) {
+      this.renderTint(
+        scene,
+        camera,
+        dimmed,
+        DIM_COLOR,
+        DIM_STRENGTH,
+        three.NormalBlending,
+      );
     }
+    for (const {shapes, color} of highlights) {
+      this.renderTint(
+        scene,
+        camera,
+        shapes,
+        color,
+        HIGHLIGHT_STRENGTH,
+        three.AdditiveBlending,
+      );
+    }
+  }
+
+  /** Renders `shapes` into the depth-tested mask and tints them on screen. */
+  private renderTint(
+    scene: three.Scene,
+    camera: three.Camera,
+    shapes: ReadonlySet<three.Object3D>,
+    color: three.Color,
+    strength: number,
+    blending: three.Blending,
+  ) {
+    // Keep the scene's depth, so that the hidden parts of the shapes fail
+    // the depth test. The visible parts have the same depth, and pass.
+    this.renderer.setRenderTarget(this.highlightMask);
+    this.renderer.clear(true, false, false);
+    renderOnly(this.renderer, scene, camera, shapes);
+    this.tintQuad.material.uniforms['uColor'].value.copy(color);
+    this.tintQuad.material.uniforms['uStrength'].value = strength;
+    this.tintQuad.material.blending = blending;
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.tintQuad, this.quadCamera);
   }
 
   /** Renders the depth of the scene's opaque shapes into the current target. */
