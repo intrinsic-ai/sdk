@@ -13,18 +13,45 @@
 // limitations under the License.
 
 import * as mathUtil from '../../utils/math';
+import * as colors from '../colors';
 import {WorldScene} from './world_scene';
 import {IntrEntityNode} from './world_scene_nodes';
 
+/** The color used to highlight phantom copies of scene nodes. */
+export const PHANTOM_HIGHLIGHT_COLOR = colors.PRIMARY_LIGHT;
+
 /**
- * Creates a phantom copy of `node` and adds it next to `node` in the scene, at
- * the same transform.
+ * Creates a phantom copy of `node`, adds it next to `node` in the scene at the
+ * same transform, and registers its highlight on `scene`. Remove it with
+ * `removePhantom`.
  */
-export function createPhantomForNode<T extends IntrEntityNode>(node: T): T {
+export function createPhantomForNode<T extends IntrEntityNode>(
+  node: T,
+  scene: WorldScene,
+): T {
   const phantom = node.createPhantom();
   node.parent?.add(phantom);
   mathUtil.updateObjectLocalTransform(phantom, node.matrix);
+  highlightPhantom(phantom, scene);
   return phantom;
+}
+
+/** Registers `phantom`'s highlight on `scene`. */
+export function highlightPhantom(phantom: IntrEntityNode, scene: WorldScene) {
+  const objects = [...phantom.traverseEntities()].map((e) =>
+    e.getVisualObject(),
+  );
+  if (objects.length > 0) {
+    scene.setRenderEffects(phantom, {
+      highlights: [{objects, color: PHANTOM_HIGHLIGHT_COLOR}],
+    });
+  }
+}
+
+/** Detaches `phantom` from the scene and clears its highlight on `scene`. */
+export function removePhantom(phantom: IntrEntityNode, scene: WorldScene) {
+  phantom.removeFromParent();
+  scene.clearRenderEffects(phantom);
 }
 
 /**

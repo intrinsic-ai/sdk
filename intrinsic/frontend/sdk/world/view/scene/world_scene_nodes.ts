@@ -156,8 +156,6 @@ export class IntrGeometryNode extends three.Object3D {
     );
     // Prepare the shape in place, as preparing may replace its nodes.
     this.parent.prepareShape(shape, this.worldGeometry);
-    // Apply the entity's display state (e.g. its outline) to the new shape.
-    this.parent.getEntityNode()?.applyDisplayStateTo(this);
     this.shownLoadId = loadId;
     return true;
   }
@@ -252,10 +250,6 @@ export abstract class IntrEntityNode extends three.Group {
   collisionNode = new CollisionGeometryGroup();
   isPhantom = false;
 
-  // The display state of the entity's shapes. Shapes that are added later
-  // (see IntrGeometryNode) get it too, see `applyDisplayStateTo`.
-  private highlighted = false;
-
   constructor(
     public entityId: number,
     public parentObjectId: number,
@@ -303,6 +297,26 @@ export abstract class IntrEntityNode extends three.Group {
           child.visible = enabled;
         }
       }
+    }
+  }
+
+  /**
+   * Returns the Object3D containing this entity's own visual representation
+   * (`visualNode` by default; `helper` for frames).
+   */
+  getVisualObject(): three.Object3D {
+    return this.visualNode;
+  }
+
+  /**
+   * Returns the visual objects for this node: for a single entity or frame,
+   * its own visual object; for an `IntrRootEntityNode`, the visual objects of
+   * all entities belonging to that world object (excluding phantoms and
+   * attached objects).
+   */
+  *getVisualObjects(): Generator<three.Object3D> {
+    for (const entity of this.traverseSelf()) {
+      yield entity.getVisualObject();
     }
   }
 
@@ -402,7 +416,6 @@ export abstract class IntrEntityNode extends three.Group {
     const clone = this.clone();
     for (const node of clone.traverseEntities()) {
       node.isPhantom = true;
-      node.enableHighlight(true);
       node.showHelpers(false);
     }
     return clone;
@@ -430,63 +443,6 @@ export abstract class IntrEntityNode extends three.Group {
       box.expandByObject(this.collisionNode);
     }
     return box;
-  }
-
-  enableHighlight(enabled: boolean, recursive = true) {
-    const entities: Iterable<IntrEntityNode> = recursive
-      ? this.traverseSelf()
-      : [this];
-    for (const entity of entities) {
-      entity.highlighted = enabled;
-      entity.applyHighlightTo(entity.visualNode);
-    }
-  }
-
-  /**
-   * Highlights this entity's world object with `enabled`, or removes the
-   * highlight if false. This isn't recursive: other world objects attached
-   * below this one (e.g. a gripper on a robot) aren't highlighted.
-   */
-  enableColorHighlight(enabled: three.Color | false) {
-    for (const entity of this.traverseSelf()) {
-      entity.visualNode.traverse((child) => {
-        if (child instanceof IntrVisualMesh) {
-          child.enableColorHighlight(enabled);
-        }
-      });
-    }
-  }
-
-  enableColorHighlightOfEntities(
-    enabled: three.Color | false,
-    entityIds: number[] | number,
-  ) {
-    const ids = Array.isArray(entityIds) ? entityIds : [entityIds];
-    for (const entity of this.traverseEntities()) {
-      if (ids.includes(entity.entityId)) {
-        entity.visualNode.traverse((child) => {
-          if (child instanceof IntrVisualMesh) {
-            child.enableColorHighlight(enabled);
-          }
-        });
-      }
-    }
-  }
-
-  /**
-   * Applies the display state of this entity (e.g. whether it is highlighted)
-   * to `node`, which contains newly added shapes of the entity.
-   */
-  applyDisplayStateTo(node: three.Object3D) {
-    this.applyHighlightTo(node);
-  }
-
-  private applyHighlightTo(node: three.Object3D) {
-    node.traverse((child) => {
-      if (child instanceof IntrVisualMesh) {
-        child.enableHighlight(this.highlighted);
-      }
-    });
   }
 
   enableDimming(enabled: boolean) {
@@ -616,10 +572,6 @@ export class IntrFrameNode extends IntrEntityNode {
     this.updateFromEntity(frame);
   }
 
-  override enableHighlight(enabled: boolean, recursive = true) {
-    this.helper.enableHighlight(enabled);
-  }
-
   override enableDimming(enabled: boolean) {
     this.helper.enableDimming(enabled);
   }
@@ -645,6 +597,10 @@ export class IntrFrameNode extends IntrEntityNode {
       new three.Vector3(),
       new three.Vector3(),
     ).applyMatrix4(this.matrixWorld);
+  }
+
+  override getVisualObject(): three.Object3D {
+    return this.helper;
   }
 
   override getRenderables(): Array<three.Mesh | three.Points> {

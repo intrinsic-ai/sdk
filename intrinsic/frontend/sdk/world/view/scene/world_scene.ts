@@ -26,10 +26,10 @@ import type {PickerManager} from '../picker_manager';
 import type {Highlight, RenderEffects} from '../rendering/render_effects';
 import {createGrid} from '../shapes/primitives';
 import {WorldRootNode} from './world_root_node';
-import type {
-  IntrEntityNode,
-  IntrKinematicRootEntityNode,
-  IntrRootEntityNode,
+import {
+  type IntrEntityNode,
+  type IntrKinematicRootEntityNode,
+  type IntrRootEntityNode,
 } from './world_scene_nodes';
 
 const GROUND_PLANE_SIZE = 10;
@@ -96,6 +96,9 @@ export class WorldScene extends three.Scene {
 
   // Allows adding debug objects to this scene
   private readonly debugObjects = new DebugObjects(this);
+  // Additional render effects registered by plugins, services, or components,
+  // keyed by source so independent callers don't overwrite each other.
+  private readonly extraEffects = new Map<unknown, RenderEffects>();
 
   constructor(deps: WorldSceneDeps) {
     super();
@@ -247,10 +250,34 @@ export class WorldScene extends three.Scene {
   }
 
   /**
+   * Sets additional render effects (outlines, highlights) for `source`,
+   * replacing any effects previously set for the same `source`. Later calls
+   * take precedence over earlier ones when highlights overlap. Pass `undefined`
+   * (or call `clearRenderEffects`) to remove them.
+   */
+  setRenderEffects(source: unknown, effects: RenderEffects | undefined) {
+    // Re-insert so newer updates move to the end and win precedence.
+    const hadEffects = this.extraEffects.delete(source);
+    if (effects) {
+      this.extraEffects.set(source, effects);
+    }
+    if (hadEffects || effects) {
+      this.updatedSubject.next();
+    }
+  }
+
+  /** Removes any additional render effects previously set for `source`. */
+  clearRenderEffects(source: unknown) {
+    if (this.extraEffects.delete(source)) {
+      this.updatedSubject.next();
+    }
+  }
+
+  /**
    * Returns the effects to render for the scene's objects (e.g. the outline of
-   * the picked objects), of all `WorldRootNode`s in the scene (its root, and
-   * e.g. overlays that plugins add). Call this on each render: the effects
-   * change e.g. when objects are picked, hovered, or the scene is rebuilt.
+   * the picked objects and hover/custom highlights), combining all
+   * `WorldRootNode`s, debug objects, and effects registered via
+   * `setRenderEffects`. Call this on each render.
    */
   getRenderEffects(): RenderEffects {
     const outlined: three.Object3D[] = [];
@@ -259,6 +286,15 @@ export class WorldScene extends three.Scene {
       if (child instanceof WorldRootNode) {
         outlined.push(...child.getOutlinedObjects());
         highlights.push(...child.getHighlights());
+      }
+    }
+    highlights.push(...this.debugObjects.getHighlights());
+    for (const effects of this.extraEffects.values()) {
+      if (effects.outlined) {
+        outlined.push(...effects.outlined);
+      }
+      if (effects.highlights) {
+        highlights.push(...effects.highlights);
       }
     }
     return {outlined, highlights};

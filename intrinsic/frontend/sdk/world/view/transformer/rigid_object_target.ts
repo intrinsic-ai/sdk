@@ -16,7 +16,7 @@ import * as three from 'three';
 
 import {WorldEditor} from '../../editor/world_editor';
 import * as mathUtil from '../../utils/math';
-import {syncPhantom} from '../scene/phantom';
+import {highlightPhantom, removePhantom, syncPhantom} from '../scene/phantom';
 import {WorldScene} from '../scene/world_scene';
 import {IntrEntityNode} from '../scene/world_scene_nodes';
 import {computeDistanceToSurfaceBelow} from '../snapping';
@@ -118,6 +118,7 @@ export class RigidObjectTarget implements TransformTarget {
     for (const {oid, node, phantom} of createdPhantoms) {
       node.parent?.add(phantom);
       mathUtil.updateObjectLocalTransform(phantom, node.matrix);
+      highlightPhantom(phantom, this.scene);
       if (oid !== this.activeObjectId) {
         secondaryPhantoms.set(oid, phantom);
       }
@@ -240,9 +241,9 @@ export class RigidObjectTarget implements TransformTarget {
   }
 
   dispose() {
-    this.node.removeFromParent();
+    removePhantom(this.node, this.scene);
     for (const phantom of this.secondaryPhantoms.values()) {
-      phantom.removeFromParent();
+      removePhantom(phantom, this.scene);
     }
   }
 }

@@ -18,7 +18,7 @@
 import * as three from 'three';
 
 import {isMesh} from '../utils/three_typechecks';
-import {IntrVisualMesh} from './shapes/intr_visual_shapes';
+import type {Highlight} from './rendering/render_effects';
 
 /**
  * A class to manage and display debug objects in the scene.
@@ -26,6 +26,7 @@ import {IntrVisualMesh} from './shapes/intr_visual_shapes';
  */
 export class DebugObjects {
   private debugObjects: three.Object3D[] = [];
+  private debugHighlights: Highlight[] = [];
 
   constructor(private readonly scene: three.Scene) {}
 
@@ -53,11 +54,12 @@ export class DebugObjects {
   }
 
   highlightMeshes(obj: three.Object3D) {
-    obj.traverse((child) => {
-      if (child instanceof IntrVisualMesh) {
-        child.enableColorHighlight(getRandomColor(obj.id));
-      }
-    });
+    this.debugHighlights.push({objects: [obj], color: getRandomColor(obj.id)});
+  }
+
+  /** Returns the debug highlights to render on top of the scene. */
+  getHighlights(): readonly Highlight[] {
+    return this.debugHighlights;
   }
 
   /**
@@ -84,6 +86,7 @@ export class DebugObjects {
       }
     });
     this.debugObjects = [];
+    this.debugHighlights = [];
   }
 }
 

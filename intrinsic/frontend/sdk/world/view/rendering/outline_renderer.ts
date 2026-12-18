@@ -158,9 +158,7 @@ export class OutlineRenderer {
     // 2. Expand each effect's objects into the concrete meshes/points that will
     // be rendered into offscreen masks. Skip the mask passes entirely when
     // nothing is highlighted or outlined.
-    const highlights = [...(effects.highlights ?? [])]
-      .map(({objects, color}) => ({shapes: collectShapes(objects), color}))
-      .filter(({shapes}) => shapes.size > 0);
+    const highlights = resolveHighlights(effects.highlights ?? []);
     const outlined = collectShapes(effects.outlined ?? []);
     if (highlights.length === 0 && outlined.size === 0) {
       return;
@@ -207,7 +205,7 @@ export class OutlineRenderer {
     scene: three.Scene,
     camera: three.Camera,
     highlights: ReadonlyArray<{
-      shapes: Set<three.Object3D>;
+      shapes: ReadonlySet<three.Object3D>;
       color: three.Color;
     }>,
   ) {
@@ -318,6 +316,41 @@ function isShape(object: three.Object3D): boolean {
     object instanceof three.Line ||
     object instanceof three.Sprite
   );
+}
+
+/**
+ * Collects the shapes for each highlight. When a shape appears in multiple
+ * highlights, later highlights take precedence over earlier ones. Highlights
+ * with the same color are merged into a single pass.
+ */
+function resolveHighlights(
+  highlights: Iterable<{
+    readonly objects: Iterable<three.Object3D>;
+    readonly color: three.Color;
+  }>,
+): Array<{shapes: Set<three.Object3D>; color: three.Color}> {
+  const list = [...highlights];
+  const claimed = new Set<three.Object3D>();
+  const byColor = new Map<
+    string,
+    {shapes: Set<three.Object3D>; color: three.Color}
+  >();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const {objects, color} = list[i];
+    const colorKey = `${color.r},${color.g},${color.b}`;
+    for (const shape of collectShapes(objects)) {
+      if (!claimed.has(shape)) {
+        claimed.add(shape);
+        let entry = byColor.get(colorKey);
+        if (!entry) {
+          entry = {shapes: new Set(), color};
+          byColor.set(colorKey, entry);
+        }
+        entry.shapes.add(shape);
+      }
+    }
+  }
+  return [...byColor.values()].reverse();
 }
 
 /** Returns the meshes and points in `objects` and their descendants. */

@@ -102,14 +102,6 @@ export class IntrVisualMesh extends three.Mesh {
     this.material.transmission = materialProperties.transmission;
   }
 
-  enableHighlight(enabled: boolean) {
-    this.material.enableHighlight(enabled);
-  }
-
-  enableColorHighlight(enabled: three.Color | false) {
-    this.material.enableColorHighlight(enabled);
-  }
-
   makeInvisible(enabled: boolean) {
     this.material.makeInvisible(enabled);
   }
@@ -141,10 +133,6 @@ export class IntrVisualPoints extends three.Points {
     // Ensure materials have unique references
     clone.material = this.material.clone();
     return clone as this;
-  }
-
-  enableHighlight(enabled: boolean) {
-    this.material.enableHighlight(enabled);
   }
 
   isInvisible(): boolean {

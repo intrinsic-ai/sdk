@@ -86,14 +86,6 @@ export class FrameAxes extends three.Object3D {
     return inst;
   }
 
-  enableHighlight(enabled: boolean) {
-    this.traverse((n: three.Object3D) => {
-      if (isMesh(n) && n.material instanceof materials.IntrBasicMaterial) {
-        n.material.enableHighlight(enabled);
-      }
-    });
-  }
-
   enableDimming(disabled: boolean) {
     this.traverse((n: three.Object3D) => {
       if (isMesh(n) && n.material instanceof materials.IntrBasicMaterial) {

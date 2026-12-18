@@ -36,7 +36,6 @@ import {SceneHelper} from '../shapes/scene_helper';
 import {SceneUpdater} from './scene_updater';
 import {
   IntrEntityNode,
-  IntrFrameNode,
   IntrKinematicRootEntityNode,
   IntrRootEntityNode,
 } from './world_scene_nodes';
@@ -275,13 +274,6 @@ export class WorldRootNode extends IntrRootEntityNode {
       .pipe(takeUntil(this.destroyed))
       .subscribe((oid: number) => {
         this.hoveredObjectId = oid;
-        for (const node of this.traverseFrames()) {
-          node.enableHighlight(false);
-        }
-        const node = this.getNodeById(oid);
-        if (node instanceof IntrFrameNode) {
-          node.enableHighlight(true);
-        }
       });
 
     // Deep object picking
@@ -423,8 +415,8 @@ export class WorldRootNode extends IntrRootEntityNode {
   }
 
   /**
-   * Returns the highlights of the objects in this world: the hovered object,
-   * or, while an object is deep picked, its picked or hovered entity.
+   * Returns the highlight of the hovered object or frame in this world (or,
+   * while an object is deep picked, its picked or hovered entity).
    */
   *getHighlights(): Generator<Highlight> {
     const objects = [...this.getHighlightedObjects()];
@@ -437,21 +429,22 @@ export class WorldRootNode extends IntrRootEntityNode {
    * Yields the nodes to highlight. Behavior differs depending on whether we
    * are deep picking (an object is focused): while deep picking, only the
    * picked/hovered entity belonging to the focused object is highlighted;
-   * otherwise, all own entities of the hovered object are highlighted.
+   * otherwise, the hovered frame or all own entities of the hovered object
+   * are highlighted.
    */
   private *getHighlightedObjects(): Generator<three.Object3D> {
     if (this.deepPickedObjectId !== WorldModel.NULL_OBJECT_ID) {
       // Only the entity is highlighted, not its whole subtree.
       const entity = this.getNodeByEntityId(this.highlightedEntityId);
       if (entity && entity.parentObjectId === this.deepPickedObjectId) {
-        yield entity.visualNode;
+        yield entity.getVisualObject();
       }
       return;
     }
-    // Like the outline, this skips phantoms and attached objects.
-    const objectNode = this.getNodeByObjectId(this.hoveredObjectId);
-    for (const entity of objectNode?.traverseOwnEntities() ?? []) {
-      yield entity.visualNode;
+    const node = this.getNodeById(this.hoveredObjectId);
+    if (node) {
+      // Like the outline, this skips phantoms and attached objects.
+      yield* node.getVisualObjects();
     }
   }
 
