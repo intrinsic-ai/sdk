@@ -15,10 +15,12 @@
 #include "intrinsic/geometry/tools/geotk/process_commands.h"
 
 #include <CLI/CLI.hpp>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -27,6 +29,7 @@
 #include "intrinsic/geometry/api/exact_geometry.h"
 #include "intrinsic/geometry/api/geometry.h"
 #include "intrinsic/geometry/api/simplify_mesh_strict_memoize.h"
+#include "intrinsic/geometry/convex/compute_coacd.h"
 #include "intrinsic/geometry/mesh/mesh.h"
 #include "intrinsic/geometry/proto/v1/geometry_storage_refs.pb.h"
 #include "intrinsic/geometry/storage/geometry_store.h"
@@ -47,12 +50,35 @@ void ThrowIfError(const absl::Status& status) {
   }
 }
 
-struct SimplifyOptions {
+struct CommonIoOptions {
   std::string input_path;
   std::string output_path;
   std::string exact_ref;
+};
+
+struct SimplifyOptions {
+  CommonIoOptions io;
   double max_hausdorff_distance = 0.0;
 };
+
+struct CoacdCommandOptions {
+  CommonIoOptions io;
+  CoacdOptions coacd_options;
+};
+
+// Binds required `-i,--input`, `-o,--output`, and `--exact_ref` flags onto
+// `cmd`.
+void BindCommonIoFlags(CLI::App& cmd, CommonIoOptions& io) {
+  cmd.add_option("-i,--input", io.input_path,
+                 "Input geometry storage directory or .gzf")
+      ->required();
+  cmd.add_option("-o,--output", io.output_path,
+                 "Output geometry storage directory or .gzf")
+      ->required();
+  cmd.add_option("--exact_ref", io.exact_ref,
+                 "Input exact geometry storage reference")
+      ->required();
+}
 
 // Writes `out_ref` and, when `output` is a mesh, its size to `stdout`. The
 // simplifier returns some inputs unchanged, for example a point cloud when
@@ -81,26 +107,83 @@ absl::StatusOr<Geometry> LoadInputGeometry(absl::string_view input_path,
       MakeGeometryStorageRefs({.exact_geometry_ref = exact_ref}));
 }
 
-// Loads `opts.exact_ref` from `opts.input_path`, simplifies its mesh with
+// Loads `opts.io.exact_ref`, decomposes it into approximate convex hulls with
+// `ComputeCoacd`, saves every hull to `opts.io.output_path`, and writes the
+// hull count and saved refs to `stdout`.
+//
+// Invalid options and an input that yields no hulls (for example an empty or
+// degenerate mesh) fail before the output store is opened, so they leave no
+// output behind. The input is opened read-only, and the output may be the same
+// path as the input.
+absl::Status RunCoacd(const CoacdCommandOptions& opts) {
+  INTR_RETURN_IF_ERROR(ValidateCoacdOptions(opts.coacd_options));
+  INTR_ASSIGN_OR_RETURN(
+      const Geometry input,
+      LoadInputGeometry(opts.io.input_path, opts.io.exact_ref));
+  INTR_ASSIGN_OR_RETURN(const std::vector<Geometry> hulls,
+                        ComputeCoacd(input, opts.coacd_options));
+  if (hulls.empty()) {
+    return absl::InvalidArgumentError(absl::StrFormat(
+        "CoACD generated no hulls for '%s'; is the mesh empty or degenerate?",
+        opts.io.exact_ref));
+  }
+
+  INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
+                        GeometryStore::Open(opts.io.output_path));
+  std::vector<std::string> saved_refs;
+  saved_refs.reserve(hulls.size());
+  for (size_t i = 0; i < hulls.size(); ++i) {
+    INTR_ASSIGN_OR_RETURN(const GeometryStorageRefs refs,
+                          out_store.Save(hulls[i]),
+                          _ << " (saving hull " << i << " of " << hulls.size()
+                            << " for exact_ref '" << opts.io.exact_ref << "')");
+    saved_refs.push_back(refs.exact_geometry_ref());
+  }
+  INTR_RETURN_IF_ERROR(out_store.Flush());
+
+  absl::PrintF("hull_count: %zu\n", hulls.size());
+  for (size_t i = 0; i < hulls.size(); ++i) {
+    INTR_RETURN_IF_ERROR(PrintOutput(saved_refs[i], hulls[i]));
+  }
+  return absl::OkStatus();
+}
+
+// Loads `opts.io.exact_ref` from `opts.io.input_path`, simplifies its mesh with
 // SimplifyMeshStrictMemoize, as the geometry processing pipeline does, saves
-// the result to `opts.output_path`, and writes the saved ref to `stdout`.
+// the result to `opts.io.output_path`, and writes the saved ref to `stdout`.
 //
 // The input is opened read-only, so a missing input fails without creating a
 // store. The output may be the same path as the input.
 absl::Status RunSimplify(const SimplifyOptions& opts) {
-  INTR_ASSIGN_OR_RETURN(const Geometry input,
-                        LoadInputGeometry(opts.input_path, opts.exact_ref));
+  INTR_ASSIGN_OR_RETURN(
+      const Geometry input,
+      LoadInputGeometry(opts.io.input_path, opts.io.exact_ref));
   INTR_ASSIGN_OR_RETURN(
       const Geometry output,
       SimplifyMeshStrictMemoize(input, opts.max_hausdorff_distance));
 
   INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
-                        GeometryStore::Open(opts.output_path));
+                        GeometryStore::Open(opts.io.output_path));
   INTR_ASSIGN_OR_RETURN(const GeometryStorageRefs saved_refs,
                         out_store.Save(output));
   INTR_RETURN_IF_ERROR(out_store.Flush());
 
   return PrintOutput(saved_refs.exact_geometry_ref(), output);
+}
+
+void SetupCoacdCommand(CLI::App& process_cmd) {
+  const auto opts = std::make_shared<CoacdCommandOptions>();
+  CLI::App* const cmd = process_cmd.add_subcommand(
+      "coacd", "Decompose a mesh into approximate convex hulls using CoACD");
+  BindCommonIoFlags(*cmd, opts->io);
+  cmd->add_option("--threshold", opts->coacd_options.threshold,
+                  "CoACD concavity threshold in [0.0, 1.0]")
+      ->capture_default_str();
+  cmd->add_option(
+         "--max_convex_hull", opts->coacd_options.max_convex_hull,
+         "Maximum convex hulls to generate (>= 1, or -1 for unlimited)")
+      ->capture_default_str();
+  cmd->callback([opts]() { ThrowIfError(RunCoacd(*opts)); });
 }
 
 void SetupSimplifyCommand(CLI::App& process_cmd) {
@@ -109,15 +192,7 @@ void SetupSimplifyCommand(CLI::App& process_cmd) {
       "simplify",
       "Simplify a mesh, keeping every point of the original within "
       "--max_hausdorff_distance of the result");
-  cmd->add_option("-i,--input", opts->input_path,
-                  "Input geometry storage directory or .gzf")
-      ->required();
-  cmd->add_option("-o,--output", opts->output_path,
-                  "Output geometry storage directory or .gzf")
-      ->required();
-  cmd->add_option("--exact_ref", opts->exact_ref,
-                  "Input exact geometry storage reference")
-      ->required();
+  BindCommonIoFlags(*cmd, opts->io);
   cmd->add_option("--max_hausdorff_distance", opts->max_hausdorff_distance,
                   "Maximum distance (meters) from the original mesh to the "
                   "simplified one (>= 0)")
@@ -132,6 +207,7 @@ void SetupProcessCommands(CLI::App& app) {
       "process", "Run geometry processing operations on a stored geometry");
   process_cmd->require_subcommand(1);
 
+  SetupCoacdCommand(*process_cmd);
   SetupSimplifyCommand(*process_cmd);
 }
 

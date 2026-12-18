@@ -40,6 +40,7 @@ cc_library(
     hdrs = ["compute_coacd.h"],
     copts = ["-fexceptions"],
     visibility = [
+        "//intrinsic/geometry/tools/geotk:__pkg__",
     ],
     deps = [
         ":coacd_mesh_conversion",

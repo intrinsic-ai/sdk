@@ -55,6 +55,7 @@ cc_library(
         "//intrinsic/geometry/api:exact_geometry",
         "//intrinsic/geometry/api:geometry",
         "//intrinsic/geometry/api:simplify_mesh_strict_memoize",
+        "//intrinsic/geometry/convex:compute_coacd",
         "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
         "//intrinsic/geometry/storage:geometry_store",
