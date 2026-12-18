@@ -20,8 +20,10 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "absl/cleanup/cleanup.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
@@ -130,6 +132,9 @@ absl::Status RunCoacd(const CoacdCommandOptions& opts) {
 
   INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
                         GeometryStore::Open(opts.io.output_path));
+  // If anything below fails, drop the staged writes so a failed run doesn't
+  // commit a partial `.gzf` archive.
+  absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
   std::vector<std::string> saved_refs;
   saved_refs.reserve(hulls.size());
   for (size_t i = 0; i < hulls.size(); ++i) {
@@ -140,6 +145,7 @@ absl::Status RunCoacd(const CoacdCommandOptions& opts) {
     saved_refs.push_back(refs.exact_geometry_ref());
   }
   INTR_RETURN_IF_ERROR(out_store.Flush());
+  std::move(discard_on_error).Cancel();
 
   absl::PrintF("hull_count: %zu\n", hulls.size());
   for (size_t i = 0; i < hulls.size(); ++i) {
@@ -164,9 +170,13 @@ absl::Status RunSimplify(const SimplifyOptions& opts) {
 
   INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
                         GeometryStore::Open(opts.io.output_path));
+  // If anything below fails, drop the staged writes so a failed run doesn't
+  // commit a partial `.gzf` archive.
+  absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
   INTR_ASSIGN_OR_RETURN(const GeometryStorageRefs saved_refs,
                         out_store.Save(output));
   INTR_RETURN_IF_ERROR(out_store.Flush());
+  std::move(discard_on_error).Cancel();
 
   return PrintOutput(saved_refs.exact_geometry_ref(), output);
 }

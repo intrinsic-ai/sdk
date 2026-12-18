@@ -61,6 +61,7 @@ cc_library(
         "//intrinsic/geometry/storage:geometry_store",
         "//intrinsic/util/object_store:object_ref",
         "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/cleanup",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings:str_format",

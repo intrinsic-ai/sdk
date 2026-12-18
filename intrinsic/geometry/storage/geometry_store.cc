@@ -184,4 +184,10 @@ absl::Status GeometryStore::Flush() {
   return absl::OkStatus();
 }
 
+void GeometryStore::Discard() {
+  if (gzfile_ != nullptr) {
+    gzfile_->Discard();
+  }
+}
+
 }  // namespace intrinsic::geo

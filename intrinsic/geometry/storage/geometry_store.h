@@ -88,6 +88,12 @@ class GeometryStore {
   // A no-op for read-only stores.
   absl::Status Flush();
 
+  // Drops writes that haven't been flushed, for example after a failed save, so
+  // a `.gzf` archive on disk is left as of the last Flush() (or not created).
+  // Directory stores write each geometry during Save(), so this is a no-op for
+  // them. The store must not be used afterwards, except to destroy it.
+  void Discard();
+
  private:
   static absl::StatusOr<GeometryStore> OpenGzf(absl::string_view storage_path,
                                                OpenMode mode);
