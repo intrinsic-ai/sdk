@@ -28,6 +28,7 @@
 #include "absl/strings/string_view.h"
 #include "intrinsic/math/pose3.h"
 #include "intrinsic/math/proto_conversion.h"
+#include "intrinsic/scene/proto/v1/collision_rules.pb.h"
 #include "intrinsic/scene/proto/v1/entity.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object_updates.pb.h"
@@ -41,6 +42,8 @@ namespace {
 
 using ::intrinsic::Pose3d;
 using ::intrinsic::ToProto;
+using ::intrinsic_proto::scene_object::v1::CollisionEntityPair;
+using ::intrinsic_proto::scene_object::v1::CollisionExclusionRule;
 using ::intrinsic_proto::scene_object::v1::CreateFrameUpdate;
 using ::intrinsic_proto::scene_object::v1::DeleteEntityUpdate;
 using ::intrinsic_proto::scene_object::v1::Entity;
@@ -48,6 +51,7 @@ using ::intrinsic_proto::scene_object::v1::EntityPoseUpdate;
 using ::intrinsic_proto::scene_object::v1::ReparentEntityUpdate;
 using ::intrinsic_proto::scene_object::v1::SceneObject;
 using ::intrinsic_proto::scene_object::v1::SceneObjectUpdates;
+using ::intrinsic_proto::scene_object::v1::UpdateCollisionRules;
 using ::intrinsic_proto::scene_object::v1::UpdateFrameProperties;
 
 // Applies `updates` to an already-validated `scene_object`, verifies post-edit
@@ -101,6 +105,21 @@ absl::StatusOr<const Entity*> FindFrameEntity(const SceneObjectView& view,
         absl::StrCat("Entity '", frame_name, "' is not a frame"));
   }
   return entity;
+}
+
+// Validates that `entity_name` identifies an existing link entity in `view`.
+absl::Status ValidateLinkEntity(const SceneObjectView& view,
+                                absl::string_view entity_name) {
+  const Entity* const entity = view.FindEntity(entity_name);
+  if (entity == nullptr) {
+    return absl::NotFoundError(
+        absl::StrCat("Link '", entity_name, "' not found"));
+  }
+  if (!entity->has_link()) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("Entity '", entity_name, "' is not a link"));
+  }
+  return absl::OkStatus();
 }
 
 // Resolves `relative_pose` for `frame_name` into `parent_name`'s local frame
@@ -251,6 +270,39 @@ absl::StatusOr<SceneObject> DeleteFrame(const SceneObject& scene_object,
       updates.add_updates()->mutable_delete_entity();
   del->set_entity_name(params.frame_name);
   del->set_child_policy(params.child_policy);
+  return ApplyUpdates(scene_object, updates);
+}
+
+absl::StatusOr<SceneObject> AddCollisionExclusion(
+    const SceneObject& scene_object, absl::string_view entity_a,
+    absl::string_view entity_b) {
+  if (entity_a.empty() || entity_b.empty() || entity_a == entity_b) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("entity_a ('", entity_a, "') and entity_b ('", entity_b,
+                     "') must be distinct non-empty entity names"));
+  }
+  INTR_ASSIGN_OR_RETURN(const SceneObjectView view,
+                        SceneObjectView::Create(scene_object));
+  INTR_RETURN_IF_ERROR(ValidateLinkEntity(view, entity_a));
+  INTR_RETURN_IF_ERROR(ValidateLinkEntity(view, entity_b));
+
+  CollisionEntityPair entity_pair;
+  entity_pair.mutable_left_entity()->set_entity_name(entity_a);
+  entity_pair.mutable_right_entity()->set_entity_name(entity_b);
+
+  SceneObjectUpdates updates;
+  UpdateCollisionRules* const remove_update =
+      updates.add_updates()->mutable_update_collision_rules();
+  remove_update->set_policy(UpdateCollisionRules::POLICY_REMOVE);
+  *remove_update->mutable_exclusion_rule()->mutable_entity_pair() = entity_pair;
+
+  UpdateCollisionRules* const append_update =
+      updates.add_updates()->mutable_update_collision_rules();
+  append_update->set_policy(UpdateCollisionRules::POLICY_APPEND);
+  CollisionExclusionRule* const exclusion_rule =
+      append_update->mutable_exclusion_rule();
+  exclusion_rule->set_is_excluded(true);
+  *exclusion_rule->mutable_entity_pair() = std::move(entity_pair);
   return ApplyUpdates(scene_object, updates);
 }
 

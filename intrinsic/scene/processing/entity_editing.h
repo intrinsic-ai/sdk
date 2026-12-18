@@ -22,6 +22,7 @@
 #include <variant>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
 #include "intrinsic/math/pose3.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object_updates.pb.h"
@@ -105,6 +106,15 @@ struct DeleteFrameParams {
 absl::StatusOr<intrinsic_proto::scene_object::v1::SceneObject> DeleteFrame(
     const intrinsic_proto::scene_object::v1::SceneObject& scene_object,
     const DeleteFrameParams& params);
+
+// Excludes collisions between link entities `entity_a` and `entity_b` in
+// `scene_object`, removing any prior exact rules for the pair in either order
+// and appending the new rule last so it takes precedence over earlier wildcard
+// rules.
+absl::StatusOr<intrinsic_proto::scene_object::v1::SceneObject>
+AddCollisionExclusion(
+    const intrinsic_proto::scene_object::v1::SceneObject& scene_object,
+    absl::string_view entity_a, absl::string_view entity_b);
 
 }  // namespace intrinsic::scene_object
 

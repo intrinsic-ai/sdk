@@ -122,6 +122,7 @@ cc_library(
     deps = [
         "//intrinsic/math:pose3",
         "//intrinsic/math:proto_conversion",
+        "//intrinsic/scene/proto/v1:collision_rules_cc_proto",
         "//intrinsic/scene/proto/v1:entity_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_updates_cc_proto",
