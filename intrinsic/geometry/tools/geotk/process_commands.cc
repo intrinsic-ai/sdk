@@ -16,48 +16,22 @@
 
 #include <CLI/CLI.hpp>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
-#include "absl/cleanup/cleanup.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
-#include "absl/strings/string_view.h"
 #include "absl/types/span.h"
-#include "intrinsic/geometry/api/exact_geometry.h"
 #include "intrinsic/geometry/api/geometry.h"
 #include "intrinsic/geometry/api/simplify_mesh_strict_memoize.h"
 #include "intrinsic/geometry/convex/compute_coacd.h"
-#include "intrinsic/geometry/mesh/mesh.h"
-#include "intrinsic/geometry/proto/v1/geometry_storage_refs.pb.h"
-#include "intrinsic/geometry/storage/geometry_store.h"
-#include "intrinsic/util/object_store/object_ref.h"
+#include "intrinsic/geometry/tools/geotk/process_io.h"
 #include "intrinsic/util/status/status_macros.h"
 
 namespace intrinsic::geo {
 namespace {
-
-using ::intrinsic_proto::geometry::v1::GeometryStorageRefs;
-
-// Writes `"Error: <message>\n"` to `stderr` and throws
-// `CLI::RuntimeError(EXIT_FAILURE)` when `status` is not OK.
-void ThrowIfError(const absl::Status& status) {
-  if (!status.ok()) {
-    absl::FPrintF(stderr, "Error: %s\n", status.message());
-    throw CLI::RuntimeError(EXIT_FAILURE);
-  }
-}
-
-struct CommonIoOptions {
-  std::string input_path;
-  std::string output_path;
-  std::string exact_ref;
-};
 
 struct SimplifyOptions {
   CommonIoOptions io;
@@ -68,71 +42,6 @@ struct CoacdCommandOptions {
   CommonIoOptions io;
   CoacdOptions coacd_options;
 };
-
-// Binds required `-i,--input`, `-o,--output`, and `--exact_ref` flags onto
-// `cmd`.
-void BindCommonIoFlags(CLI::App& cmd, CommonIoOptions& io) {
-  cmd.add_option("-i,--input", io.input_path,
-                 "Input geometry storage directory or .gzf")
-      ->required();
-  cmd.add_option("-o,--output", io.output_path,
-                 "Output geometry storage directory or .gzf")
-      ->required();
-  cmd.add_option("--exact_ref", io.exact_ref,
-                 "Input exact geometry storage reference")
-      ->required();
-}
-
-// Writes `out_ref` and, when `output` is a mesh, its size to `stdout`. The
-// simplifier returns some inputs unchanged, for example a point cloud when
-// `max_hausdorff_distance` is 0, so `output` isn't always a mesh.
-absl::Status PrintOutput(absl::string_view out_ref, const Geometry& output) {
-  absl::PrintF("exact_ref: %s\n", out_ref);
-  if (!output.GetExactGeometry().HasMesh()) {
-    return absl::OkStatus();
-  }
-  INTR_ASSIGN_OR_RETURN(const ObjectRef<Mesh> mesh,
-                        output.GetExactGeometry().GetMesh());
-  absl::PrintF("mesh: %zu vertices, %zu faces\n", mesh.Value().vertex_count(),
-               mesh.Value().face_count());
-  return absl::OkStatus();
-}
-
-// Opens `input_path` read-only, loads `exact_ref`, and closes the store before
-// returning so in-place `.gzf` updates do not hold a stale handle across
-// writes.
-absl::StatusOr<Geometry> LoadInputGeometry(absl::string_view input_path,
-                                           absl::string_view exact_ref) {
-  INTR_ASSIGN_OR_RETURN(
-      const GeometryStore in_store,
-      GeometryStore::Open(input_path, GeometryStore::OpenMode::kReadOnly));
-  return in_store.Load(
-      MakeGeometryStorageRefs({.exact_geometry_ref = exact_ref}));
-}
-
-// Saves `outputs` to a store at `output_path`, flushes it, and returns each
-// output's saved exact ref, in order. `exact_ref` (the input's ref) is only
-// used in error messages. If saving or flushing fails, the staged writes are
-// discarded so a failed run doesn't commit a partial `.gzf` archive.
-absl::StatusOr<std::vector<std::string>> SaveOutputs(
-    absl::string_view output_path, absl::Span<const Geometry> outputs,
-    absl::string_view exact_ref) {
-  INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
-                        GeometryStore::Open(output_path));
-  absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
-  std::vector<std::string> saved_refs;
-  saved_refs.reserve(outputs.size());
-  for (size_t i = 0; i < outputs.size(); ++i) {
-    INTR_ASSIGN_OR_RETURN(
-        const GeometryStorageRefs refs, out_store.Save(outputs[i]),
-        _ << " (saving output " << i << " of " << outputs.size()
-          << " for exact_ref '" << exact_ref << "')");
-    saved_refs.push_back(refs.exact_geometry_ref());
-  }
-  INTR_RETURN_IF_ERROR(out_store.Flush());
-  std::move(discard_on_error).Cancel();
-  return saved_refs;
-}
 
 // Loads `opts.io.exact_ref`, decomposes it into approximate convex hulls with
 // `ComputeCoacd`, saves every hull to `opts.io.output_path`, and writes the
