@@ -26,6 +26,7 @@ go_library(
         "//intrinsic/kubernetes/vmpool/service/internal/clients:__subpackages__",
         "//intrinsic/kubernetes/vmpool/updater/internal:__pkg__",
         "//intrinsic/tools/inctl/cmd/cluster:__subpackages__",
+        "//intrinsic/tools/inctl/cmd/platform:__subpackages__",
     ],
 )
 
