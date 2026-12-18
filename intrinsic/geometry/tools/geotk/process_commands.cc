@@ -28,6 +28,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/string_view.h"
+#include "absl/types/span.h"
 #include "intrinsic/geometry/api/exact_geometry.h"
 #include "intrinsic/geometry/api/geometry.h"
 #include "intrinsic/geometry/api/simplify_mesh_strict_memoize.h"
@@ -109,6 +110,30 @@ absl::StatusOr<Geometry> LoadInputGeometry(absl::string_view input_path,
       MakeGeometryStorageRefs({.exact_geometry_ref = exact_ref}));
 }
 
+// Saves `outputs` to a store at `output_path`, flushes it, and returns each
+// output's saved exact ref, in order. `exact_ref` (the input's ref) is only
+// used in error messages. If saving or flushing fails, the staged writes are
+// discarded so a failed run doesn't commit a partial `.gzf` archive.
+absl::StatusOr<std::vector<std::string>> SaveOutputs(
+    absl::string_view output_path, absl::Span<const Geometry> outputs,
+    absl::string_view exact_ref) {
+  INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
+                        GeometryStore::Open(output_path));
+  absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
+  std::vector<std::string> saved_refs;
+  saved_refs.reserve(outputs.size());
+  for (size_t i = 0; i < outputs.size(); ++i) {
+    INTR_ASSIGN_OR_RETURN(
+        const GeometryStorageRefs refs, out_store.Save(outputs[i]),
+        _ << " (saving output " << i << " of " << outputs.size()
+          << " for exact_ref '" << exact_ref << "')");
+    saved_refs.push_back(refs.exact_geometry_ref());
+  }
+  INTR_RETURN_IF_ERROR(out_store.Flush());
+  std::move(discard_on_error).Cancel();
+  return saved_refs;
+}
+
 // Loads `opts.io.exact_ref`, decomposes it into approximate convex hulls with
 // `ComputeCoacd`, saves every hull to `opts.io.output_path`, and writes the
 // hull count and saved refs to `stdout`.
@@ -130,22 +155,9 @@ absl::Status RunCoacd(const CoacdCommandOptions& opts) {
         opts.io.exact_ref));
   }
 
-  INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
-                        GeometryStore::Open(opts.io.output_path));
-  // If anything below fails, drop the staged writes so a failed run doesn't
-  // commit a partial `.gzf` archive.
-  absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
-  std::vector<std::string> saved_refs;
-  saved_refs.reserve(hulls.size());
-  for (size_t i = 0; i < hulls.size(); ++i) {
-    INTR_ASSIGN_OR_RETURN(const GeometryStorageRefs refs,
-                          out_store.Save(hulls[i]),
-                          _ << " (saving hull " << i << " of " << hulls.size()
-                            << " for exact_ref '" << opts.io.exact_ref << "')");
-    saved_refs.push_back(refs.exact_geometry_ref());
-  }
-  INTR_RETURN_IF_ERROR(out_store.Flush());
-  std::move(discard_on_error).Cancel();
+  INTR_ASSIGN_OR_RETURN(
+      const std::vector<std::string> saved_refs,
+      SaveOutputs(opts.io.output_path, hulls, opts.io.exact_ref));
 
   absl::PrintF("hull_count: %zu\n", hulls.size());
   for (size_t i = 0; i < hulls.size(); ++i) {
@@ -168,17 +180,12 @@ absl::Status RunSimplify(const SimplifyOptions& opts) {
       const Geometry output,
       SimplifyMeshStrictMemoize(input, opts.max_hausdorff_distance));
 
-  INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
-                        GeometryStore::Open(opts.io.output_path));
-  // If anything below fails, drop the staged writes so a failed run doesn't
-  // commit a partial `.gzf` archive.
-  absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
-  INTR_ASSIGN_OR_RETURN(const GeometryStorageRefs saved_refs,
-                        out_store.Save(output));
-  INTR_RETURN_IF_ERROR(out_store.Flush());
-  std::move(discard_on_error).Cancel();
+  INTR_ASSIGN_OR_RETURN(
+      const std::vector<std::string> saved_refs,
+      SaveOutputs(opts.io.output_path, absl::MakeConstSpan(&output, 1),
+                  opts.io.exact_ref));
 
-  return PrintOutput(saved_refs.exact_geometry_ref(), output);
+  return PrintOutput(saved_refs.front(), output);
 }
 
 void SetupCoacdCommand(CLI::App& process_cmd) {
