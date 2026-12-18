@@ -17,6 +17,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include "absl/strings/str_cat.h"
+#include "intrinsic/scene/proto/v1/entity.pb.h"
 #include "intrinsic/scene/proto/v1/scene_object.pb.h"
 #include "intrinsic/util/proto/parse_text_proto.h"
 
@@ -24,8 +26,16 @@ namespace intrinsic {
 namespace scene_object {
 namespace {
 
+using ::intrinsic_proto::scene_object::v1::SceneObject;
+using ::testing::AllOf;
+using ::testing::EndsWith;
+using ::testing::HasSubstr;
+using ::testing::Not;
+using ::testing::StartsWith;
+using ::testing::StrEq;
+
 TEST(SceneObjectPrettyPrinterTest, PrettyPrints) {
-  intrinsic_proto::scene_object::v1::SceneObject so = ParseTextProtoOrDie(R"pb(
+  SceneObject so = ParseTextProtoOrDie(R"pb(
     name: "my_scene_object"
     entities {
       name: "my_link"
@@ -62,7 +72,7 @@ TEST(SceneObjectPrettyPrinterTest, PrettyPrints) {
     }
   )pb");
 
-  EXPECT_THAT(PrettyPrintSceneObject(so), ::testing::StrEq(R"so(
+  EXPECT_THAT(PrettyPrintSceneObject(so), StrEq(R"so(
 link "my_link" ptt: (t: -1e-100 1.2346e+200 1.7977e+308 | o: 0 0 0 1)
 |
 -- frame "my_frame" ptt: (t: 0 0 0 | o: 0 0 0 1)
@@ -78,11 +88,39 @@ link "my_link" ptt: (t: -1e-100 1.2346e+200 1.7977e+308 | o: 0 0 0 1)
 }
 
 TEST(SceneObjectPrettyPrinterTest, PrintsErrorForInvalidSceneObject) {
-  intrinsic_proto::scene_object::v1::SceneObject so =
-      ParseTextProtoOrDie(R"pb(name: "empty")pb");
+  SceneObject so = ParseTextProtoOrDie(R"pb(name: "empty")pb");
 
   EXPECT_THAT(PrettyPrintSceneObject(so),
-              ::testing::StartsWith("Error printing scene object: "));
+              StartsWith("Error printing scene object: "));
+}
+
+TEST(SceneObjectPrettyPrinterTest, PrintsUpToMaxDepthWithoutTruncation) {
+  SceneObject so;
+  so.set_name("at_limit");
+  for (int i = 0; i <= 1000; ++i) {
+    auto* entity = so.add_entities();
+    entity->set_name(absl::StrCat("link_", i));
+    if (i > 0) entity->set_parent_name(absl::StrCat("link_", i - 1));
+    entity->mutable_link();
+  }
+
+  EXPECT_THAT(PrettyPrintSceneObject(so),
+              AllOf(HasSubstr("link \"link_1000\""), Not(EndsWith("..."))));
+}
+
+TEST(SceneObjectPrettyPrinterTest, TruncatesDeepTrees) {
+  SceneObject so;
+  so.set_name("deep");
+  for (int i = 0; i < 1005; ++i) {
+    auto* entity = so.add_entities();
+    entity->set_name(absl::StrCat("link_", i));
+    if (i > 0) entity->set_parent_name(absl::StrCat("link_", i - 1));
+    entity->mutable_link();
+  }
+
+  EXPECT_THAT(PrettyPrintSceneObject(so),
+              AllOf(HasSubstr("link \"link_1000\""),
+                    Not(HasSubstr("link_1001")), EndsWith("...")));
 }
 
 }  // namespace

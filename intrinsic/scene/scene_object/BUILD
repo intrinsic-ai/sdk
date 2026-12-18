@@ -106,14 +106,15 @@ cc_library(
         "//intrinsic:intrinsic_internal",
     ],
     deps = [
+        ":entity_type_label",
         ":scene_object_view",
         "//intrinsic/math:pose3",
         "//intrinsic/math:proto_conversion",
         "//intrinsic/scene/proto/v1:entity_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
-        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/types:span",
     ],
 )
 
@@ -122,8 +123,10 @@ cc_test(
     srcs = ["scene_object_pretty_printer_test.cc"],
     deps = [
         ":scene_object_pretty_printer",
+        "//intrinsic/scene/proto/v1:entity_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
         "//intrinsic/util/proto:parse_text_proto",
+        "@abseil-cpp//absl/strings",
         "@com_google_googletest//:gtest_main",
     ],
 )
