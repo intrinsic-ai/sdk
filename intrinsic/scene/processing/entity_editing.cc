@@ -57,6 +57,7 @@ using ::intrinsic_proto::scene_object::v1::SceneObject;
 using ::intrinsic_proto::scene_object::v1::SceneObjectUpdates;
 using ::intrinsic_proto::scene_object::v1::UpdateCollisionRules;
 using ::intrinsic_proto::scene_object::v1::UpdateFrameProperties;
+using ::intrinsic_proto::scene_object::v1::UpdatePhysicsProperties;
 
 // Applies `updates` to an already-validated `scene_object`, verifies post-edit
 // SceneObject invariants, and returns the updated SceneObject.
@@ -342,6 +343,27 @@ absl::StatusOr<SceneObject> SetNamedConfiguration(
   config->set_name(config_name);
   config->mutable_joint_positions()->insert(joint_positions.begin(),
                                             joint_positions.end());
+  return ApplyUpdates(scene_object, updates);
+}
+
+absl::StatusOr<SceneObject> SetLinkMass(const SceneObject& scene_object,
+                                        absl::string_view link_name,
+                                        double mass_kg) {
+  if (link_name.empty()) {
+    return absl::InvalidArgumentError("Missing link_name");
+  }
+  if (!std::isfinite(mass_kg) || mass_kg <= 0.0) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("Link '", link_name,
+                     "' mass must be positive and finite, got ", mass_kg));
+  }
+  INTR_RETURN_IF_ERROR(ValidateSceneObject(scene_object));
+
+  SceneObjectUpdates updates;
+  UpdatePhysicsProperties* const physics_update =
+      updates.add_updates()->mutable_update_physics_properties();
+  physics_update->set_entity_name(link_name);
+  physics_update->set_mass_kg(mass_kg);
   return ApplyUpdates(scene_object, updates);
 }
 

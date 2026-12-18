@@ -132,6 +132,15 @@ SetNamedConfiguration(
     absl::string_view config_name,
     const absl::flat_hash_map<std::string, double>& joint_positions);
 
+// Sets the mass (in kilograms) of link `link_name` in `scene_object` without
+// modifying other physics properties (including `inertia`). `mass_kg` must be
+// positive and finite. Returns `INVALID_ARGUMENT` if `scene_object` is invalid,
+// `link_name` is empty or not a link, or `mass_kg` is not positive and finite;
+// returns `NOT_FOUND` if `link_name` does not exist.
+absl::StatusOr<intrinsic_proto::scene_object::v1::SceneObject> SetLinkMass(
+    const intrinsic_proto::scene_object::v1::SceneObject& scene_object,
+    absl::string_view link_name, double mass_kg);
+
 }  // namespace intrinsic::scene_object
 
 #endif  // INTRINSIC_SCENE_PROCESSING_ENTITY_EDITING_H_
