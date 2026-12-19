@@ -72,6 +72,7 @@ const STYLES = `
   position: absolute;
   bottom: 0;
   left: 50%;
+  transform: translateX(-50%);
   margin-bottom: 15px;
   border-radius: 50%;
   background-color: var(--intr-world-viewer-view-widget-background-color);

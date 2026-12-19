@@ -24,10 +24,14 @@ import {
   RendererClient,
   WorldRendererService,
 } from './rendering/world_renderer_service';
+import {
+  type RunOutsideChangeDetection,
+  runDirectly,
+} from './run_outside_change_detection';
 
 const VIEW_WIDGET_BASE_PIXEL_SIZE = 65;
-// Speed of animation. Will be scaled by delta time in update.
-const ANIMATION_INTERPOLATION_RATE = 0.001;
+// Duration of the snap animation when an axis handle is clicked.
+const ANIMATION_DURATION_MS = 250;
 // Controls accel/decel in the animation. Must be <= -1 where -1 is linear
 // speed.
 const ANIMATION_SMOOTHING_VALUE = -3.0;
@@ -103,11 +107,14 @@ export class ViewWidget {
    * @param canvas The canvas to render the widget into.
    * @param externalCamera The main camera whose orientation the widget mirrors.
    * @param worldRendererService Provides the renderer for the canvas.
+   * @param runOutsideChangeDetection Runs the scheduling of the widget's
+   *     frames outside of the host app's change detection.
    */
   constructor(
     canvas: HTMLCanvasElement,
     private readonly externalCamera: IntrinsicCamera,
     worldRendererService: WorldRendererService,
+    private readonly runOutsideChangeDetection: RunOutsideChangeDetection = runDirectly,
   ) {
     this.scene.add(this.root);
     this.camera.position.set(0, 0, 2);
@@ -209,6 +216,9 @@ export class ViewWidget {
     this.interactiveObjects.forEach((element) => {
       this.root.add(element);
     });
+    // The handles are picked by raycasting, which uses their world matrices,
+    // so compute them now rather than on the first render.
+    this.scene.updateMatrixWorld();
 
     this.externalCameraSubscription = this.externalCamera.updated.subscribe(
       () => {
@@ -218,6 +228,9 @@ export class ViewWidget {
           .normalize()
           .multiplyScalar(2)
           .negate();
+        // Picking the handles raycasts from the camera, so keep its matrix up to
+        // date even before the next render.
+        this.camera.updateMatrixWorld();
         this.requestRepaint();
       },
     );
@@ -247,7 +260,7 @@ export class ViewWidget {
       VIEW_WIDGET_BASE_PIXEL_SIZE,
     );
     this.renderer.setClearColor(new three.Color(0, 0, 0), 0);
-    this.mainLoop();
+    this.requestRepaint();
   }
 
   /** Stops rendering and releases the canvas event listeners. */
@@ -261,11 +274,22 @@ export class ViewWidget {
     this.pointerRouter.dispose();
   }
 
-  private mainLoop() {
-    this.update();
-    this.render();
-    this.animationFrameHandle = requestAnimationFrame(() => {
-      this.mainLoop();
+  // Renders a frame on the next animation frame, unless one is already
+  // scheduled. The widget only renders when something changed, rather than
+  // every frame.
+  private scheduleFrame() {
+    if (this.animationFrameHandle !== undefined) return;
+    // Frames can be requested from inside the host app's change detection
+    // (e.g. a camera move in an Angular event handler). Rendering them
+    // shouldn't trigger change detection.
+    this.runOutsideChangeDetection(() => {
+      this.animationFrameHandle = requestAnimationFrame(() => {
+        this.animationFrameHandle = undefined;
+        this.update();
+        this.render();
+        // Keep rendering until the snap animation finishes.
+        if (this.animating) this.scheduleFrame();
+      });
     });
   }
 
@@ -282,6 +306,7 @@ export class ViewWidget {
    */
   requestRepaint() {
     this.repaint = true;
+    this.scheduleFrame();
   }
 
   /**
@@ -355,6 +380,7 @@ export class ViewWidget {
     if (mouseoverSprite !== this.highlitedSprite) {
       this.highlitedSprite = mouseoverSprite;
       this.needsColorUpdate = true;
+      this.scheduleFrame();
     }
     return true;
   };
@@ -384,6 +410,10 @@ export class ViewWidget {
     if (object != null) {
       this.prepareAnimationData(object);
       this.animating = true;
+      // Start the animation's clock now, rather than at the last (possibly
+      // long ago) frame.
+      this.time = performance.now();
+      this.scheduleFrame();
       result = true;
       switch (object) {
         case this.posXAxisHelper:
@@ -486,7 +516,7 @@ export class ViewWidget {
     this.repaint = true;
     // Animation is active. Handle quaternion interpolations.
     // Handle camera rotation animation updates.
-    const step = delta * ANIMATION_INTERPOLATION_RATE;
+    const step = delta / ANIMATION_DURATION_MS;
 
     // Animate position by doing a slerp and then scaling the position on the
     // unit sphere..

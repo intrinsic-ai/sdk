@@ -560,7 +560,12 @@ export class ViewController {
         this.container.appendChild(viewWidgetCanvas);
         const viewWidget = this.runOutsideChangeDetection(
           () =>
-            new ViewWidget(viewWidgetCanvas, camera, this.worldRendererService),
+            new ViewWidget(
+              viewWidgetCanvas,
+              camera,
+              this.worldRendererService,
+              this.runOutsideChangeDetection,
+            ),
         );
         const sub = viewWidget.quaternionUpdated.subscribe((quat) => {
           this.updateQuaternion(quat);
