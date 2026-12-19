@@ -46,7 +46,10 @@
 #include "intrinsic/platform/pubsub/kvstore/v1/key_validation.h"
 #include "intrinsic/platform/pubsub/kvstore/v1/store_backend.h"
 #include "intrinsic/platform/pubsub/pubsub.h"
+#include "intrinsic/platform/pubsub/pubsub_callbacks.h"
 #include "intrinsic/platform/pubsub/storage_location.pb.h"
+#include "intrinsic/platform/pubsub/subscription.h"
+#include "intrinsic/platform/pubsub/topic_config.h"
 #include "intrinsic/platform/pubsub/zenoh_pubsub_data.h"
 #include "intrinsic/util/status/status_macros.h"
 #include "intrinsic/util/time/deadline_timeout.h"
@@ -67,6 +70,8 @@ absl::Status ValidatePositiveTimeout(absl::Duration timeout,
 }
 
 }  // namespace
+
+// == Internal bridges =========================================================
 
 namespace internal {
 
@@ -174,9 +179,28 @@ KeyValueStore MakeKeyValueStore(std::shared_ptr<StoreBackend> backend) {
   return KeyValueStore(std::move(backend));
 }
 
+Subscription MakeSubscription(std::string key_expr,
+                              std::unique_ptr<SubscriptionHandle> handle) {
+  return Subscription(std::move(key_expr), std::move(handle));
+}
+
+SplitSubscriptionOptions SplitTypedSubscriptionOptions(
+    TypedSubscriptionOptions&& options) {
+  auto& [on_delete, on_error] = options;
+  SubscriptionOptions base{.on_delete = std::move(on_delete)};
+  const auto& [base_on_delete] = base;
+  static_cast<void>(base_on_delete);
+  return SplitSubscriptionOptions{
+      .base = std::move(base),
+      .on_error = std::move(on_error),
+  };
+}
+
 }  // namespace internal
 
 namespace {
+
+// == Validation and V0 adaptation =============================================
 
 constexpr absl::Duration kWorkcellLookupRetryInterval = absl::Milliseconds(100);
 
@@ -237,6 +261,7 @@ absl::StatusOr<ImmutableBuffer> ValidateAndFreezeMutableBuffer(
   INTR_RETURN_IF_ERROR(internal::ValidateKey(key, store_prefix));
   return FreezeMutableBuffer(std::move(value));
 }
+
 absl::StatusOr<std::string> ResolveWorkcellName(
     const ::intrinsic::PubSub& pubsub, absl::Duration timeout) {
   // Retain `PubSubData` across the lookup poll so the Zenoh session stays open.
@@ -277,6 +302,34 @@ absl::StatusOr<std::string> ResolveWorkcellName(
     absl::SleepFor(kWorkcellLookupRetryInterval);
   }
 }
+
+// == Zenoh backend ============================================================
+
+class ZenohSubscriptionHandle final : public internal::SubscriptionHandle {
+ public:
+  ZenohSubscriptionHandle(std::shared_ptr<::intrinsic::PubSubData> pubsub_data,
+                          ::intrinsic::Subscription subscription)
+      : pubsub_data_(std::move(pubsub_data)),
+        subscription_(std::move(subscription)) {}
+
+  ~ZenohSubscriptionHandle() override { Unsubscribe(); }
+
+  void Unsubscribe() override {
+    // Move both members onto the stack before tearing down `subscription` so
+    // `*this` is never touched after callback destruction (which may destroy
+    // the owner) and `subscription` is destroyed before `pubsub_data`.
+    std::shared_ptr<::intrinsic::PubSubData> pubsub_data =
+        std::move(pubsub_data_);
+    ::intrinsic::Subscription subscription = std::move(subscription_);
+    subscription.Unsubscribe();
+  }
+
+ private:
+  // Declaration order is a backstop so `subscription_` is destroyed before
+  // `pubsub_data_` if `Unsubscribe()` is ever bypassed.
+  std::shared_ptr<::intrinsic::PubSubData> pubsub_data_;
+  ::intrinsic::Subscription subscription_;
+};
 
 class ZenohBackend final : public internal::StoreBackend {
  public:
@@ -372,7 +425,56 @@ class ZenohBackend final : public internal::StoreBackend {
     return v0_store_->Delete(keyexpr);
   }
 
+  absl::StatusOr<std::unique_ptr<internal::SubscriptionHandle>> SubscribeAny(
+      absl::string_view keyexpr, ValueCallback<google::protobuf::Any> callback,
+      SubscriptionOptions options) const override {
+    return SubscribeImpl<google::protobuf::Any>(
+        keyexpr, std::move(callback), std::move(options),
+        "Dropping KVStore subscription update",
+        [this](absl::string_view expr, const ::intrinsic::TopicConfig& config,
+               auto value_cb, auto delete_cb) {
+          return v0_store_->CreateSubscription(
+              expr, config, std::move(value_cb), std::move(delete_cb));
+        });
+  }
+
+  absl::StatusOr<std::unique_ptr<internal::SubscriptionHandle>> SubscribeRaw(
+      absl::string_view keyexpr, RawValueCallback callback,
+      SubscriptionOptions options) const override {
+    return SubscribeImpl<ImmutableBuffer>(
+        keyexpr, std::move(callback), std::move(options),
+        "Dropping KVStore raw subscription update",
+        [this](absl::string_view expr, const ::intrinsic::TopicConfig& config,
+               auto value_cb, auto delete_cb) {
+          return v0_store_->CreateRawSubscription(
+              expr, config, std::move(value_cb), std::move(delete_cb));
+        });
+  }
+
  private:
+  template <typename ValueT, typename CallbackT, typename CreateFn>
+  absl::StatusOr<std::unique_ptr<internal::SubscriptionHandle>> SubscribeImpl(
+      absl::string_view keyexpr, CallbackT callback,
+      SubscriptionOptions options, absl::string_view warning_context,
+      CreateFn create_fn) const {
+    ::intrinsic::SubscriptionOkExpandedCallback<ValueT> wrapped_value_cb =
+        [cb = std::move(callback), prefix = store_prefix_,
+         warning_context = std::string(warning_context)](
+            absl::string_view full_key, const ValueT& value) {
+          if (std::optional<absl::string_view> stripped =
+                  StripOrLogWarning(full_key, prefix, warning_context)) {
+            cb(*stripped, value);
+          }
+        };
+    INTR_ASSIGN_OR_RETURN(
+        ::intrinsic::Subscription sub,
+        create_fn(keyexpr, ::intrinsic::TopicConfig{},
+                  std::move(wrapped_value_cb),
+                  WrapDeletionCallback(std::move(options.on_delete))));
+    return std::make_unique<ZenohSubscriptionHandle>(pubsub_data_,
+                                                     std::move(sub));
+  }
+
   template <typename ValueT>
   absl::flat_hash_map<std::string, ValueT> StripMapKeys(
       absl::flat_hash_map<std::string, ValueT> prefixed_map,
@@ -387,6 +489,20 @@ class ZenohBackend final : public internal::StoreBackend {
     }
     return result;
   }
+
+  ::intrinsic::DeletionCallback WrapDeletionCallback(
+      DeletionCallback on_delete) const {
+    if (on_delete == nullptr) {
+      return {};
+    }
+    return [cb = std::move(on_delete),
+            prefix = store_prefix_](absl::string_view full_key) {
+      if (std::optional<absl::string_view> stripped = StripOrLogWarning(
+              full_key, prefix, "Dropping KVStore deletion notification")) {
+        cb(*stripped);
+      }
+    };
+  }
   // `pubsub_data_` must outlive `v0_store_`.
   std::shared_ptr<::intrinsic::PubSubData> pubsub_data_;
   std::string store_prefix_;
@@ -394,6 +510,41 @@ class ZenohBackend final : public internal::StoreBackend {
 };
 
 }  // namespace
+
+// == Public KeyValueStore and Subscription API ================================
+
+Subscription::Subscription() = default;
+
+Subscription::Subscription(std::string key_expr,
+                           std::unique_ptr<internal::SubscriptionHandle> handle)
+    : key_expr_(std::move(key_expr)), handle_(std::move(handle)) {}
+
+Subscription::~Subscription() { Unsubscribe(); }
+
+Subscription::Subscription(Subscription&& other) noexcept
+    : key_expr_(std::move(other.key_expr_)), handle_(std::move(other.handle_)) {
+  other.key_expr_.clear();
+}
+
+Subscription& Subscription::operator=(Subscription&& other) noexcept {
+  if (this != &other) {
+    std::unique_ptr<internal::SubscriptionHandle> old_handle =
+        std::exchange(handle_, std::move(other.handle_));
+    key_expr_ = std::move(other.key_expr_);
+    other.key_expr_.clear();
+    if (old_handle != nullptr) {
+      old_handle->Unsubscribe();
+    }
+  }
+  return *this;
+}
+
+void Subscription::Unsubscribe() {
+  if (std::unique_ptr<internal::SubscriptionHandle> handle =
+          std::exchange(handle_, nullptr)) {
+    handle->Unsubscribe();
+  }
+}
 
 KeyValueStore::KeyValueStore(std::shared_ptr<internal::StoreBackend> backend)
     : backend_(std::move(backend)) {}
@@ -495,6 +646,37 @@ absl::Status KeyValueStore::DeleteMatching(
   INTR_RETURN_IF_ERROR(
       internal::ValidateKeyExpr(keyexpr, backend_->StorePrefix()));
   return backend_->DeleteMatching(keyexpr, options);
+}
+
+absl::StatusOr<Subscription> KeyValueStore::CreateAnySubscriptionImpl(
+    absl::string_view key_expression,
+    ValueCallback<google::protobuf::Any> value_callback,
+    SubscriptionOptions options) const {
+  INTR_RETURN_IF_ERROR(
+      internal::ValidateKeyExpr(key_expression, backend_->StorePrefix()));
+  INTR_ASSIGN_OR_RETURN(
+      std::unique_ptr<internal::SubscriptionHandle> handle,
+      backend_->SubscribeAny(key_expression, std::move(value_callback),
+                             std::move(options)));
+  return internal::MakeSubscription(std::string(key_expression),
+                                    std::move(handle));
+}
+
+absl::StatusOr<Subscription> KeyValueStore::CreateRawSubscription(
+    absl::string_view key_expression, RawValueCallback value_callback,
+    SubscriptionOptions options) const {
+  if (value_callback == nullptr) {
+    return absl::InvalidArgumentError(
+        "CreateRawSubscription requires a non-null value_callback");
+  }
+  INTR_RETURN_IF_ERROR(
+      internal::ValidateKeyExpr(key_expression, backend_->StorePrefix()));
+  INTR_ASSIGN_OR_RETURN(
+      std::unique_ptr<internal::SubscriptionHandle> handle,
+      backend_->SubscribeRaw(key_expression, std::move(value_callback),
+                             std::move(options)));
+  return internal::MakeSubscription(std::string(key_expression),
+                                    std::move(handle));
 }
 
 absl::StatusOr<StorageLocation> KeyValueStore::MakeStorageLocation(

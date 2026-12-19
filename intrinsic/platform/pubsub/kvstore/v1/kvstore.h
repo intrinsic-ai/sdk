@@ -16,6 +16,7 @@
 #define INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_KVSTORE_H_
 
 #include <concepts>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,6 +28,7 @@
 #include "absl/base/attributes.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/functional/function_ref.h"
+#include "absl/log/log.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
@@ -51,11 +53,13 @@ inline constexpr absl::Duration kDefaultGetTimeout = absl::Seconds(10);
 inline constexpr absl::Duration kDefaultVerificationTimeout = absl::Seconds(30);
 
 class KeyValueStore;
+class Subscription;
 class Target;
 
 namespace internal {
 
 class StoreBackend;
+class SubscriptionHandle;
 
 struct WriteVerificationAccess;
 
@@ -64,6 +68,8 @@ absl::StatusOr<std::string> ResolveTargetPrefix(
     absl::FunctionRef<absl::StatusOr<std::string>()> resolve_workcell);
 
 KeyValueStore MakeKeyValueStore(std::shared_ptr<StoreBackend> backend);
+Subscription MakeSubscription(std::string key_expr,
+                              std::unique_ptr<SubscriptionHandle> handle);
 
 template <typename T>
 concept ConcreteProtoMessage =
@@ -71,7 +77,13 @@ concept ConcreteProtoMessage =
     std::derived_from<T, google::protobuf::Message> &&
     std::default_initializable<T>;
 
+template <typename T>
+concept NonAnyConcreteProtoMessage =
+    ConcreteProtoMessage<T> && !std::same_as<T, google::protobuf::Any>;
+
 }  // namespace internal
+
+// == Target selection =========================================================
 
 // Immutable store target specifying which backing KVStore bucket a handle
 // binds to. Construct via the free helpers (`Local()`, `WorkcellReplicated()`,
@@ -153,6 +165,8 @@ inline Target Custom(absl::string_view prefix) {
 inline Target FromStoreName(absl::string_view store_name) {
   return Target(Target::StoreNameSpec{std::string(store_name)});
 }
+
+// == Operation options and callbacks ==========================================
 
 // Option structs are aggregates; append new fields and never reorder, rename,
 // or remove existing fields (preserves C++20 designated-initializer order and
@@ -256,8 +270,104 @@ struct DeleteMatchingOptions {
   bool operator==(const DeleteMatchingOptions&) const = default;
 };
 
+template <typename T>
+using ValueCallback =
+    std::function<void(absl::string_view key, const T& value)>;
+
+using RawValueCallback =
+    std::function<void(absl::string_view key, ImmutableBuffer value)>;
+
+using DeletionCallback = std::function<void(absl::string_view key)>;
+
+using SubscriptionErrorCallback =
+    std::function<void(absl::string_view key, absl::Status error)>;
+
+// Per-operation options for `CreateSubscription<google::protobuf::Any>()` and
+// `CreateRawSubscription()`.
+struct SubscriptionOptions {
+  // Invoked when any matching key is deleted, regardless of whether the deleted
+  // entry held a Protobuf or raw-byte payload.
+  DeletionCallback on_delete = nullptr;
+};
+
+// Per-operation options for typed `CreateSubscription<T>()`. Kept flat rather
+// than inheriting from or nesting `SubscriptionOptions` so C++20 designated
+// initializers (`{.on_delete = ..., .on_error = ...}`) work directly; keep
+// shared fields in sync with `SubscriptionOptions`.
+struct TypedSubscriptionOptions {
+  // Invoked when any matching key is deleted, regardless of whether the deleted
+  // entry held a Protobuf or raw-byte payload.
+  DeletionCallback on_delete = nullptr;
+  // Invoked when an incoming Protobuf `Any` fails to unpack into `T`. If left
+  // null, mismatches are logged with rate limiting instead of silently dropped.
+  SubscriptionErrorCallback on_error = nullptr;
+};
+
+namespace internal {
+
+struct SplitSubscriptionOptions {
+  SubscriptionOptions base;
+  SubscriptionErrorCallback on_error;
+};
+
+// Splits flat `TypedSubscriptionOptions` into base `SubscriptionOptions` and
+// `on_error`. Defined in `kvstore.cc` with structured-binding arity checks over
+// both aggregates so adding a field without updating the forwarder fails to
+// compile.
+SplitSubscriptionOptions SplitTypedSubscriptionOptions(
+    TypedSubscriptionOptions&& options);
+
+}  // namespace internal
+
+// == Subscription and client handles ==========================================
+
+// Move-only, thread-compatible handle for a `kvstore/v1` subscription.
+// Retains the underlying transport resources so a `Subscription` may safely
+// outlive both `KeyValueStore` and `PubSub`. Callbacks run on middleware
+// threads; `Unsubscribe()` and `~Subscription()` block until any in-flight
+// callbacks on other threads return, guarantee no further callbacks are invoked
+// after returning, and tolerate external teardown of a `Subscription` whose own
+// callback owns its parent object. Concurrent calls to `Unsubscribe()`, move
+// assignment, or destruction require external synchronization. Callbacks must
+// not synchronously destroy, move-assign, or call `Unsubscribe()` on their own
+// `Subscription`.
+class Subscription {
+ public:
+  Subscription();
+  ~Subscription();
+
+  Subscription(const Subscription&) = delete;
+  Subscription& operator=(const Subscription&) = delete;
+  Subscription(Subscription&& other) noexcept;
+  Subscription& operator=(Subscription&& other) noexcept;
+
+  // Returns the unprefixed key expression this subscription was created with,
+  // or `""` on a default-constructed or moved-from handle. Remains populated
+  // after `Unsubscribe()` (unlike V0's `TopicName()`).
+  absl::string_view KeyExpr() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return key_expr_;
+  }
+
+  // Explicitly unsubscribes, drains in-flight callbacks, destroys stored
+  // callbacks before returning (unlike V0's `Unsubscribe()`, which defers
+  // callback destruction to `~Subscription()`), and releases transport
+  // resources. Safe to call multiple times or on a default-constructed or
+  // moved-from handle.
+  void Unsubscribe();
+
+ private:
+  friend Subscription internal::MakeSubscription(
+      std::string key_expr, std::unique_ptr<internal::SubscriptionHandle>);
+
+  Subscription(std::string key_expr,
+               std::unique_ptr<internal::SubscriptionHandle> handle);
+
+  std::string key_expr_;
+  std::unique_ptr<internal::SubscriptionHandle> handle_;
+};
+
 // Copyable, thread-safe handle bound to a single backing KVStore target.
-// All input keys/key expressions and all returned keys are unprefixed.
+// All input keys/key expressions and all returned/callback keys are unprefixed.
 class KeyValueStore {
  public:
   KeyValueStore(const KeyValueStore&) = default;
@@ -366,6 +476,75 @@ class KeyValueStore {
   absl::Status DeleteMatching(absl::string_view keyexpr,
                               const DeleteMatchingOptions& options = {}) const;
 
+  // Subscribes to typed Protobuf updates matching `key_expression`. Incoming
+  // callbacks receive unprefixed keys. Updates with non-Protobuf encodings are
+  // silently ignored; parse errors inside V0 are logged and skipped; unpack
+  // type mismatches invoke `options.on_error` (or log with rate limiting if
+  // unset). `options.on_delete` fires for any matching key deletion regardless
+  // of payload encoding.
+  template <typename T>
+  absl::StatusOr<Subscription> CreateSubscription(
+      absl::string_view key_expression,
+      std::type_identity_t<ValueCallback<T>> value_callback,
+      TypedSubscriptionOptions options = {}) const
+    requires internal::NonAnyConcreteProtoMessage<T>
+  {
+    if (value_callback == nullptr) {
+      return absl::InvalidArgumentError(
+          "CreateSubscription requires a non-null value_callback");
+    }
+    internal::SplitSubscriptionOptions split =
+        internal::SplitTypedSubscriptionOptions(std::move(options));
+    auto unwrap_callback =
+        [cb = std::move(value_callback), on_error = std::move(split.on_error)](
+            absl::string_view key, const google::protobuf::Any& wrapped) {
+          T payload;
+          if (!wrapped.UnpackTo(&payload)) {
+            absl::Status err = absl::InvalidArgumentError(absl::StrCat(
+                "Type mismatch for key '", key, "': expected ",
+                payload.GetTypeName(), ", got ", wrapped.type_url()));
+            if (on_error != nullptr) {
+              on_error(key, std::move(err));
+            } else {
+              LOG_EVERY_N_SEC(ERROR, 10)
+                  << "KVStore subscription unpack mismatch: " << err;
+            }
+            return;
+          }
+          cb(key, payload);
+        };
+    return CreateAnySubscriptionImpl(key_expression, std::move(unwrap_callback),
+                                     std::move(split.base));
+  }
+
+  // Subscribes to `google::protobuf::Any` updates matching `key_expression`
+  // without unpacking. Incoming callbacks receive unprefixed keys. Updates with
+  // non-Protobuf encodings are silently ignored; `options.on_delete` fires for
+  // any matching key deletion regardless of payload encoding.
+  template <typename T>
+  absl::StatusOr<Subscription> CreateSubscription(
+      absl::string_view key_expression,
+      std::type_identity_t<ValueCallback<T>> value_callback,
+      SubscriptionOptions options = {}) const
+    requires std::same_as<T, google::protobuf::Any>
+  {
+    if (value_callback == nullptr) {
+      return absl::InvalidArgumentError(
+          "CreateSubscription requires a non-null value_callback");
+    }
+    return CreateAnySubscriptionImpl(key_expression, std::move(value_callback),
+                                     std::move(options));
+  }
+
+  // Subscribes to raw-byte updates matching `key_expression`. Incoming
+  // callbacks receive unprefixed keys. Updates with non-raw encodings are
+  // silently ignored; allocation errors inside V0 are logged and skipped;
+  // `options.on_delete` fires for any matching key deletion regardless of
+  // payload encoding.
+  absl::StatusOr<Subscription> CreateRawSubscription(
+      absl::string_view key_expression, RawValueCallback value_callback,
+      SubscriptionOptions options = {}) const;
+
   // Builds a `StorageLocation` proto carrying this handle's backing store name
   // and the validated unprefixed `key` for cross-service gRPC handoffs.
   absl::StatusOr<intrinsic_proto::kvstore::StorageLocation> MakeStorageLocation(
@@ -379,6 +558,11 @@ class KeyValueStore {
 
   absl::StatusOr<google::protobuf::Any> GetAny(absl::string_view key,
                                                const GetOptions& options) const;
+
+  absl::StatusOr<Subscription> CreateAnySubscriptionImpl(
+      absl::string_view key_expression,
+      ValueCallback<google::protobuf::Any> value_callback,
+      SubscriptionOptions options) const;
 
   std::shared_ptr<internal::StoreBackend> backend_;
 };

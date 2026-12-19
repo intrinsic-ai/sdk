@@ -15,6 +15,7 @@
 #ifndef INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_
 #define INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,22 @@ namespace intrinsic::kvstore::v1::internal {
 // Shared validation for `OpenOptions`, called by both `kv::Open()` and
 // `FakeBackend::Open()`.
 absl::Status ValidateOpenOptions(const OpenOptions& options);
+
+// Internal handle owned by `kv::Subscription`. Implementations must be safe
+// to call `Unsubscribe()` multiple times and from the destructor, must
+// guarantee no further callback invocations after `Unsubscribe()` returns, and
+// must tolerate callback destruction re-entering or destroying the owning
+// object without touching `*this` after teardown starts.
+class SubscriptionHandle {
+ public:
+  SubscriptionHandle(const SubscriptionHandle&) = delete;
+  SubscriptionHandle& operator=(const SubscriptionHandle&) = delete;
+  virtual ~SubscriptionHandle() = default;
+  virtual void Unsubscribe() = 0;
+
+ protected:
+  SubscriptionHandle() = default;
+};
 
 // Internal polymorphic backend shared by the Zenoh façade (`kvstore.cc`) and
 // `FakeBackend` (`fake_kvstore.cc`). All key/keyexpr validation and typed
@@ -76,6 +93,14 @@ class StoreBackend {
   virtual absl::Status DeleteMatching(
       absl::string_view keyexpr,
       const DeleteMatchingOptions& options) const = 0;
+
+  virtual absl::StatusOr<std::unique_ptr<SubscriptionHandle>> SubscribeAny(
+      absl::string_view keyexpr, ValueCallback<google::protobuf::Any> callback,
+      SubscriptionOptions options) const = 0;
+
+  virtual absl::StatusOr<std::unique_ptr<SubscriptionHandle>> SubscribeRaw(
+      absl::string_view keyexpr, RawValueCallback callback,
+      SubscriptionOptions options) const = 0;
 
  protected:
   StoreBackend() = default;
