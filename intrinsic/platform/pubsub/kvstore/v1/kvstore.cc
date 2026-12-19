@@ -20,8 +20,10 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "absl/base/attributes.h"
+#include "absl/container/flat_hash_map.h"
 #include "absl/functional/function_ref.h"
 #include "absl/functional/overload.h"
 #include "absl/log/log.h"
@@ -35,6 +37,10 @@
 #include "google/protobuf/any.pb.h"
 #include "google/protobuf/descriptor.h"
 #include "google/protobuf/message.h"
+#include "intrinsic/middleware/buffers/allocators/buffer_allocator.h"
+#include "intrinsic/middleware/buffers/buffer_factory.h"
+#include "intrinsic/middleware/buffers/immutable_buffer.h"
+#include "intrinsic/middleware/buffers/mutable_buffer.h"
 #include "intrinsic/platform/common/proto/workcell_info.pb.h"
 #include "intrinsic/platform/pubsub/kvstore.h"
 #include "intrinsic/platform/pubsub/kvstore/v1/key_validation.h"
@@ -66,7 +72,7 @@ namespace internal {
 
 // Friend access bridge into V0 `PubSub` and `KeyValueStore` so `kvstore/v1`
 // can retain `PubSubData`, bypass `FLAGS_use_replicated_kv_store`, and call
-// protected `GetAny` without exposing V0 internals publicly.
+// protected `GetAny` / `ExecuteList` without exposing V0 internals publicly.
 struct V0StoreAccess {
   static std::shared_ptr<::intrinsic::PubSubData> GetPubSubData(
       const ::intrinsic::PubSub& pubsub) {
@@ -84,6 +90,12 @@ struct V0StoreAccess {
       ::intrinsic::KeyValueStore& store, absl::string_view key,
       absl::Duration timeout) {
     return store.GetAny(key, timeout);
+  }
+
+  static absl::StatusOr<std::vector<std::string>> ExecuteList(
+      ::intrinsic::KeyValueStore& store, absl::string_view prefixed_keyexpr,
+      absl::Duration timeout) {
+    return store.ExecuteList(prefixed_keyexpr, timeout);
   }
 };
 
@@ -197,6 +209,18 @@ absl::StatusOr<google::protobuf::Any> PackMessageToAny(
   return any;
 }
 
+std::optional<absl::string_view> StripOrLogWarning(
+    absl::string_view full_key, absl::string_view store_prefix,
+    absl::string_view context) {
+  std::optional<absl::string_view> stripped =
+      internal::StripStorePrefix(full_key, store_prefix);
+  if (!stripped.has_value()) {
+    LOG_EVERY_N_SEC(WARNING, 10) << context << " without expected prefix '"
+                                 << store_prefix << "/': " << full_key;
+  }
+  return stripped;
+}
+
 absl::Status ValidateNonNegativeTimeout(absl::Duration timeout) {
   if (timeout < absl::ZeroDuration()) {
     return absl::InvalidArgumentError("Timeout must be zero or positive");
@@ -204,6 +228,15 @@ absl::Status ValidateNonNegativeTimeout(absl::Duration timeout) {
   return absl::OkStatus();
 }
 
+absl::StatusOr<ImmutableBuffer> ValidateAndFreezeMutableBuffer(
+    absl::string_view key, absl::string_view store_prefix,
+    MutableBuffer&& value) {
+  if (!value.valid()) {
+    return absl::InvalidArgumentError("Cannot set an invalid MutableBuffer");
+  }
+  INTR_RETURN_IF_ERROR(internal::ValidateKey(key, store_prefix));
+  return FreezeMutableBuffer(std::move(value));
+}
 absl::StatusOr<std::string> ResolveWorkcellName(
     const ::intrinsic::PubSub& pubsub, absl::Duration timeout) {
   // Retain `PubSubData` across the lookup poll so the Zenoh session stays open.
@@ -269,9 +302,63 @@ class ZenohBackend final : public internal::StoreBackend {
     return v0_store_->Set(key, value);
   }
 
+  absl::Status SetRaw(absl::string_view key, ImmutableBuffer value,
+                      const SetOptions& options) const override {
+    if (const std::optional<
+            ::intrinsic::KeyValueStore::SetWithVerificationOptions>
+            v0_options = internal::WriteVerificationAccess::ToV0Options(
+                options.verification);
+        v0_options.has_value()) {
+      return v0_store_->SetRawWithVerification(key, std::move(value),
+                                               *v0_options);
+    }
+    return v0_store_->SetRaw(key, std::move(value));
+  }
+
   absl::StatusOr<google::protobuf::Any> GetAny(
       absl::string_view key, const GetOptions& options) const override {
     return internal::V0StoreAccess::GetAny(*v0_store_, key, options.timeout);
+  }
+
+  absl::StatusOr<ImmutableBuffer> GetRaw(
+      absl::string_view key, const GetOptions& options,
+      const BufferAllocator& allocator) const override {
+    return v0_store_->GetRaw(key, options.timeout, allocator);
+  }
+
+  absl::StatusOr<absl::flat_hash_map<std::string, google::protobuf::Any>>
+  GetAll(absl::string_view keyexpr,
+         const GetAllOptions& options) const override {
+    INTR_ASSIGN_OR_RETURN(
+        (absl::flat_hash_map<std::string, google::protobuf::Any> prefixed_map),
+        v0_store_->GetAllSynchronous(keyexpr, options.timeout));
+    return StripMapKeys(std::move(prefixed_map), "Skipping KVStore key");
+  }
+
+  absl::StatusOr<absl::flat_hash_map<std::string, ImmutableBuffer>> GetAllRaw(
+      absl::string_view keyexpr, const GetAllOptions& options) const override {
+    INTR_ASSIGN_OR_RETURN(
+        (absl::flat_hash_map<std::string, ImmutableBuffer> prefixed_map),
+        v0_store_->GetAllRawSynchronous(keyexpr, options.timeout));
+    return StripMapKeys(std::move(prefixed_map), "Skipping KVStore raw key");
+  }
+
+  absl::StatusOr<std::vector<std::string>> ListKeys(
+      absl::string_view keyexpr, const ListOptions& options) const override {
+    const std::string prefixed_keyexpr =
+        internal::JoinStorePrefix(store_prefix_, keyexpr);
+    INTR_ASSIGN_OR_RETURN(std::vector<std::string> prefixed_keys,
+                          internal::V0StoreAccess::ExecuteList(
+                              *v0_store_, prefixed_keyexpr, options.timeout));
+    std::vector<std::string> result;
+    result.reserve(prefixed_keys.size());
+    for (const std::string& full_key : prefixed_keys) {
+      if (std::optional<absl::string_view> stripped = StripOrLogWarning(
+              full_key, store_prefix_, "Skipping listed KVStore key")) {
+        result.emplace_back(*stripped);
+      }
+    }
+    return result;
   }
 
   absl::Status Delete(absl::string_view key,
@@ -279,7 +366,27 @@ class ZenohBackend final : public internal::StoreBackend {
     return v0_store_->Delete(key);
   }
 
+  absl::Status DeleteMatching(
+      absl::string_view keyexpr,
+      const DeleteMatchingOptions& /*options*/) const override {
+    return v0_store_->Delete(keyexpr);
+  }
+
  private:
+  template <typename ValueT>
+  absl::flat_hash_map<std::string, ValueT> StripMapKeys(
+      absl::flat_hash_map<std::string, ValueT> prefixed_map,
+      absl::string_view context) const {
+    absl::flat_hash_map<std::string, ValueT> result;
+    result.reserve(prefixed_map.size());
+    for (auto& [full_key, val] : prefixed_map) {
+      if (std::optional<absl::string_view> stripped =
+              StripOrLogWarning(full_key, store_prefix_, context)) {
+        result.emplace(std::string(*stripped), std::move(val));
+      }
+    }
+    return result;
+  }
   // `pubsub_data_` must outlive `v0_store_`.
   std::shared_ptr<::intrinsic::PubSubData> pubsub_data_;
   std::string store_prefix_;
@@ -311,6 +418,27 @@ absl::Status KeyValueStore::Set(absl::string_view key,
   return backend_->SetAny(key, any, options);
 }
 
+absl::Status KeyValueStore::SetRaw(absl::string_view key, ImmutableBuffer value,
+                                   const SetOptions& options) const {
+  INTR_RETURN_IF_ERROR(
+      internal::WriteVerificationAccess::Validate(options.verification));
+  if (!value.valid()) {
+    return absl::InvalidArgumentError("Cannot set an invalid ImmutableBuffer");
+  }
+  INTR_RETURN_IF_ERROR(internal::ValidateKey(key, backend_->StorePrefix()));
+  return backend_->SetRaw(key, std::move(value), options);
+}
+
+absl::Status KeyValueStore::SetRaw(absl::string_view key, MutableBuffer&& value,
+                                   const SetOptions& options) const {
+  INTR_RETURN_IF_ERROR(
+      internal::WriteVerificationAccess::Validate(options.verification));
+  INTR_ASSIGN_OR_RETURN(ImmutableBuffer frozen,
+                        ValidateAndFreezeMutableBuffer(
+                            key, backend_->StorePrefix(), std::move(value)));
+  return backend_->SetRaw(key, std::move(frozen), options);
+}
+
 absl::StatusOr<google::protobuf::Any> KeyValueStore::GetAny(
     absl::string_view key, const GetOptions& options) const {
   INTR_RETURN_IF_ERROR(ValidateNonNegativeTimeout(options.timeout));
@@ -318,10 +446,55 @@ absl::StatusOr<google::protobuf::Any> KeyValueStore::GetAny(
   return backend_->GetAny(key, options);
 }
 
+absl::StatusOr<ImmutableBuffer> KeyValueStore::GetRaw(
+    absl::string_view key, const GetOptions& options,
+    const BufferAllocator& allocator) const {
+  INTR_RETURN_IF_ERROR(ValidateNonNegativeTimeout(options.timeout));
+  INTR_RETURN_IF_ERROR(internal::ValidateKey(key, backend_->StorePrefix()));
+  return backend_->GetRaw(key, options, allocator);
+}
+
+absl::StatusOr<absl::flat_hash_map<std::string, google::protobuf::Any>>
+KeyValueStore::GetAll(absl::string_view keyexpr,
+                      const GetAllOptions& options) const {
+  INTR_RETURN_IF_ERROR(ValidateNonNegativeTimeout(options.timeout));
+  INTR_RETURN_IF_ERROR(
+      internal::ValidateKeyExpr(keyexpr, backend_->StorePrefix()));
+  return backend_->GetAll(keyexpr, options);
+}
+
+absl::StatusOr<absl::flat_hash_map<std::string, ImmutableBuffer>>
+KeyValueStore::GetAllRaw(absl::string_view keyexpr,
+                         const GetAllOptions& options) const {
+  INTR_RETURN_IF_ERROR(ValidateNonNegativeTimeout(options.timeout));
+  INTR_RETURN_IF_ERROR(
+      internal::ValidateKeyExpr(keyexpr, backend_->StorePrefix()));
+  return backend_->GetAllRaw(keyexpr, options);
+}
+
+absl::StatusOr<std::vector<std::string>> KeyValueStore::ListKeys(
+    absl::string_view keyexpr, const ListOptions& options) const {
+  INTR_RETURN_IF_ERROR(ValidateNonNegativeTimeout(options.timeout));
+  INTR_RETURN_IF_ERROR(
+      internal::ValidateKeyExpr(keyexpr, backend_->StorePrefix()));
+  INTR_ASSIGN_OR_RETURN(std::vector<std::string> keys,
+                        backend_->ListKeys(keyexpr, options));
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  return keys;
+}
+
 absl::Status KeyValueStore::Delete(absl::string_view key,
                                    const DeleteOptions& options) const {
   INTR_RETURN_IF_ERROR(internal::ValidateKey(key, backend_->StorePrefix()));
   return backend_->Delete(key, options);
+}
+
+absl::Status KeyValueStore::DeleteMatching(
+    absl::string_view keyexpr, const DeleteMatchingOptions& options) const {
+  INTR_RETURN_IF_ERROR(
+      internal::ValidateKeyExpr(keyexpr, backend_->StorePrefix()));
+  return backend_->DeleteMatching(keyexpr, options);
 }
 
 absl::StatusOr<StorageLocation> KeyValueStore::MakeStorageLocation(

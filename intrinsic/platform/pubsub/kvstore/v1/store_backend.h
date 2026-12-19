@@ -15,11 +15,17 @@
 #ifndef INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_
 #define INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_
 
+#include <string>
+#include <vector>
+
 #include "absl/base/attributes.h"
+#include "absl/container/flat_hash_map.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "google/protobuf/any.pb.h"
+#include "intrinsic/middleware/buffers/allocators/buffer_allocator.h"
+#include "intrinsic/middleware/buffers/immutable_buffer.h"
 #include "intrinsic/platform/pubsub/kvstore/v1/kvstore.h"
 
 namespace intrinsic::kvstore::v1::internal {
@@ -29,8 +35,8 @@ namespace intrinsic::kvstore::v1::internal {
 absl::Status ValidateOpenOptions(const OpenOptions& options);
 
 // Internal polymorphic backend shared by the Zenoh façade (`kvstore.cc`) and
-// `FakeBackend` (`fake_kvstore.cc`). All key validation and typed protobuf
-// packing/unpacking happen in `kv::KeyValueStore` above this seam.
+// `FakeBackend` (`fake_kvstore.cc`). All key/keyexpr validation and typed
+// protobuf packing/unpacking happen in `kv::KeyValueStore` above this seam.
 class StoreBackend {
  public:
   StoreBackend(const StoreBackend&) = delete;
@@ -44,11 +50,32 @@ class StoreBackend {
                               const google::protobuf::Any& value,
                               const SetOptions& options) const = 0;
 
+  virtual absl::Status SetRaw(absl::string_view key, ImmutableBuffer value,
+                              const SetOptions& options) const = 0;
+
   virtual absl::StatusOr<google::protobuf::Any> GetAny(
       absl::string_view key, const GetOptions& options) const = 0;
 
+  virtual absl::StatusOr<ImmutableBuffer> GetRaw(
+      absl::string_view key, const GetOptions& options,
+      const BufferAllocator& allocator) const = 0;
+
+  virtual absl::StatusOr<
+      absl::flat_hash_map<std::string, google::protobuf::Any>>
+  GetAll(absl::string_view keyexpr, const GetAllOptions& options) const = 0;
+
+  virtual absl::StatusOr<absl::flat_hash_map<std::string, ImmutableBuffer>>
+  GetAllRaw(absl::string_view keyexpr, const GetAllOptions& options) const = 0;
+
+  virtual absl::StatusOr<std::vector<std::string>> ListKeys(
+      absl::string_view keyexpr, const ListOptions& options) const = 0;
+
   virtual absl::Status Delete(absl::string_view key,
                               const DeleteOptions& options) const = 0;
+
+  virtual absl::Status DeleteMatching(
+      absl::string_view keyexpr,
+      const DeleteMatchingOptions& options) const = 0;
 
  protected:
   StoreBackend() = default;
