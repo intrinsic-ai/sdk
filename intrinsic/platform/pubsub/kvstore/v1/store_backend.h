@@ -1,0 +1,59 @@
+// Copyright 2026 Intrinsic Innovation LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_
+#define INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_
+
+#include "absl/base/attributes.h"
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
+#include "google/protobuf/any.pb.h"
+#include "intrinsic/platform/pubsub/kvstore/v1/kvstore.h"
+
+namespace intrinsic::kvstore::v1::internal {
+
+// Shared validation for `OpenOptions`, called by both `kv::Open()` and
+// `FakeBackend::Open()`.
+absl::Status ValidateOpenOptions(const OpenOptions& options);
+
+// Internal polymorphic backend shared by the Zenoh façade (`kvstore.cc`) and
+// `FakeBackend` (`fake_kvstore.cc`). All key validation and typed protobuf
+// packing/unpacking happen in `kv::KeyValueStore` above this seam.
+class StoreBackend {
+ public:
+  StoreBackend(const StoreBackend&) = delete;
+  StoreBackend& operator=(const StoreBackend&) = delete;
+  virtual ~StoreBackend() = default;
+
+  virtual absl::string_view StorePrefix() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND = 0;
+
+  virtual absl::Status SetAny(absl::string_view key,
+                              const google::protobuf::Any& value,
+                              const SetOptions& options) const = 0;
+
+  virtual absl::StatusOr<google::protobuf::Any> GetAny(
+      absl::string_view key, const GetOptions& options) const = 0;
+
+  virtual absl::Status Delete(absl::string_view key,
+                              const DeleteOptions& options) const = 0;
+
+ protected:
+  StoreBackend() = default;
+};
+
+}  // namespace intrinsic::kvstore::v1::internal
+
+#endif  // INTRINSIC_PLATFORM_PUBSUB_KVSTORE_V1_STORE_BACKEND_H_

@@ -42,3 +42,33 @@ cc_test(
         "@com_google_googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "kvstore",
+    srcs = ["kvstore.cc"],
+    hdrs = [
+        "kvstore.h",
+        "store_backend.h",
+    ],
+    deps = [
+        ":key_validation",
+        "//intrinsic/platform/common/proto:workcell_info_cc_proto",
+        "//intrinsic/platform/pubsub",
+        "//intrinsic/platform/pubsub:kvstore",
+        "//intrinsic/platform/pubsub:storage_location_cc_proto",
+        "//intrinsic/platform/pubsub:zenoh_pubsub_data",
+        "//intrinsic/util/status:status_macros",
+        "//intrinsic/util/time:deadline_timeout",
+        "@abseil-cpp//absl/base:core_headers",
+        "@abseil-cpp//absl/functional:function_ref",
+        "@abseil-cpp//absl/functional:overload",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/memory",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/time",
+        "@com_google_protobuf//:protobuf",
+    ],
+)
