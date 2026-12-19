@@ -19,7 +19,7 @@ import * as three from 'three';
 
 import {isMesh} from '../../utils/three_typechecks';
 import * as colors from '../colors';
-import * as materials from '../materials';
+import {hasVisibleMaterials, setMaterialsVisible} from '../materials';
 import {createCapsule} from './primitives';
 
 const FRAME_AXIS_LENGTH = 0.04;
@@ -87,21 +87,11 @@ export class FrameAxes extends three.Object3D {
   }
 
   makeInvisible(enabled: boolean) {
-    this.traverse((n: three.Object3D) => {
-      if (isMesh(n) && n.material instanceof materials.IntrBasicMaterial) {
-        n.material.makeInvisible(enabled);
-      }
-    });
+    setMaterialsVisible(this, !enabled);
   }
 
   isInvisible(): boolean {
-    let invisible = false;
-    this.traverse((n: three.Object3D) => {
-      if (isMesh(n) && n.material instanceof materials.IntrBasicMaterial) {
-        invisible ||= n.material.isInvisible();
-      }
-    });
-    return invisible;
+    return !hasVisibleMaterials(this);
   }
 
   static create(): FrameAxes {

@@ -19,7 +19,7 @@ import * as three from 'three';
 
 import {MaterialProperties} from '../../model/material_properties';
 import {isMesh, isPoints} from '../../utils/three_typechecks';
-import * as materials from '../materials';
+import {hasVisibleMaterials, setMaterialsVisible} from '../materials';
 import {createBvhTree} from './bvh';
 
 /**
@@ -60,78 +60,108 @@ export function createIntrVisuals(graph: three.Object3D): three.Object3D {
 }
 
 /**
- * Custom Mesh class that encapsulates custom rendering logic and BVH
- * acceleration.
+ * Custom Mesh class that encapsulates BVH acceleration and material property
+ * overrides while keeping standard three.js materials.
  */
 export class IntrVisualMesh extends three.Mesh {
-  override material: materials.IntrVisualMaterial;
   constructor(
     geometry: three.BufferGeometry,
-    material?: three.Material | three.Material[],
+    material:
+      three.Material | three.Material[] = new three.MeshStandardMaterial(),
   ) {
-    super(createBvhTree(geometry));
-    const m = Array.isArray(material) ? material[0] : material;
-    this.material = new materials.IntrVisualMaterial();
-    if (m) {
-      this.material.copy(m);
-    }
-    // Compute normals in the shader if none are present
+    super(createBvhTree(geometry), material);
+    // Compute normals in the shader if none are present.
     if (!this.geometry.hasAttribute('normal')) {
-      this.material.flatShading = true;
+      for (const m of this.materials()) {
+        if ('flatShading' in m) {
+          m.flatShading = true;
+        }
+      }
     }
-    // We default to a near-infinite attenuation distance. We can't directly
-    // use "Infinity" as the glTF exporter converts that to zero for some
-    // reason.
-    this.material.attenuationDistance = 1e5;
+    // We default to a near-infinite attenuation distance on physical materials.
+    // We can't directly use "Infinity" as the glTF exporter converts that to
+    // zero for some reason.
+    for (const m of this.materials()) {
+      if (m instanceof three.MeshPhysicalMaterial) {
+        m.attenuationDistance = 1e5;
+      }
+    }
+  }
+
+  private materials(): three.Material[] {
+    return Array.isArray(this.material) ? this.material : [this.material];
   }
 
   override clone(): this {
-    const mat = this.material.clone();
-    const cloned = new IntrVisualMesh(this.geometry).copy(this) as this;
+    const mat = Array.isArray(this.material)
+      ? this.material.map((m) => m.clone())
+      : this.material.clone();
+    const cloned = new IntrVisualMesh(this.geometry, mat).copy(this) as this;
     cloned.material = mat;
     return cloned;
   }
 
   updateMaterialProperties(materialProperties: MaterialProperties) {
+    let material: three.MeshPhysicalMaterial;
+    if (this.material instanceof three.MeshPhysicalMaterial) {
+      material = this.material;
+    } else {
+      material = new three.MeshPhysicalMaterial({
+        // Compute normals in the shader if none are present.
+        flatShading: !this.geometry.hasAttribute('normal'),
+        // We default to a near-infinite attenuation distance. We can't directly
+        // use "Infinity" as the glTF exporter converts that to zero for some
+        // reason.
+        attenuationDistance: 1e5,
+        visible: !this.isInvisible(),
+      });
+      this.material = material;
+    }
     // NOTE - it is important that we don't update the `flatShading`
-    // field of the material here. It is set correctly in the constructor,
-    // based on whether the geometry has normals or not.
-    this.material.color = new three.Color(materialProperties.color);
-    this.material.metalness = materialProperties.metalness;
-    this.material.roughness = materialProperties.roughness;
-    this.material.transmission = materialProperties.transmission;
+    // field of the material here. It is set correctly based on whether the
+    // geometry has normals or not.
+    material.color = new three.Color(materialProperties.color);
+    material.metalness = materialProperties.metalness;
+    material.roughness = materialProperties.roughness;
+    material.transmission = materialProperties.transmission;
   }
 
   makeInvisible(enabled: boolean) {
-    this.material.makeInvisible(enabled);
+    // Hides only this mesh, not its children (unlike `Object3D.visible`).
+    setMaterialsVisible(this, !enabled, /* recursive= */ false);
   }
 
   isInvisible(): boolean {
-    return this.material.isInvisible();
+    return !hasVisibleMaterials(this, /* recursive= */ false);
   }
 }
 
 /**
- * Custom Points class that encapsulates custom rendering logic and BVH
- * acceleration.
+ * Custom Points class that encapsulates BVH acceleration and default point
+ * styling using a standard three.js PointsMaterial.
  */
 export class IntrVisualPoints extends three.Points {
-  override material = new materials.IntrVisualPointsMaterial();
-
   constructor(
     geometry: three.BufferGeometry,
     material?: three.Material | three.Material[],
   ) {
-    super(createBvhTree(geometry));
+    const pointsMaterial = new three.PointsMaterial({
+      size: 1,
+      vertexColors: true,
+      sizeAttenuation: false,
+    });
     if (material instanceof three.PointsMaterial) {
-      this.material.copy(material);
+      pointsMaterial.copy(material);
     }
+    super(createBvhTree(geometry), pointsMaterial);
   }
 
   override clone(): this {
     const clone = new IntrVisualPoints(this.geometry).copy(this);
     // Ensure materials have unique references
-    clone.material = this.material.clone();
+    clone.material = Array.isArray(this.material)
+      ? this.material.map((m) => m.clone())
+      : this.material.clone();
     return clone as this;
   }
 

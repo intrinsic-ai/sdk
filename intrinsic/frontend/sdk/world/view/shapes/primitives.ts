@@ -18,7 +18,6 @@
 import * as three from 'three';
 
 import * as colors from '../colors';
-import * as materials from '../materials';
 import {createCircleSpriteMaterial} from '../materials';
 
 /** Creates a grid with a axes helper marking it's origin. */
@@ -371,7 +370,7 @@ export function createCapsule(
     6,
     16,
   ).rotateX(Math.PI / 2);
-  const material = new materials.IntrBasicMaterial({
+  const material = new three.MeshBasicMaterial({
     color,
     transparent: !!alpha,
     opacity: alpha ?? 1,

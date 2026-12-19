@@ -23,7 +23,12 @@ export interface Highlight {
 
 /**
  * The effects that are rendered on top of a scene, for sets of its objects.
- * Unlike material changes, the effects work with any material.
+ *
+ * Custom visual effects (such as highlighting, outlining, and dimming) should
+ * be implemented as post-processing render effects rather than by subclassing
+ * or mutating three.js materials. Third-party users may bring their own objects
+ * with arbitrary material subclasses, so the viewer should not assume or
+ * require specific material subclasses.
  */
 export interface RenderEffects {
   /**
@@ -35,7 +40,7 @@ export interface RenderEffects {
   readonly highlights?: Iterable<Highlight>;
   /**
    * The objects to dim (and their descendants). Only the visible parts of
-   * the objects are darkened.
+   * the objects are dimmed.
    */
   readonly dimmed?: Iterable<three.Object3D>;
 }
