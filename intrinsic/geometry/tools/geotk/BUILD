@@ -72,20 +72,35 @@ cc_library(
 )
 
 cc_library(
+    name = "coacd_command",
+    srcs = ["coacd_command.cc"],
+    hdrs = ["coacd_command.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    implementation_deps = [
+        ":process_io",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/convex:compute_coacd",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings:str_format",
+    ],
+    deps = ["@cli11"],
+)
+
+cc_library(
     name = "process_commands",
     srcs = ["process_commands.cc"],
     hdrs = ["process_commands.h"],
     copts = ["-fexceptions"],
     features = ["-use_header_modules"],
     implementation_deps = [
+        ":coacd_command",
         ":process_io",
         "//intrinsic/geometry/api:geometry",
         "//intrinsic/geometry/api:simplify_mesh_strict_memoize",
-        "//intrinsic/geometry/convex:compute_coacd",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/types:span",
     ],
     deps = ["@cli11"],
