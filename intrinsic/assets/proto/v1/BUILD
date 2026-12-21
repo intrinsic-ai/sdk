@@ -533,6 +533,7 @@ proto_library(
         "//intrinsic/util/status:extended_status_proto",
         "@com_google_googleapis//google/api:annotations_proto",
         "@com_google_googleapis//google/longrunning:operations_proto",
+        "@com_google_protobuf//:field_mask_proto",
     ],
 )
 
