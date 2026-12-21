@@ -25,6 +25,7 @@ import {
 } from '@angular/core';
 import {AssetDepot} from '@intrinsic-ai/world/loaders';
 import {
+  GroundGridOptions,
   type IntrinsicCamera,
   ObjectStateManager,
   PickerManager,
@@ -79,7 +80,13 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
    */
   readonly viewNamespace = input.required<string>();
 
-  readonly showGroundPlane = input<boolean>(true);
+  /**
+   * The ground grid, or `null` for no grid. Defaults to a 10m grid with lines
+   * every 25cm (see `GroundGridOptions`).
+   */
+  readonly groundGrid = input<GroundGridOptions | null>(
+    new GroundGridOptions(),
+  );
   readonly showGimbal = input<boolean>(true);
   readonly showFrames = input<boolean>(true);
   /** Whether to show a frames-per-second counter over the view. */
@@ -136,7 +143,7 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
     viewer.setWorldId(this.worldId());
     viewer.setEditable(this.editable());
     viewer.setViewNamespace(this.viewNamespace());
-    viewer.setShowGroundPlane(this.showGroundPlane());
+    viewer.setGroundGrid(this.groundGrid());
     viewer.setShowGimbal(this.showGimbal());
     viewer.setShowFrames(this.showFrames());
     viewer.setShowFps(this.showFps());

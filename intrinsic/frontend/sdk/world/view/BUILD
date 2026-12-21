@@ -44,6 +44,7 @@ ts_project(
         "shapes/bvh.ts",
         "shapes/collision_shape.ts",
         "shapes/frame_axes.ts",
+        "shapes/ground_grid.ts",
         "shapes/intr_visual_shapes.ts",
         "shapes/margin_shape.ts",
         "shapes/primitives.ts",

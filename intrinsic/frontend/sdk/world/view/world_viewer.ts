@@ -37,6 +37,7 @@ import {WorldRendererService} from './rendering/world_renderer_service';
 import type {RunOutsideChangeDetection} from './run_outside_change_detection';
 import {WorldScene} from './scene/world_scene';
 import {IntrEntityNode, IntrFrameNode} from './scene/world_scene_nodes';
+import {GroundGridOptions} from './shapes/ground_grid';
 import {SceneHelper} from './shapes/scene_helper';
 import {RigidObjectTarget} from './transformer/rigid_object_target';
 import type {Transformer} from './transformer/transformer';
@@ -74,8 +75,9 @@ export interface WorldViewerDeps {
   // Key under which the view is registered with the WorldWorkspaceService
   // when `init` is called. Empty (the default) to not register it.
   viewNamespace?: string;
-  // Whether to show the ground plane. Defaults to true.
-  showGroundPlane?: boolean;
+  // The ground grid, or null for no grid. Defaults to the default
+  // `GroundGridOptions` (a 10m grid with lines every 25cm).
+  groundGrid?: GroundGridOptions | null;
   // Whether to show the orientation gimbal. Defaults to true.
   showGimbal?: boolean;
   // Whether to show frames. Defaults to true.
@@ -173,7 +175,7 @@ export class WorldViewer {
   private readonly worldIdSignal: WritableSignal<string>;
   private readonly editableSignal: WritableSignal<boolean>;
   private readonly viewNamespaceSignal: WritableSignal<string>;
-  private readonly showGroundPlaneSignal: WritableSignal<boolean>;
+  private readonly groundGridSignal: WritableSignal<GroundGridOptions | null>;
   private readonly showGimbalSignal: WritableSignal<boolean>;
   private readonly showFramesSignal: WritableSignal<boolean>;
   private readonly showFpsSignal: WritableSignal<boolean>;
@@ -254,7 +256,9 @@ export class WorldViewer {
     this.worldIdSignal = signal(deps.worldId ?? '');
     this.editableSignal = signal(deps.editable ?? false);
     this.viewNamespaceSignal = signal(deps.viewNamespace ?? '');
-    this.showGroundPlaneSignal = signal(deps.showGroundPlane ?? true);
+    this.groundGridSignal = signal(
+      deps.groundGrid === undefined ? new GroundGridOptions() : deps.groundGrid,
+    );
     this.showGimbalSignal = signal(deps.showGimbal ?? true);
     this.showFramesSignal = signal(deps.showFrames ?? true);
     this.showFpsSignal = signal(deps.showFps ?? false);
@@ -332,9 +336,9 @@ export class WorldViewer {
     );
 
     this.addEffect(
-      [this.showGroundPlaneSignal, this.sceneSignal],
-      ([showGroundPlane, scene]) => {
-        scene.setGridVisible(showGroundPlane);
+      [this.groundGridSignal, this.sceneSignal],
+      ([grid, scene]) => {
+        scene.setGrid(grid);
       },
     );
   }
@@ -559,14 +563,14 @@ export class WorldViewer {
     this.viewNamespaceSignal.set(viewNamespace);
   }
 
-  /** Returns whether the ground plane is shown. */
-  getShowGroundPlane(): boolean {
-    return untracked(this.showGroundPlaneSignal);
+  /** Returns the options of the ground grid, or null if there's no grid. */
+  getGroundGrid(): GroundGridOptions | null {
+    return untracked(this.groundGridSignal);
   }
 
-  /** Sets whether to show the ground plane. */
-  setShowGroundPlane(show: boolean) {
-    this.showGroundPlaneSignal.set(show);
+  /** Sets the options of the ground grid, or `null` for no grid. */
+  setGroundGrid(groundGrid: GroundGridOptions | null) {
+    this.groundGridSignal.set(groundGrid);
   }
 
   /** Returns whether the orientation gimbal is shown. */

@@ -20,30 +20,6 @@ import * as three from 'three';
 import * as colors from '../colors';
 import {createCircleSpriteMaterial} from '../materials';
 
-/** Creates a grid with a axes helper marking it's origin. */
-export function createGrid(size: number, divisions: number): three.Object3D {
-  // NOTE: Threejs uses a right handed system, with Y point up and Z pointing
-  // out of the screen.
-
-  const gridHelper = new three.GridHelper(size, divisions);
-  // Rotates the grid around X-axis to make it align with the ground plane.
-  gridHelper.rotateX(Math.PI / 2);
-  // Moves the grid up (along Y-axis) to avoid z-fighting with ground surface at
-  // z = 0.
-  const DELTA_Z = 0.0001;
-  gridHelper.translateY(DELTA_Z);
-
-  const axesHelper = new three.AxesHelper(1);
-  axesHelper.setColors(colors.X_AXIS, colors.Y_AXIS, colors.Z_AXIS);
-  // Rotates the axes clockwise by 90 deg. (i.e. negative) so that Z points up.
-  axesHelper.rotateX(-Math.PI / 2);
-  // Avoids z-fighting with the grid.
-  axesHelper.renderOrder = 1;
-  gridHelper.add(axesHelper);
-  gridHelper.updateMatrixWorld(true);
-  return gridHelper;
-}
-
 /**
  * Create an arrow with given spec.
  * @param baseLength The length of the rod of the arrow.

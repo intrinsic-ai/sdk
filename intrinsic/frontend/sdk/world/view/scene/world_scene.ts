@@ -24,7 +24,11 @@ import {DebugObjects} from '../debug';
 import type {ObjectStateManager} from '../object_state_manager';
 import type {PickerManager} from '../picker_manager';
 import type {Highlight, RenderEffects} from '../rendering/render_effects';
-import {createGrid} from '../shapes/primitives';
+import {
+  GroundGridOptions,
+  createGrid,
+  disposeGrid,
+} from '../shapes/ground_grid';
 import {WorldRootNode} from './world_root_node';
 import {
   type IntrEntityNode,
@@ -85,8 +89,8 @@ export class WorldScene extends three.Scene {
     equal: () => false,
   });
 
-  private static readonly grid = createGrid(GROUND_PLANE_SIZE, 100);
-  readonly grid = WorldScene.grid.clone();
+  // The ground grid, or undefined if there's none (see `setGrid`).
+  private grid?: three.Object3D;
 
   // Create an invisible ground plane to be used for object placement
   private static readonly groundPlane = new three.Mesh(
@@ -104,7 +108,7 @@ export class WorldScene extends three.Scene {
     super();
     this.rootNode = new WorldRootNode(deps);
     // Set up scene.
-    this.add(this.grid);
+    this.setGrid(new GroundGridOptions());
     this.add(this.groundPlane);
     this.groundPlane.visible = false;
 
@@ -132,6 +136,7 @@ export class WorldScene extends three.Scene {
     // like WorldComparisonOverlay) before tearing down our own root.
     this.clearMarginShapes();
     this.rootNode.teardown();
+    this.setGrid(null);
     this.removeFromParent();
   }
 
@@ -195,8 +200,17 @@ export class WorldScene extends three.Scene {
 
   private framesVisible = true;
 
-  setGridVisible(visible: boolean) {
-    this.grid.visible = visible;
+  /** Shows the ground grid with the given options, or no grid for `null`. */
+  setGrid(options: GroundGridOptions | null) {
+    if (this.grid) {
+      this.remove(this.grid);
+      disposeGrid(this.grid);
+      this.grid = undefined;
+    }
+    if (options) {
+      this.grid = createGrid(options);
+      this.add(this.grid);
+    }
     this.updatedSubject.next();
   }
 

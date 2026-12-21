@@ -39,6 +39,7 @@ export * from './shapes/collision_shape';
 export * from './shapes/frame_axes';
 export * from './shapes/intr_visual_shapes';
 export * from './shapes/margin_shape';
+export * from './shapes/ground_grid';
 export * from './shapes/primitives';
 export * from './shapes/scene_helper';
 export * from './signals';
