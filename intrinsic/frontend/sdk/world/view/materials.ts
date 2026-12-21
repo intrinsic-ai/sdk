@@ -18,7 +18,6 @@
 import * as three from 'three';
 
 import type {MaterialProperties} from '../model/material_properties';
-import {isMesh} from '../utils/three_typechecks';
 
 /**
  * Creates a sprite material with a colored circle.
@@ -66,59 +65,6 @@ export function createCircleSpriteMaterial(
     sizeAttenuation,
   });
   return material;
-}
-
-/** Calls `fn` on each material of every mesh in `object` (or its subtree). */
-function forEachMeshMaterial(
-  object: three.Object3D,
-  recursive: boolean,
-  fn: (material: three.Material) => void,
-) {
-  const visit = (node: three.Object3D) => {
-    if (!isMesh(node)) return;
-    if (Array.isArray(node.material)) {
-      for (const m of node.material) {
-        fn(m);
-      }
-    } else {
-      fn(node.material);
-    }
-  };
-  if (recursive) {
-    object.traverse(visit);
-  } else {
-    visit(object);
-  }
-}
-
-/**
- * Sets `Material.visible` on meshes in `object` (and its descendants when
- * `recursive` is true). Unlike `Object3D.visible`, toggling material visibility
- * hides a mesh without hiding child objects attached beneath it.
- */
-export function setMaterialsVisible(
-  object: three.Object3D,
-  visible: boolean,
-  recursive = true,
-) {
-  forEachMeshMaterial(object, recursive, (material) => {
-    material.visible = visible;
-  });
-}
-
-/**
- * Returns true if any mesh in `object` (and its descendants when `recursive`
- * is true) has a visible material (`Material.visible === true`).
- */
-export function hasVisibleMaterials(
-  object: three.Object3D,
-  recursive = true,
-): boolean {
-  let visible = false;
-  forEachMeshMaterial(object, recursive, (material) => {
-    visible ||= material.visible;
-  });
-  return visible;
 }
 
 /**

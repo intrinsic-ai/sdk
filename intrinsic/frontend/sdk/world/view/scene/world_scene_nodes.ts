@@ -27,10 +27,7 @@ import * as mathUtils from '../../utils/math';
 import {isMesh, isPoints} from '../../utils/three_typechecks';
 import {CollisionShape} from '../shapes/collision_shape';
 import {FrameAxes} from '../shapes/frame_axes';
-import {
-  IntrVisualMesh,
-  applyMaterialToNode,
-} from '../shapes/intr_visual_shapes';
+import {applyMaterialToNode} from '../shapes/intr_visual_shapes';
 import {SceneHelper} from '../shapes/scene_helper';
 
 /** All possible entity node types. */
@@ -445,58 +442,21 @@ export abstract class IntrEntityNode extends three.Group {
     return box;
   }
 
-  // Shader-level visibility control. Unlike the threejs 'visible' flag, this
-  // property allows is to control the visibility of parent and children nodes
-  // independently.
-  makeInvisible(enabled: boolean) {
-    for (const entity of this.traverseSelf()) {
-      entity.visualNode.traverse((child) => {
-        if (child instanceof IntrVisualMesh) {
-          child.makeInvisible(enabled);
-        }
-      });
-      entity.collisionNode.traverse((child) => {
-        if (child instanceof CollisionShape) {
-          child.makeInvisible(enabled);
-        }
-      });
-    }
-  }
-
-  isInvisible(): boolean {
-    let invisible = false;
-    this.visualNode.traverse((child) => {
-      if (child instanceof IntrVisualMesh) {
-        invisible ||= child.isInvisible();
-      }
-    });
-    this.collisionNode.traverse((child) => {
-      if (child instanceof CollisionShape) {
-        invisible ||= child.isInvisible();
-      }
-    });
-    return invisible;
-  }
-
-  setGeometryVisible(visible: boolean) {
+  /**
+   * Shows or hides this entity's geometry, without affecting any other
+   * entities. `IntrRootEntityNode` is a special case - for them it applies to
+   * all of the child entities of that root, without affecting the entities of
+   * any child objects.
+   */
+  setVisible(visible: boolean) {
     for (const entity of this.traverseSelf()) {
       entity.visualNode.visible = visible;
       entity.collisionNode.visible = visible;
     }
   }
 
-  getGeometryVisible(): boolean {
+  isVisible(): boolean {
     return this.visualNode.visible || this.collisionNode.visible;
-  }
-
-  toggleGeometryVisible() {
-    const visible = this.getGeometryVisible();
-    this.setGeometryVisible(!visible);
-  }
-
-  // function for optional chaining
-  setVisible(visible: boolean) {
-    this.visible = visible;
   }
 
   /**
@@ -562,20 +522,12 @@ export class IntrFrameNode extends IntrEntityNode {
     this.updateFromEntity(frame);
   }
 
-  override makeInvisible(enabled: boolean) {
-    this.helper.makeInvisible(enabled);
-  }
-
-  override setGeometryVisible(visible: boolean) {
+  override setVisible(visible: boolean) {
     this.helper.visible = visible;
   }
 
-  override getGeometryVisible(): boolean {
+  override isVisible(): boolean {
     return this.helper.visible;
-  }
-
-  override toggleGeometryVisible() {
-    this.helper.visible = !this.helper.visible;
   }
 
   override getVisualBounds(recursive = true) {

@@ -19,7 +19,6 @@ import * as three from 'three';
 
 import {isMesh} from '../../utils/three_typechecks';
 import * as colors from '../colors';
-import {hasVisibleMaterials, setMaterialsVisible} from '../materials';
 import {createCapsule} from './primitives';
 
 const FRAME_AXIS_LENGTH = 0.04;
@@ -84,14 +83,6 @@ export class FrameAxes extends three.Object3D {
     collZ.visible = false;
     inst.add(collX, collY, collZ);
     return inst;
-  }
-
-  makeInvisible(enabled: boolean) {
-    setMaterialsVisible(this, !enabled);
-  }
-
-  isInvisible(): boolean {
-    return !hasVisibleMaterials(this);
   }
 
   static create(): FrameAxes {

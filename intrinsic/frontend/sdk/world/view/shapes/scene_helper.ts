@@ -23,7 +23,4 @@ import * as three from 'three';
 export abstract class SceneHelper extends three.Group {
   abstract hoverText: string;
   abstract enableHighlight(enabled: boolean): void;
-  isInvisible(): boolean {
-    return false;
-  }
 }

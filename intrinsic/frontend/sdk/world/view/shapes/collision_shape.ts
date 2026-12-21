@@ -137,15 +137,6 @@ export class CollisionShape extends three.Mesh {
     }
   }
 
-  makeInvisible(enabled: boolean) {
-    this.material.visible = !enabled;
-    this.linesMaterial.visible = !enabled;
-  }
-
-  isInvisible(): boolean {
-    return !this.material.visible || !this.linesMaterial.visible;
-  }
-
   destroy() {
     this.removeFromParent();
     this.geometry.dispose();

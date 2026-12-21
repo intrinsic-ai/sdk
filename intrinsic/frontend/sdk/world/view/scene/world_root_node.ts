@@ -36,6 +36,7 @@ import {SceneHelper} from '../shapes/scene_helper';
 import {SceneUpdater} from './scene_updater';
 import {
   IntrEntityNode,
+  IntrFrameNode,
   IntrKinematicRootEntityNode,
   IntrRootEntityNode,
 } from './world_scene_nodes';
@@ -105,6 +106,7 @@ export class WorldRootNode extends IntrRootEntityNode {
   private readonly marginShapes = new Map<three.Mesh, MarginShape>();
   entityCollisionMarginValue = 0;
   hiddenObjects: ReadonlySet<string> = new Set<string>();
+  private framesVisible = true;
   private pickedObjectIds: ReadonlySet<number> = new Set<number>();
 
   constructor(deps: WorldRootNodeDeps) {
@@ -240,7 +242,7 @@ export class WorldRootNode extends IntrRootEntityNode {
         for (const ref of hiddenObjectsOrFrames) {
           const node = this.getNodeByObjectOrFrameReference(ref);
           if (node) {
-            node.makeInvisible(true);
+            node.setVisible(false);
             sceneChanged = true;
           }
         }
@@ -249,7 +251,11 @@ export class WorldRootNode extends IntrRootEntityNode {
         for (const ref of this.hiddenObjects) {
           const node = this.getNodeByObjectOrFrameReference(ref);
           if (node && !hiddenObjectsOrFrames.has(ref)) {
-            node.makeInvisible(false);
+            // Handle frames specially so we still respect the root node's
+            // global `framesVisible` state.
+            const visible =
+              !(node instanceof IntrFrameNode) || this.framesVisible;
+            node.setVisible(visible);
             sceneChanged = true;
           }
         }
@@ -482,12 +488,41 @@ export class WorldRootNode extends IntrRootEntityNode {
   }
 
   /**
+   * Controls global frame visibility while preserving individually hidden
+   * frames from `ObjectStateManager`.
+   */
+  setFramesVisible(visible: boolean) {
+    this.framesVisible = visible;
+    const hiddenNodes = visible ? this.getHiddenNodes() : undefined;
+    for (const frame of this.traverseFrames()) {
+      frame.setVisible(visible && !hiddenNodes?.has(frame));
+    }
+    this.updatedSubject.next();
+  }
+
+  private getHiddenNodes(): Set<IntrEntityNode> {
+    const hidden = new Set<IntrEntityNode>();
+    for (const ref of this.hiddenObjects) {
+      const node = this.getNodeByObjectOrFrameReference(ref);
+      if (node) {
+        hidden.add(node);
+      }
+    }
+    return hidden;
+  }
+
+  /**
    * Reapplies the object visibility and entity margins to the nodes in the
    * scene.
    */
   private reapplyHiddenObjectsAndMargins() {
+    if (!this.framesVisible) {
+      for (const frame of this.traverseFrames()) {
+        frame.setVisible(false);
+      }
+    }
     for (const ref of this.hiddenObjects) {
-      this.getNodeByObjectOrFrameReference(ref)?.makeInvisible(true);
+      this.getNodeByObjectOrFrameReference(ref)?.setVisible(false);
     }
     for (const id of this.entitiesShowingMargin) {
       const entityNode = this.getNodeByEntityId(id);

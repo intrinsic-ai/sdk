@@ -19,7 +19,6 @@ import * as three from 'three';
 
 import {MaterialProperties} from '../../model/material_properties';
 import {isMesh, isPoints} from '../../utils/three_typechecks';
-import {hasVisibleMaterials, setMaterialsVisible} from '../materials';
 import {createBvhTree} from './bvh';
 
 /**
@@ -113,7 +112,6 @@ export class IntrVisualMesh extends three.Mesh {
         // use "Infinity" as the glTF exporter converts that to zero for some
         // reason.
         attenuationDistance: 1e5,
-        visible: !this.isInvisible(),
       });
       this.material = material;
     }
@@ -124,15 +122,6 @@ export class IntrVisualMesh extends three.Mesh {
     material.metalness = materialProperties.metalness;
     material.roughness = materialProperties.roughness;
     material.transmission = materialProperties.transmission;
-  }
-
-  makeInvisible(enabled: boolean) {
-    // Hides only this mesh, not its children (unlike `Object3D.visible`).
-    setMaterialsVisible(this, !enabled, /* recursive= */ false);
-  }
-
-  isInvisible(): boolean {
-    return !hasVisibleMaterials(this, /* recursive= */ false);
   }
 }
 
@@ -163,10 +152,6 @@ export class IntrVisualPoints extends three.Points {
       ? this.material.map((m) => m.clone())
       : this.material.clone();
     return clone as this;
-  }
-
-  isInvisible(): boolean {
-    return false;
   }
 }
 

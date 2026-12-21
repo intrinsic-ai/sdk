@@ -114,10 +114,8 @@ export class WorldScene extends three.Scene {
 
     const root = this.rootNode;
     this.add(root);
-    this.applyFramesVisible();
     // The root's subscriptions end when it is torn down in `teardown`.
     root.mutated.subscribe(() => {
-      this.applyFramesVisible();
       this.mutatedSubject.next();
       this.rootNodeSignal.set(root);
     });
@@ -198,8 +196,6 @@ export class WorldScene extends three.Scene {
     }
   }
 
-  private framesVisible = true;
-
   /** Shows the ground grid with the given options, or no grid for `null`. */
   setGrid(options: GroundGridOptions | null) {
     if (this.grid) {
@@ -215,15 +211,7 @@ export class WorldScene extends three.Scene {
   }
 
   setFramesVisible(visible: boolean) {
-    this.framesVisible = visible;
-    this.applyFramesVisible();
-    this.updatedSubject.next();
-  }
-
-  private applyFramesVisible() {
-    for (const frame of this.rootNode.traverseFrames()) {
-      frame.setGeometryVisible(this.framesVisible);
-    }
+    this.rootNode.setFramesVisible(visible);
   }
 
   setFrameScale(scale: number) {

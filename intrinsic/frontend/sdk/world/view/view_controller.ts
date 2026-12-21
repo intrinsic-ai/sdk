@@ -1206,9 +1206,7 @@ export class ViewController {
         n instanceof FrameAxes ||
         n instanceof SceneHelper
       ) {
-        if (!n.isInvisible()) {
-          nodes.push(n);
-        }
+        nodes.push(n);
       }
     });
     const intersections = this.raycaster.intersectObjects(nodes, true);
