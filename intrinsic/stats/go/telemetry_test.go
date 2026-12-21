@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -792,4 +793,156 @@ func TestTelemetryMetrics(t *testing.T) {
 			t.Errorf("/metrics output does not match %q:\n%s", re.String(), prometheusResp)
 		}
 	}
+}
+
+func TestExponentialBucketBoundaries(t *testing.T) {
+	tests := []struct {
+		name   string
+		start  float64
+		factor float64
+		count  int
+		want   []float64
+	}{
+		{
+			name:   "single_bucket",
+			start:  1,
+			factor: 2,
+			count:  1,
+			want:   []float64{1},
+		},
+		{
+			name:   "powers_of_two_bytes",
+			start:  256,
+			factor: 2,
+			count:  5,
+			want:   []float64{256, 512, 1024, 2048, 4096},
+		},
+		{
+			name:   "fractional_start_and_factor",
+			start:  0.5,
+			factor: 2.5,
+			count:  4,
+			want:   []float64{0.5, 1.25, 3.125, 7.8125},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ExponentialBucketBoundaries(tc.start, tc.factor, tc.count)
+			if err != nil {
+				t.Fatalf("ExponentialBucketBoundaries(%v, %v, %d) returned unexpected error: %v", tc.start, tc.factor, tc.count, err)
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("ExponentialBucketBoundaries(%v, %v, %d) diff (-want +got):\n%s", tc.start, tc.factor, tc.count, diff)
+			}
+		})
+	}
+}
+
+func TestExponentialBucketBoundariesInvalid(t *testing.T) {
+	tests := []struct {
+		name   string
+		start  float64
+		factor float64
+		count  int
+	}{
+		{
+			name:   "zero_count",
+			start:  1,
+			factor: 2,
+			count:  0,
+		},
+		{
+			name:   "negative_count",
+			start:  1,
+			factor: 2,
+			count:  -3,
+		},
+		{
+			name:   "zero_start",
+			start:  0,
+			factor: 2,
+			count:  3,
+		},
+		{
+			name:   "negative_start",
+			start:  -1,
+			factor: 2,
+			count:  3,
+		},
+		{
+			name:   "nan_start",
+			start:  math.NaN(),
+			factor: 2,
+			count:  3,
+		},
+		{
+			name:   "inf_start",
+			start:  math.Inf(1),
+			factor: 2,
+			count:  3,
+		},
+		{
+			name:   "factor_equal_one",
+			start:  1,
+			factor: 1,
+			count:  3,
+		},
+		{
+			name:   "factor_less_than_one",
+			start:  1,
+			factor: 0.5,
+			count:  3,
+		},
+		{
+			name:   "nan_factor",
+			start:  1,
+			factor: math.NaN(),
+			count:  3,
+		},
+		{
+			name:   "inf_factor",
+			start:  1,
+			factor: math.Inf(1),
+			count:  3,
+		},
+		{
+			name:   "overflow_to_inf",
+			start:  math.MaxFloat64 / 2,
+			factor: 4,
+			count:  3,
+		},
+		{
+			name:   "subnormal_non_increasing",
+			start:  math.SmallestNonzeroFloat64,
+			factor: 1.25,
+			count:  2,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ExponentialBucketBoundaries(tc.start, tc.factor, tc.count)
+			if err == nil {
+				t.Errorf("ExponentialBucketBoundaries(%v, %v, %d) = %v, want error", tc.start, tc.factor, tc.count, got)
+			}
+		})
+	}
+}
+
+func TestMustExponentialBucketBoundaries(t *testing.T) {
+	got := MustExponentialBucketBoundaries(10, 2, 4)
+	want := []float64{10, 20, 40, 80}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("MustExponentialBucketBoundaries(10, 2, 4) diff (-want +got):\n%s", diff)
+	}
+}
+
+func TestMustExponentialBucketBoundariesPanics(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("MustExponentialBucketBoundaries(1, 1, 3) did not panic, want panic")
+		}
+	}()
+	MustExponentialBucketBoundaries(1, 1, 3)
 }
