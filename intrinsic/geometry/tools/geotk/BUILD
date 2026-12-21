@@ -54,7 +54,6 @@ cc_library(
     implementation_deps = [
         "//intrinsic/geometry/api:exact_geometry",
         "//intrinsic/geometry/mesh",
-        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
         "//intrinsic/geometry/storage:geometry_store",
         "//intrinsic/util/object_store:object_ref",
         "//intrinsic/util/status:status_macros",
@@ -63,6 +62,7 @@ cc_library(
     ],
     deps = [
         "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings:string_view",
@@ -81,6 +81,7 @@ cc_library(
         ":process_io",
         "//intrinsic/geometry/api:geometry",
         "//intrinsic/geometry/convex:compute_coacd",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings:str_format",
@@ -98,6 +99,7 @@ cc_library(
         ":process_io",
         "//intrinsic/geometry/api:geometry",
         "//intrinsic/geometry/api:simplify_mesh_strict_memoize",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/types:span",

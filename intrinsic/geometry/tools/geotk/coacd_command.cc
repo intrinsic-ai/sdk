@@ -17,18 +17,20 @@
 #include <CLI/CLI.hpp>
 #include <cstddef>
 #include <memory>
-#include <string>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/strings/str_format.h"
 #include "intrinsic/geometry/api/geometry.h"
 #include "intrinsic/geometry/convex/compute_coacd.h"
+#include "intrinsic/geometry/proto/v1/geometry_storage_refs.pb.h"
 #include "intrinsic/geometry/tools/geotk/process_io.h"
 #include "intrinsic/util/status/status_macros.h"
 
 namespace intrinsic::geo {
 namespace {
+
+using ::intrinsic_proto::geometry::v1::GeometryStorageRefs;
 
 struct CoacdCommandOptions {
   CommonIoOptions io;
@@ -57,7 +59,7 @@ absl::Status RunCoacd(const CoacdCommandOptions& opts) {
   }
 
   INTR_ASSIGN_OR_RETURN(
-      const std::vector<std::string> saved_refs,
+      const std::vector<GeometryStorageRefs> saved_refs,
       SaveOutputs(opts.io.output_path, hulls, opts.io.exact_ref));
 
   absl::PrintF("hull_count: %zu\n", hulls.size());

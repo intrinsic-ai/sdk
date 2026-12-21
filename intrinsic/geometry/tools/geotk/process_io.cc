@@ -59,8 +59,12 @@ void BindCommonIoFlags(CLI::App& cmd, CommonIoOptions& io) {
       ->required();
 }
 
-absl::Status PrintOutput(absl::string_view out_ref, const Geometry& output) {
-  absl::PrintF("exact_ref: %s\n", out_ref);
+absl::Status PrintOutput(const GeometryStorageRefs& refs,
+                         const Geometry& output) {
+  absl::PrintF("exact_ref: %s\n", refs.exact_geometry_ref());
+  if (!refs.renderable_ref().empty()) {
+    absl::PrintF("renderable_ref: %s\n", refs.renderable_ref());
+  }
   if (!output.GetExactGeometry().HasMesh()) {
     return absl::OkStatus();
   }
@@ -80,20 +84,20 @@ absl::StatusOr<Geometry> LoadInputGeometry(absl::string_view input_path,
       MakeGeometryStorageRefs({.exact_geometry_ref = exact_ref}));
 }
 
-absl::StatusOr<std::vector<std::string>> SaveOutputs(
+absl::StatusOr<std::vector<GeometryStorageRefs>> SaveOutputs(
     absl::string_view output_path, absl::Span<const Geometry> outputs,
     absl::string_view exact_ref) {
   INTR_ASSIGN_OR_RETURN(GeometryStore out_store,
                         GeometryStore::Open(output_path));
   absl::Cleanup discard_on_error = [&out_store] { out_store.Discard(); };
-  std::vector<std::string> saved_refs;
+  std::vector<GeometryStorageRefs> saved_refs;
   saved_refs.reserve(outputs.size());
   for (size_t i = 0; i < outputs.size(); ++i) {
-    INTR_ASSIGN_OR_RETURN(
-        const GeometryStorageRefs refs, out_store.Save(outputs[i]),
-        _ << " (saving output " << i << " of " << outputs.size()
-          << " for exact_ref '" << exact_ref << "')");
-    saved_refs.push_back(refs.exact_geometry_ref());
+    INTR_ASSIGN_OR_RETURN(GeometryStorageRefs refs, out_store.Save(outputs[i]),
+                          _ << " (saving output " << i << " of "
+                            << outputs.size() << " for exact_ref '" << exact_ref
+                            << "')");
+    saved_refs.push_back(std::move(refs));
   }
   INTR_RETURN_IF_ERROR(out_store.Flush());
   std::move(discard_on_error).Cancel();
