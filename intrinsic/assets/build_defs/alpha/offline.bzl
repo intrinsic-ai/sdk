@@ -64,3 +64,22 @@ solution_binary_proto = aspect(
     required_providers = [SolutionInfo],
     implementation = _solution_binary_proto_impl,
 )
+
+def _solution_binary_proto_file_impl(ctx):
+    return [DefaultInfo(files = depset([ctx.attr.solution[SolutionBinaryProtoInfo].proto]))]
+
+solution_binary_proto_file = rule(
+    attrs = {
+        "solution": attr.label(
+            aspects = [solution_binary_proto],
+            mandatory = True,
+            providers = [SolutionInfo],
+        ),
+    },
+    doc = """Provides the <solution>.solution.binpb file of an intrinsic_solution target.
+
+    Use it where a target is needed and the solution_binary_proto aspect is
+    insufficient, such as in the data of another target.
+    """,
+    implementation = _solution_binary_proto_file_impl,
+)
