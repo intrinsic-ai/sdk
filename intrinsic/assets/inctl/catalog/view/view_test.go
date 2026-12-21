@@ -29,6 +29,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -153,12 +154,56 @@ func makeUnregisteredConfigAnyAndFDS(t *testing.T) (*anypb.Any, *descriptorpb.Fi
 	return anyMsg, fds
 }
 
+// makeAnyWithNestedAnyAndFDS returns an Any of a message type that is defined in the returned
+// FileDescriptorSet and whose payload field holds nested.
+func makeAnyWithNestedAnyAndFDS(t *testing.T, nested *anypb.Any) (*anypb.Any, *descriptorpb.FileDescriptorSet) {
+	t.Helper()
+	fdp := &descriptorpb.FileDescriptorProto{
+		Name:       proto.String("outer_config.proto"),
+		Package:    proto.String("intrinsic_proto.test"),
+		Syntax:     proto.String("proto3"),
+		Dependency: []string{"google/protobuf/any.proto"},
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("OuterConfig"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:     proto.String("payload"),
+						Number:   proto.Int32(1),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+						TypeName: proto.String(".google.protobuf.Any"),
+						JsonName: proto.String("payload"),
+					},
+				},
+			},
+		},
+	}
+	fds := &descriptorpb.FileDescriptorSet{File: []*descriptorpb.FileDescriptorProto{
+		protodesc.ToFileDescriptorProto(anypb.File_google_protobuf_any_proto),
+		fdp,
+	}}
+	fd, err := protodesc.NewFile(fdp, protoregistry.GlobalFiles)
+	if err != nil {
+		t.Fatalf("protodesc.NewFile() failed: %v", err)
+	}
+	md := fd.Messages().ByName("OuterConfig")
+	dynMsg := dynamicpb.NewMessage(md)
+	dynMsg.Set(md.Fields().ByName("payload"), protoreflect.ValueOfMessage(nested.ProtoReflect()))
+	anyMsg, err := anypb.New(dynMsg)
+	if err != nil {
+		t.Fatalf("anypb.New() failed: %v", err)
+	}
+	return anyMsg, fds
+}
+
 func TestViewMarshalJSONWithCustomAny(t *testing.T) {
 	cfgAny, fds := makeUnregisteredConfigAnyAndFDS(t)
 	wellKnownAny, err := anypb.New(wrapperspb.String("hello"))
 	if err != nil {
 		t.Fatalf("anypb.New() failed: %v", err)
 	}
+	nestingAny, nestingFDS := makeAnyWithNestedAnyAndFDS(t, wellKnownAny)
 
 	makeServiceAsset := func(cfg *anypb.Any, metaFDS *descriptorpb.FileDescriptorSet) *acpb.Asset {
 		return &acpb.Asset{
@@ -184,7 +229,6 @@ func TestViewMarshalJSONWithCustomAny(t *testing.T) {
 		name         string
 		asset        *acpb.Asset
 		wantContains []string
-		wantErr      bool
 	}{
 		{
 			name:  "resolves custom Any using metadata FileDescriptorSet",
@@ -195,25 +239,44 @@ func TestViewMarshalJSONWithCustomAny(t *testing.T) {
 			},
 		},
 		{
-			name:    "does not fall back to GlobalTypes when type is absent from FileDescriptorSet",
-			asset:   makeServiceAsset(wellKnownAny, fds),
-			wantErr: true,
+			// Falling back to GlobalTypes would instead expand the payload to "value":"hello".
+			name:  "leaves Any unexpanded when type is absent from FileDescriptorSet",
+			asset: makeServiceAsset(wellKnownAny, fds),
+			wantContains: []string{
+				`"@type":"type.googleapis.com/google.protobuf.StringValue"`,
+				`"@value":"CgVoZWxsbw=="`,
+			},
 		},
 		{
-			name:    "uses EmptyResolver instead of GlobalTypes when FileDescriptorSet is absent",
-			asset:   makeServiceAsset(wellKnownAny, nil),
-			wantErr: true,
+			name:  "leaves Any unexpanded when FileDescriptorSet is absent",
+			asset: makeServiceAsset(wellKnownAny, nil),
+			wantContains: []string{
+				`"@type":"type.googleapis.com/google.protobuf.StringValue"`,
+				`"@value":"CgVoZWxsbw=="`,
+			},
+		},
+		{
+			name:  "leaves unresolved Any nested in a resolved Any unexpanded",
+			asset: makeServiceAsset(nestingAny, nestingFDS),
+			wantContains: []string{
+				`"@type":"type.googleapis.com/intrinsic_proto.test.OuterConfig"`,
+				`"payload":{"@type":"type.googleapis.com/google.protobuf.StringValue","@value":"CgVoZWxsbw=="}`,
+			},
+		},
+		{
+			name:  "prints empty payload of unresolved Any",
+			asset: makeServiceAsset(&anypb.Any{TypeUrl: "type.googleapis.com/unknown.Type"}, fds),
+			wantContains: []string{
+				`{"@type":"type.googleapis.com/unknown.Type","@value":""}`,
+			},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := json.Marshal(Of(tc.asset))
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("json.Marshal(Of(asset)) err = %v, wantErr = %v", err, tc.wantErr)
-			}
-			if tc.wantErr {
-				return
+			if err != nil {
+				t.Fatalf("json.Marshal(Of(asset)) failed: %v", err)
 			}
 			for _, substr := range tc.wantContains {
 				if !strings.Contains(string(got), substr) {
