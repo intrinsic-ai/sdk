@@ -15,63 +15,11 @@
 #include "intrinsic/geometry/tools/geotk/process_commands.h"
 
 #include <CLI/CLI.hpp>
-#include <memory>
-#include <string>
-#include <vector>
 
-#include "absl/status/status.h"
-#include "absl/types/span.h"
-#include "intrinsic/geometry/api/geometry.h"
-#include "intrinsic/geometry/api/simplify_mesh_strict_memoize.h"
 #include "intrinsic/geometry/tools/geotk/coacd_command.h"
-#include "intrinsic/geometry/tools/geotk/process_io.h"
-#include "intrinsic/util/status/status_macros.h"
+#include "intrinsic/geometry/tools/geotk/simplify_command.h"
 
 namespace intrinsic::geo {
-namespace {
-
-struct SimplifyOptions {
-  CommonIoOptions io;
-  double max_hausdorff_distance = 0.0;
-};
-
-// Loads `opts.io.exact_ref` from `opts.io.input_path`, simplifies its mesh with
-// SimplifyMeshStrictMemoize, as the geometry processing pipeline does, saves
-// the result to `opts.io.output_path`, and writes the saved ref to `stdout`.
-//
-// The input is opened read-only, so a missing input fails without creating a
-// store. The output may be the same path as the input.
-absl::Status RunSimplify(const SimplifyOptions& opts) {
-  INTR_ASSIGN_OR_RETURN(
-      const Geometry input,
-      LoadInputGeometry(opts.io.input_path, opts.io.exact_ref));
-  INTR_ASSIGN_OR_RETURN(
-      const Geometry output,
-      SimplifyMeshStrictMemoize(input, opts.max_hausdorff_distance));
-
-  INTR_ASSIGN_OR_RETURN(
-      const std::vector<std::string> saved_refs,
-      SaveOutputs(opts.io.output_path, absl::MakeConstSpan(&output, 1),
-                  opts.io.exact_ref));
-
-  return PrintOutput(saved_refs.front(), output);
-}
-
-void SetupSimplifyCommand(CLI::App& process_cmd) {
-  const auto opts = std::make_shared<SimplifyOptions>();
-  CLI::App* const cmd = process_cmd.add_subcommand(
-      "simplify",
-      "Simplify a mesh, keeping every point of the original within "
-      "--max_hausdorff_distance of the result");
-  BindCommonIoFlags(*cmd, opts->io);
-  cmd->add_option("--max_hausdorff_distance", opts->max_hausdorff_distance,
-                  "Maximum distance (meters) from the original mesh to the "
-                  "simplified one (>= 0)")
-      ->required();
-  cmd->callback([opts]() { ThrowIfError(RunSimplify(*opts)); });
-}
-
-}  // namespace
 
 void SetupProcessCommands(CLI::App& app) {
   CLI::App* const process_cmd = app.add_subcommand(

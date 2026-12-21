@@ -89,6 +89,23 @@ cc_library(
 )
 
 cc_library(
+    name = "simplify_command",
+    srcs = ["simplify_command.cc"],
+    hdrs = ["simplify_command.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    implementation_deps = [
+        ":process_io",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/api:simplify_mesh_strict_memoize",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/types:span",
+    ],
+    deps = ["@cli11"],
+)
+
+cc_library(
     name = "process_commands",
     srcs = ["process_commands.cc"],
     hdrs = ["process_commands.h"],
@@ -96,12 +113,7 @@ cc_library(
     features = ["-use_header_modules"],
     implementation_deps = [
         ":coacd_command",
-        ":process_io",
-        "//intrinsic/geometry/api:geometry",
-        "//intrinsic/geometry/api:simplify_mesh_strict_memoize",
-        "//intrinsic/util/status:status_macros",
-        "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/types:span",
+        ":simplify_command",
     ],
     deps = ["@cli11"],
 )
