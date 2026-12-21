@@ -135,7 +135,6 @@ cc_library(
         "//intrinsic/scene/gzfile",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/base:core_headers",
-        "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
