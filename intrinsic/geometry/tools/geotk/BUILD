@@ -90,6 +90,26 @@ cc_library(
 )
 
 cc_library(
+    name = "remesh_command",
+    srcs = ["remesh_command.cc"],
+    hdrs = ["remesh_command.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    implementation_deps = [
+        ":process_io",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
+        "//intrinsic/geometry/remesh:remesh_mesh",
+        "//intrinsic/geometry/remesh:remesh_mesh_memoize",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/types:span",
+    ],
+    deps = ["@cli11"],
+)
+
+cc_library(
     name = "simplify_command",
     srcs = ["simplify_command.cc"],
     hdrs = ["simplify_command.h"],
@@ -133,6 +153,7 @@ cc_library(
     features = ["-use_header_modules"],
     implementation_deps = [
         ":coacd_command",
+        ":remesh_command",
         ":simplify_command",
         ":simplify_visual_command",
     ],

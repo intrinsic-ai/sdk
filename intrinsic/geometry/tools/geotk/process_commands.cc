@@ -17,6 +17,7 @@
 #include <CLI/CLI.hpp>
 
 #include "intrinsic/geometry/tools/geotk/coacd_command.h"
+#include "intrinsic/geometry/tools/geotk/remesh_command.h"
 #include "intrinsic/geometry/tools/geotk/simplify_command.h"
 #include "intrinsic/geometry/tools/geotk/simplify_visual_command.h"
 
@@ -28,6 +29,7 @@ void SetupProcessCommands(CLI::App& app) {
   process_cmd->require_subcommand(1);
 
   SetupCoacdCommand(*process_cmd);
+  SetupRemeshCommand(*process_cmd);
   SetupSimplifyCommand(*process_cmd);
   SetupSimplifyVisualCommand(*process_cmd);
 }
