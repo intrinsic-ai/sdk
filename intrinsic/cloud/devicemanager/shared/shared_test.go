@@ -60,3 +60,61 @@ func TestDNSRangeJSON(t *testing.T) {
 		}
 	})
 }
+
+func TestInterfaceValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		iface   Interface
+		wantErr bool
+	}{
+		{
+			name:  "ip_dhcp_nil_addresses",
+			iface: Interface{DHCP4: true, EtherType: EtherTypeIP},
+		},
+		{
+			name:  "ip_static_addresses",
+			iface: Interface{DHCP4: false, Addresses: []string{"192.168.1.1/24"}, EtherType: EtherTypeIP},
+		},
+		{
+			name:    "ip_missing_addresses",
+			iface:   Interface{DHCP4: false, EtherType: EtherTypeIP},
+			wantErr: true,
+		},
+		{
+			name:    "ip_realtime_missing_addresses",
+			iface:   Interface{DHCP4: false, EtherType: EtherTypeIPRealtime},
+			wantErr: true,
+		},
+		{
+			name:    "ip_realtime_with_dhcp",
+			iface:   Interface{DHCP4: true, Realtime: true, EtherType: EtherTypeIP},
+			wantErr: true,
+		},
+		{
+			name:    "ip_realtime_ethertype_with_dhcp",
+			iface:   Interface{DHCP4: true, EtherType: EtherTypeIPRealtime},
+			wantErr: true,
+		},
+		{
+			name:  "ip_realtime_static",
+			iface: Interface{DHCP4: false, Addresses: []string{"192.168.1.1/24"}, EtherType: EtherTypeIPRealtime},
+		},
+		{
+			name:  "ethercat_without_dhcp_or_addresses",
+			iface: Interface{DHCP4: false, EtherType: EtherTypeEtherCAT},
+		},
+		{
+			name:  "etherlab_without_dhcp_or_addresses",
+			iface: Interface{DHCP4: false, EtherType: EtherTypeEtherlab},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.iface.Validate()
+			if (err != nil) != tc.wantErr {
+				t.Errorf("Interface(%+v).Validate() = %v, wantErr %v", tc.iface, err, tc.wantErr)
+			}
+		})
+	}
+}
