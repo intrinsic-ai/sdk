@@ -49,6 +49,57 @@ go_test(
 )
 
 cc_library(
+    name = "channel_factory_cc",
+    srcs = ["channel_factory.cc"],
+    hdrs = ["channel_factory.h"],
+    visibility = ["//intrinsic:public_api_users"],
+    deps = [
+        ":connect_cc",
+        "//intrinsic/assets/proto/v1:grpc_connection_cc_proto",
+        "@abseil-cpp//absl/status:statusor",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)
+
+cc_library(
+    name = "fake_channel_factory_cc",
+    testonly = True,
+    srcs = ["fake_channel_factory.cc"],
+    hdrs = ["fake_channel_factory.h"],
+    visibility = ["//intrinsic:public_api_users"],
+    deps = [
+        ":channel_factory_cc",
+        "//intrinsic/assets/proto/v1:grpc_connection_cc_proto",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)
+
+cc_test(
+    name = "channel_factory_test_cc",
+    srcs = ["channel_factory_test.cc"],
+    deps = [
+        ":channel_factory_cc",
+        ":fake_channel_factory_cc",
+        "//intrinsic/assets/instances/connect/testing:test_service_cc_grpc_proto",
+        "//intrinsic/assets/proto/v1:grpc_connection_cc_proto",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:str_format",
+        "@com_github_grpc_grpc//:grpc++",
+        "@com_github_grpc_grpc//:grpc_security_base",
+        "@com_google_cel_cpp//internal:testing_no_main",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "connect_cc",
     srcs = ["connect.cc"],
     hdrs = ["connect.h"],
