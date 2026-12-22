@@ -25,15 +25,18 @@
 #include "Eigen/Core"
 #include "absl/container/flat_hash_map.h"
 #include "absl/meta/type_traits.h"
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "intrinsic/eigenmath/eigen_matrix_hash.h"
 #include "intrinsic/geometry/mesh/mesh.h"
+#include "intrinsic/util/status/status_macros.h"
 
 namespace intrinsic::geo {
 
 namespace {
 
 // Removal of duplicate vertices with exact equality of vertex coefficients.
-Mesh RemoveDuplicateVerticesFromMeshExact(const Mesh& mesh) {
+absl::StatusOr<Mesh> RemoveDuplicateVerticesFromMeshExact(const Mesh& mesh) {
   std::vector<Mesh::Vertex> unique_vertices;
   unique_vertices.reserve(mesh.vertex_count());
 
@@ -57,15 +60,15 @@ Mesh RemoveDuplicateVerticesFromMeshExact(const Mesh& mesh) {
     new_faces.emplace_back(old_to_new[f[0]], old_to_new[f[1]],
                            old_to_new[f[2]]);
   }
-  return Mesh(std::move(unique_vertices), std::move(new_faces));
+  return Mesh::Create(std::move(unique_vertices), std::move(new_faces));
 }
 
 // Removal of duplicate vertices where vertices within the given precision of
 // 'epsilon' are merged. That precision is used for both hashing the vertex
 // coefficients (after rounding to 'epsilon' precision) and finding matching
 // vertices within a radius 'epsilon'.
-Mesh RemoveDuplicateVerticesFromMeshApproximate(const Mesh& mesh,
-                                                const double epsilon) {
+absl::StatusOr<Mesh> RemoveDuplicateVerticesFromMeshApproximate(
+    const Mesh& mesh, const double epsilon) {
   using VertexMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic>;
   VertexMatrix old_vertices(mesh.vertex_count(), 3);
   for (int row = 0; row < mesh.vertex_count(); ++row) {
@@ -141,21 +144,25 @@ Mesh RemoveDuplicateVerticesFromMeshApproximate(const Mesh& mesh,
     new_faces.emplace_back(new_indices[f[0]], new_indices[f[1]],
                            new_indices[f[2]]);
   }
-  return Mesh(std::move(new_vertices), std::move(new_faces));
+  return Mesh::Create(std::move(new_vertices), std::move(new_faces));
 }
 
 }  // namespace
 
-Mesh RemoveDuplicateVerticesFromMesh(const Mesh& mesh,
-                                     std::optional<double> maybe_epsilon) {
-  // Check for and return empty or otherwise invalid meshes.
-  if (mesh.empty()) return mesh.Clone();
+absl::StatusOr<Mesh> RemoveDuplicateVerticesFromMesh(
+    const Mesh& mesh, std::optional<double> maybe_epsilon) {
+  if (mesh.empty()) {
+    return mesh.Clone();
+  }
+  if (!mesh.HasFiniteVertices()) {
+    return absl::InvalidArgumentError("Mesh contains non-finite vertices.");
+  }
 
   Mesh result = mesh.Clone();
   if (maybe_epsilon && maybe_epsilon > 0) {
     // Vertices within epsilon are considered duplicates.
-    result =
-        RemoveDuplicateVerticesFromMeshApproximate(mesh, maybe_epsilon.value());
+    INTR_ASSIGN_OR_RETURN(result, RemoveDuplicateVerticesFromMeshApproximate(
+                                      mesh, maybe_epsilon.value()));
   }
   return RemoveDuplicateVerticesFromMeshExact(result);
 }

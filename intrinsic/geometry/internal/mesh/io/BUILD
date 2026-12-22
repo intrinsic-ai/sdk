@@ -28,6 +28,7 @@ cc_library(
     deps = [
         "//intrinsic/geometry/internal/mesh:concatenate_meshes",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/types:span",

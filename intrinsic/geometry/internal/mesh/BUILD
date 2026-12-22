@@ -27,7 +27,9 @@ cc_library(
     deps = [
         ":remove_duplicate_vertices_from_mesh",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status:statusor",
     ],
 )
 
@@ -72,6 +74,7 @@ cc_library(
         "//intrinsic/geometry/shapes",
         "//intrinsic/util/object_store:memoize",
         "//intrinsic/util/object_store:object_ref",
+        "@abseil-cpp//absl/status:statusor",
     ],
 )
 
@@ -82,6 +85,7 @@ cc_library(
     deps = [
         "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/shapes",
+        "@abseil-cpp//absl/status:statusor",
         "@com_gitlab_libeigen_eigen//:eigen",
     ],
 )
@@ -114,6 +118,7 @@ cc_library(
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/numeric:bits",
         "@abseil-cpp//absl/status",
@@ -129,8 +134,11 @@ cc_library(
     deps = [
         "//intrinsic/eigenmath:eigen_matrix_hash",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/container:flat_hash_map",
         "@abseil-cpp//absl/meta:type_traits",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
         "@com_gitlab_libeigen_eigen//:eigen",
     ],
 )
