@@ -25,6 +25,7 @@
 #include "absl/types/span.h"
 #include "intrinsic/geometry/api/geometry.h"
 #include "intrinsic/geometry/proto/v1/geometry_storage_refs.pb.h"
+#include "intrinsic/geometry/storage/geometry_store.h"
 
 // Input/output helpers shared by the `geotk process` subcommands.
 
@@ -54,11 +55,11 @@ absl::Status PrintOutput(
     const intrinsic_proto::geometry::v1::GeometryStorageRefs& refs,
     const Geometry& output);
 
-// Opens `input_path` read-only, loads `exact_ref`, and closes the store before
-// returning so in-place `.gzf` updates do not hold a stale handle across
-// writes.
+// Returns the geometry at `refs.exact_geometry_ref` in the store at
+// `input_path`, with the renderable at `refs.renderable_ref` if set. The store
+// is closed on return, so callers can write back to `input_path`.
 absl::StatusOr<Geometry> LoadInputGeometry(absl::string_view input_path,
-                                           absl::string_view exact_ref);
+                                           const GeometryRefSpec& refs);
 
 // Saves `outputs` to a store at `output_path`, flushes it, and returns each
 // output's saved refs, in order. `exact_ref` (the input's ref) is only used in

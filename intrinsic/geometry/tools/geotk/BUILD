@@ -54,7 +54,6 @@ cc_library(
     implementation_deps = [
         "//intrinsic/geometry/api:exact_geometry",
         "//intrinsic/geometry/mesh",
-        "//intrinsic/geometry/storage:geometry_store",
         "//intrinsic/util/object_store:object_ref",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/cleanup",
@@ -63,6 +62,7 @@ cc_library(
     deps = [
         "//intrinsic/geometry/api:geometry",
         "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
+        "//intrinsic/geometry/storage:geometry_store",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings:string_view",
@@ -108,6 +108,24 @@ cc_library(
 )
 
 cc_library(
+    name = "simplify_visual_command",
+    srcs = ["simplify_visual_command.cc"],
+    hdrs = ["simplify_visual_command.h"],
+    copts = ["-fexceptions"],
+    features = ["-use_header_modules"],
+    implementation_deps = [
+        ":process_io",
+        "//intrinsic/geometry/api:geometry",
+        "//intrinsic/geometry/api:simplify_preserving_appearance_memoize",
+        "//intrinsic/geometry/proto/v1:geometry_storage_refs_cc_proto",
+        "//intrinsic/util/status:status_macros",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/types:span",
+    ],
+    deps = ["@cli11"],
+)
+
+cc_library(
     name = "process_commands",
     srcs = ["process_commands.cc"],
     hdrs = ["process_commands.h"],
@@ -116,6 +134,7 @@ cc_library(
     implementation_deps = [
         ":coacd_command",
         ":simplify_command",
+        ":simplify_visual_command",
     ],
     deps = ["@cli11"],
 )

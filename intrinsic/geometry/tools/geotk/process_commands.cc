@@ -18,6 +18,7 @@
 
 #include "intrinsic/geometry/tools/geotk/coacd_command.h"
 #include "intrinsic/geometry/tools/geotk/simplify_command.h"
+#include "intrinsic/geometry/tools/geotk/simplify_visual_command.h"
 
 namespace intrinsic::geo {
 
@@ -28,6 +29,7 @@ void SetupProcessCommands(CLI::App& app) {
 
   SetupCoacdCommand(*process_cmd);
   SetupSimplifyCommand(*process_cmd);
+  SetupSimplifyVisualCommand(*process_cmd);
 }
 
 }  // namespace intrinsic::geo

@@ -49,7 +49,8 @@ absl::Status RunCoacd(const CoacdCommandOptions& opts) {
   INTR_RETURN_IF_ERROR(ValidateCoacdOptions(opts.coacd_options));
   INTR_ASSIGN_OR_RETURN(
       const Geometry input,
-      LoadInputGeometry(opts.io.input_path, opts.io.exact_ref));
+      LoadInputGeometry(opts.io.input_path,
+                        {.exact_geometry_ref = opts.io.exact_ref}));
   INTR_ASSIGN_OR_RETURN(const std::vector<Geometry> hulls,
                         ComputeCoacd(input, opts.coacd_options));
   if (hulls.empty()) {

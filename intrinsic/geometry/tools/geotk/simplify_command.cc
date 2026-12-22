@@ -45,7 +45,8 @@ struct SimplifyOptions {
 absl::Status RunSimplify(const SimplifyOptions& opts) {
   INTR_ASSIGN_OR_RETURN(
       const Geometry input,
-      LoadInputGeometry(opts.io.input_path, opts.io.exact_ref));
+      LoadInputGeometry(opts.io.input_path,
+                        {.exact_geometry_ref = opts.io.exact_ref}));
   INTR_ASSIGN_OR_RETURN(
       const Geometry output,
       SimplifyMeshStrictMemoize(input, opts.max_hausdorff_distance));

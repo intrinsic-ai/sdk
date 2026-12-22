@@ -76,12 +76,18 @@ absl::Status PrintOutput(const GeometryStorageRefs& refs,
 }
 
 absl::StatusOr<Geometry> LoadInputGeometry(absl::string_view input_path,
-                                           absl::string_view exact_ref) {
+                                           const GeometryRefSpec& refs) {
   INTR_ASSIGN_OR_RETURN(
       const GeometryStore in_store,
       GeometryStore::Open(input_path, GeometryStore::OpenMode::kReadOnly));
-  return in_store.Load(
-      MakeGeometryStorageRefs({.exact_geometry_ref = exact_ref}));
+  INTR_ASSIGN_OR_RETURN(Geometry geometry,
+                        in_store.Load(MakeGeometryStorageRefs(refs)));
+  if (!refs.renderable_ref.empty() && geometry.GetRenderable() == nullptr) {
+    return absl::NotFoundError(
+        absl::StrFormat("Renderable ref '%s' not found in '%s'",
+                        refs.renderable_ref, input_path));
+  }
+  return geometry;
 }
 
 absl::StatusOr<std::vector<GeometryStorageRefs>> SaveOutputs(
