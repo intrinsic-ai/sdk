@@ -37,6 +37,9 @@ message GraspCommand {
 }
 
 // Placement option chosen for a passing grasp in a `placement_options` request.
+// Because `option_index` is a non-optional proto3 `int32`, an empty
+// `selected_placement_option {}` in textproto or default JSON means option 0
+// with `option_name` unset.
 message SelectedPlacementOption {
   // Zero-based index of the chosen option in the request's `placement_options`
   // list as sent.
@@ -129,16 +132,8 @@ message Grasp {
   intrinsic_proto.icon.JointVec pregrasp_ik_solution = 12;
   // An IK solution for the grasp pose.
   intrinsic_proto.icon.JointVec grasp_ik_solution = 13;
-  // A possible placement pose only if
-  // PlacementConstraints.placement_pose_constraint is specified and the
-  // constraint is feasible.
-  // This provides a feasible placement pose for the grasp for the user when
-  // `PlacementPoseConstraint.target_frame_margins` is specified, when the user
-  // is expecting the placement to take place within the margins but not sure
-  // where exactly would guarantee the placement success.
-  // Its IK is guaranteed to be feasible, while trajectories towards it are not.
-  optional intrinsic_proto.motion_planning.v1.PoseEquality
-      possible_placement_pose = 14;
+  reserved 14;
+  reserved "possible_placement_pose";
   // Chosen placement option, set only on passing grasps of `placement_options`
   // requests. Carries the same value as the placement checker's
   // `HeuristicResult` for planner propagation and debug history; callers read
@@ -237,17 +232,8 @@ message PoseBasedGrasp {
   intrinsic_proto.icon.JointVec pregrasp_ik_solution = 6;
   // An IK solution for the grasp pose.
   intrinsic_proto.icon.JointVec grasp_ik_solution = 7;
-  // The placement pose only if PlacementPoseConstraint is specified and met.
-  // The `moving_frame` and `target_frame` here are set to the same values as
-  // set in PlacementPoseConstraint.
-  // This provides a feasible placement pose for the grasp for the user when
-  // `PlacementPoseConstraint.target_frame_margins` is specified, when the user
-  // is expecting the placement to take place within the margins but not sure
-  // where exactly would guarantee the placement success.
-  // Populated the same as `PlacementPoseConstraint.target_frame` when no
-  // `PlacementPoseConstraint.target_frame_margins` is specified.
-  // This only guarantees its IK but not the trajectories towards it.
-  intrinsic_proto.motion_planning.v1.PoseEquality possible_placement_pose = 8;
+  reserved 8;
+  reserved "possible_placement_pose";
   // Pose of the grasp frame in the root frame at planning time. Unlike
   // `grasp_frame`, which may be attached to the object, this is a fixed
   // snapshot and does not change if the world changes afterwards. May be unset

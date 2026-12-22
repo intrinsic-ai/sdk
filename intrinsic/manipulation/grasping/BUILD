@@ -280,10 +280,8 @@ proto_library(
     name = "grasp_placement_constraint_proto",
     srcs = ["grasp_placement_constraint.proto"],
     deps = [
-        "//intrinsic/math/proto:point_proto",
         "//intrinsic/motion_planning/proto/v1:geometric_constraints_proto",
         "//intrinsic/world/proto:collision_settings_proto",
-        "//intrinsic/world/proto:object_world_refs_proto",
     ],
 )
 
@@ -297,11 +295,9 @@ go_proto_library(
     importpath = "intrinsic/manipulation/grasping/grasp_placement_constraint_go_proto",
     protos = [":grasp_placement_constraint_proto"],
     deps = [
-        "//intrinsic/math/proto:point_go_proto",
         "//intrinsic/motion_planning/proto/v1:geometric_constraints_go_proto",
         "//intrinsic/skills/proto:skill_parameter_metadata_go_proto",
         "//intrinsic/world/proto:collision_settings_go_proto",
-        "//intrinsic/world/proto:object_world_refs_go_proto",
     ],
 )
 

@@ -248,17 +248,16 @@ message PlanGraspsResponse {
     // Postgrasp (retract) pose IK check failed during placement constraint
     // checking without a more specific classification.
     POSTGRASP_IK_UNKNOWN = 13;
-    // Target placement pose (exact or within margins) or insertion waypoint IK
-    // check had no reachable solution within joint limits. These checks run
-    // after the postgrasp IK check, with the grasped object attached to the
-    // gripper and with collision checking.
+    // Placement option target IK check had no reachable solution within joint
+    // limits. These checks run after the postgrasp IK check, with the grasped
+    // object attached to the gripper and with the stage's collision settings.
     PLACEMENT_IK_UNREACHABLE = 14;
-    // Target placement pose or insertion waypoint IK check after attaching the
-    // grasped object to the gripper failed due to collision.
+    // Placement option target IK check after attaching the grasped object to
+    // the gripper failed due to collision.
     PLACEMENT_IK_COLLISION = 15;
-    // Target placement pose or insertion waypoint IK check after attaching the
-    // grasped object to the gripper failed without a more specific
-    // reachability or collision classification.
+    // Placement option target IK check after attaching the grasped object to
+    // the gripper failed without a more specific reachability or collision
+    // classification.
     PLACEMENT_IK_UNKNOWN = 16;
     // Zero candidate grasps were proposed (for example no target objects in
     // `grasp_zone`, empty `pose_estimates.estimates`, or empty grasp
