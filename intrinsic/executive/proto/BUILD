@@ -99,37 +99,6 @@ js_library(
     deps = ["//intrinsic/executive/proto:any_with_assignments_proto"],
 )
 
-# test message
-proto_library(
-    name = "test_message_proto",
-    testonly = True,
-    srcs = ["test_message.proto"],
-    deps = [
-        "@com_google_protobuf//:any_proto",
-        "@com_google_protobuf//:duration_proto",
-    ],
-)
-
-proto_source_code_info_transitive_descriptor_set(
-    name = "test_message_proto_descriptor_set",
-    testonly = True,
-    deps = [":test_message_proto"],
-)
-
-cc_proto_library(
-    name = "test_message_cc_proto",
-    testonly = True,
-    deps = [
-        ":test_message_proto",
-    ],
-)
-
-py_proto_library(
-    name = "test_message_py_pb2",
-    testonly = True,
-    deps = [":test_message_proto"],
-)
-
 js_library(
     name = "proto_builder_jspb_proto",
     deps = ["//intrinsic/executive/proto:proto_builder_proto"],

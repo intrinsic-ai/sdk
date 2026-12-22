@@ -30,7 +30,6 @@ from python.runfiles import runfiles
 from intrinsic.assets.configuration import asset_configuration_client
 from intrinsic.assets.proto import id_pb2
 from intrinsic.executive.proto import behavior_call_pb2
-from intrinsic.executive.proto import test_message_pb2
 from intrinsic.math.proto import point_pb2
 from intrinsic.math.proto import pose_pb2
 from intrinsic.math.proto import quaternion_pb2
@@ -49,6 +48,7 @@ from intrinsic.solutions.internal import skill_providing
 from intrinsic.solutions.internal import skill_utils
 from intrinsic.solutions.testing import compare
 from intrinsic.solutions.testing import skill_test_utils
+from intrinsic.solutions.testing import test_message_pb2
 from intrinsic.solutions.testing import test_skill_params_pb2
 from third_party.ros2.ros_interfaces.jazzy.geometry_msgs.msg import point_pb2 as ros_point_pb2
 from third_party.ros2.ros_interfaces.jazzy.geometry_msgs.msg import pose_pb2 as ros_pose_pb2
@@ -91,7 +91,7 @@ _DEFAULT_TEST_SKILL_PARAMS = test_skill_params_pb2.TestSkillParams(
             value='baz'
         )
     },
-    executive_test_message=test_message_pb2.TestMessage(int32_value=123),
+    nested_test_message=test_message_pb2.TestMessage(int32_value=123),
     non_unique_field_name=test_skill_params_pb2.TestSkillParams.SomeType(
         non_unique_field_name=test_skill_params_pb2.TestSkillParams.AnotherType()
     ),
@@ -655,7 +655,7 @@ class SkillsTest(parameterized.TestCase):
         ' 0.5\n}\n, '
         'foo=bar {\n  test: "test"\n}\n, '
         'enum_v=3, '
-        'executive_test_message=int32_value: 123\n, '
+        'nested_test_message=int32_value: 123\n, '
         'string_int32_map={"foo": 1}, '
         "int32_string_map={3: 'foobar'}, "
         'string_message_map={"bar": value: "baz"\n}, '
@@ -688,12 +688,12 @@ class SkillsTest(parameterized.TestCase):
     )
 
     parameters = test_skill_params_pb2.TestSkillParams(
-        executive_test_message=test_message_pb2.TestMessage(
+        nested_test_message=test_message_pb2.TestMessage(
             string_int32_map={'foo': 2}
         )
     )
     skill = skills.ai.intrinsic.my_skill(
-        executive_test_message=parameters.executive_test_message,
+        nested_test_message=parameters.nested_test_message,
         my_resource_slot=provided.ResourceHandle.create(
             'my_resource', ['my_capability']
         ),
@@ -713,7 +713,7 @@ class SkillsTest(parameterized.TestCase):
 
     skill_str = (
         'skills.ai.intrinsic.my_skill('
-        'executive_test_message=string_int32_map {\n  key: "foo"\n  value:'
+        'nested_test_message=string_int32_map {\n  key: "foo"\n  value:'
         ' 2\n}\n, '
         'my_resource_slot={handle: "my_resource"})'
     )
@@ -792,41 +792,41 @@ class SkillsTest(parameterized.TestCase):
 
     skill = my_skill(
         my_oneof_double=value_specification,
-        executive_test_message=my_skill.intrinsic_proto.executive.TestMessage(
+        nested_test_message=my_skill.intrinsic_proto.test_data.TestMessage(
             message_list=[
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     int32_value=value_specification
                 ),
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     message_value=value_specification
                 ),
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     foo_msg=value_specification
                 ),
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     message_list=[
-                        my_skill.intrinsic_proto.executive.TestMessage(
+                        my_skill.intrinsic_proto.test_data.TestMessage(
                             message_value=value_specification
                         )
                     ]
                 ),
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     message_list=[
-                        my_skill.intrinsic_proto.executive.TestMessage(
+                        my_skill.intrinsic_proto.test_data.TestMessage(
                             message_list=value_specification
                         )
                     ]
                 ),
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     message_list=[value_specification, value_specification]
                 ),
                 value_specification,
-                my_skill.intrinsic_proto.executive.TestMessage(
+                my_skill.intrinsic_proto.test_data.TestMessage(
                     int32_list=[value_specification, value_specification]
                 ),
                 # The following is NOT supported, we cannot set a map value from
                 # a CEL expression (we cannot address the field with proto_path)
-                # my_skill.intrinsic_proto.executive.TestMessage(
+                # my_skill.intrinsic_proto.test_data.TestMessage(
                 #   string_int32_map={'foo_key': value_specification}
                 # ),
             ]
@@ -842,53 +842,53 @@ class SkillsTest(parameterized.TestCase):
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
                 parameter_path=(
-                    'executive_test_message.message_list[0].int32_value'
+                    'nested_test_message.message_list[0].int32_value'
                 ),
                 cel_expression='test',
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
                 parameter_path=(
-                    'executive_test_message.message_list[1].message_value'
+                    'nested_test_message.message_list[1].message_value'
                 ),
                 cel_expression='test',
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
-                parameter_path='executive_test_message.message_list[2].foo_msg',
+                parameter_path='nested_test_message.message_list[2].foo_msg',
                 cel_expression='test',
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
-                parameter_path='executive_test_message.message_list[3].message_list[0].message_value',
+                parameter_path='nested_test_message.message_list[3].message_list[0].message_value',
                 cel_expression='test',
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
-                parameter_path='executive_test_message.message_list[4].message_list[0].message_list',
-                cel_expression='test',
-            ),
-            behavior_call_pb2.BehaviorCall.ParameterAssignment(
-                parameter_path=(
-                    'executive_test_message.message_list[5].message_list[0]'
-                ),
+                parameter_path='nested_test_message.message_list[4].message_list[0].message_list',
                 cel_expression='test',
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
                 parameter_path=(
-                    'executive_test_message.message_list[5].message_list[1]'
-                ),
-                cel_expression='test',
-            ),
-            behavior_call_pb2.BehaviorCall.ParameterAssignment(
-                parameter_path='executive_test_message.message_list[6]',
-                cel_expression='test',
-            ),
-            behavior_call_pb2.BehaviorCall.ParameterAssignment(
-                parameter_path=(
-                    'executive_test_message.message_list[7].int32_list[0]'
+                    'nested_test_message.message_list[5].message_list[0]'
                 ),
                 cel_expression='test',
             ),
             behavior_call_pb2.BehaviorCall.ParameterAssignment(
                 parameter_path=(
-                    'executive_test_message.message_list[7].int32_list[1]'
+                    'nested_test_message.message_list[5].message_list[1]'
+                ),
+                cel_expression='test',
+            ),
+            behavior_call_pb2.BehaviorCall.ParameterAssignment(
+                parameter_path='nested_test_message.message_list[6]',
+                cel_expression='test',
+            ),
+            behavior_call_pb2.BehaviorCall.ParameterAssignment(
+                parameter_path=(
+                    'nested_test_message.message_list[7].int32_list[0]'
+                ),
+                cel_expression='test',
+            ),
+            behavior_call_pb2.BehaviorCall.ParameterAssignment(
+                parameter_path=(
+                    'nested_test_message.message_list[7].int32_list[1]'
                 ),
                 cel_expression='test',
             ),
@@ -896,7 +896,7 @@ class SkillsTest(parameterized.TestCase):
     )
 
     expected_parameters = test_skill_params_pb2.TestSkillParams(
-        executive_test_message=test_message_pb2.TestMessage(
+        nested_test_message=test_message_pb2.TestMessage(
             message_list=[
                 test_message_pb2.TestMessage(),
                 test_message_pb2.TestMessage(),
@@ -1594,8 +1594,8 @@ class SkillsTest(parameterized.TestCase):
         ' intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.MessageMapValue],'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
-        ' executive_test_message:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.executive.TestMessage,'
+        ' nested_test_message:'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' non_unique_field_name:'
@@ -1797,8 +1797,8 @@ Initializes an instance of the skill ai.intrinsic.my_skill.
 This method accepts the following proto messages:
   - my_skill.geometry_msgs.msg.pb.jazzy.Pose
   - my_skill.intrinsic_proto.Pose
-  - my_skill.intrinsic_proto.executive.TestMessage
   - my_skill.intrinsic_proto.test_data.SubMessage
+  - my_skill.intrinsic_proto.test_data.TestMessage
   - my_skill.intrinsic_proto.test_data.TestSkillParams.Foo
   - my_skill.intrinsic_proto.test_data.TestSkillParams.Int32StringMapEntry
   - my_skill.intrinsic_proto.test_data.TestSkillParams.SomeType
@@ -1815,8 +1815,6 @@ Args:
         Resource with capability some-type-b
     enum_v:
         enum_v comment
-    executive_test_message:
-        executive_test_message comment
     foo:
         foo comment
     int32_string_map:
@@ -1846,6 +1844,8 @@ Args:
         my_uint32 comment
     my_uint64:
         my_uint64 comment
+    nested_test_message:
+        nested_test_message comment
     non_unique_field_name:
         non_unique_field_name comment
     optional_sub_message:
@@ -1875,8 +1875,6 @@ Args:
 Returns:
     enum_v:
         enum_v comment
-    executive_test_message:
-        executive_test_message comment
     foo:
         foo comment
     int32_string_map:
@@ -1906,6 +1904,8 @@ Returns:
         my_uint32 comment
     my_uint64:
         my_uint64 comment
+    nested_test_message:
+        nested_test_message comment
     non_unique_field_name:
         non_unique_field_name comment
     optional_sub_message:
@@ -1960,7 +1960,7 @@ Returns:
         'orientation {\n  x: 0.5\n  y: 0.5\n  z: 0.5\n  w: 0.5\n}\n, '
         'foo=bar {\n  test: "test"\n}\n, '
         'enum_v=3, '
-        'executive_test_message=int32_value: 123\n, '
+        'nested_test_message=int32_value: 123\n, '
         'string_int32_map={"foo": 1}, '
         "int32_string_map={3: 'foobar'}, "
         'string_message_map={"bar": value: "baz"\n}, '
@@ -2579,7 +2579,7 @@ Returns:
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
-        my_skill.intrinsic_proto.executive.TestMessage(),
+        my_skill.intrinsic_proto.test_data.TestMessage(),
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
@@ -2624,8 +2624,8 @@ Initializes an instance of my_skill.intrinsic_proto.test_data.TestSkillParams.
 This method accepts the following proto messages:
   - my_skill.geometry_msgs.msg.pb.jazzy.Pose
   - my_skill.intrinsic_proto.Pose
-  - my_skill.intrinsic_proto.executive.TestMessage
   - my_skill.intrinsic_proto.test_data.SubMessage
+  - my_skill.intrinsic_proto.test_data.TestMessage
   - my_skill.intrinsic_proto.test_data.TestSkillParams.Foo
   - my_skill.intrinsic_proto.test_data.TestSkillParams.Int32StringMapEntry
   - my_skill.intrinsic_proto.test_data.TestSkillParams.SomeType
@@ -2638,8 +2638,6 @@ This method accepts the following proto enums:
 Fields:
     enum_v:
         enum_v comment
-    executive_test_message:
-        executive_test_message comment
     foo:
         foo comment
     int32_string_map:
@@ -2669,6 +2667,8 @@ Fields:
         my_uint32 comment
     my_uint64:
         my_uint64 comment
+    nested_test_message:
+        nested_test_message comment
     non_unique_field_name:
         non_unique_field_name comment
     optional_sub_message:
@@ -2777,8 +2777,8 @@ Fields:
         ' intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.MessageMapValue],'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
-        ' executive_test_message:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.executive.TestMessage,'
+        ' nested_test_message:'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' non_unique_field_name:'

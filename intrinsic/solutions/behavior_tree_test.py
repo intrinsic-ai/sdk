@@ -40,7 +40,6 @@ from intrinsic.assets.proto import vendor_pb2
 from intrinsic.executive.proto import any_with_assignments_pb2
 from intrinsic.executive.proto import behavior_tree_pb2
 from intrinsic.executive.proto import proto_builder_pb2
-from intrinsic.executive.proto import test_message_pb2
 from intrinsic.executive.proto import world_query_pb2
 from intrinsic.skills.proto import skills_pb2
 from intrinsic.solutions import behavior_tree as bt
@@ -54,6 +53,7 @@ from intrinsic.solutions.internal import code_execution
 from intrinsic.solutions.internal import skill_providing
 from intrinsic.solutions.testing import compare
 from intrinsic.solutions.testing import skill_test_utils
+from intrinsic.solutions.testing import test_message_pb2
 from intrinsic.solutions.testing import test_skill_params_pb2
 from intrinsic.util.proto import descriptors
 from intrinsic.util.status import extended_status_pb2
@@ -307,7 +307,7 @@ class BehaviorTreeMadeParametrizableTest(parameterized.TestCase):
             behavior_tree_description=skills_pb2.BehaviorTreeDescription(),
             parameter_description=skills_pb2.ParameterDescription(
                 parameter_message_full_name=(
-                    'intrinsic_proto.executive.TestMessage'
+                    'intrinsic_proto.test_data.TestMessage'
                 ),
             ),
         ),
@@ -645,7 +645,7 @@ class BehaviorTreeMadeParametrizableTest(parameterized.TestCase):
         test_message_fds
     )
     my_proto.description.parameter_description.parameter_message_full_name = (
-        'intrinsic_proto.executive.TestMessage'
+        'intrinsic_proto.test_data.TestMessage'
     )
     my_proto.description.id = 'alpha'
     my_proto.description.display_name = 'Alpha'
@@ -5349,12 +5349,12 @@ class BehaviorTreeLoopTest(absltest.TestCase):
       for_each {
         protos {
           items {
-            [type.googleapis.com/intrinsic_proto.executive.TestMessage] {
+            [type.googleapis.com/intrinsic_proto.test_data.TestMessage] {
               int32_value: 1
             }
           }
           items {
-            [type.googleapis.com/intrinsic_proto.executive.TestMessage] {
+            [type.googleapis.com/intrinsic_proto.test_data.TestMessage] {
               int32_value: 2
             }
           }

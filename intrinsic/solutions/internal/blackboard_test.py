@@ -22,12 +22,12 @@ from google.protobuf import message
 from google.protobuf import wrappers_pb2
 
 from intrinsic.executive.proto import blackboard_service_pb2
-from intrinsic.executive.proto import test_message_pb2
 from intrinsic.solutions import blackboard_value
 from intrinsic.solutions.internal import blackboard
 from intrinsic.solutions.internal import skill_providing
 from intrinsic.solutions.internal import skill_utils
 from intrinsic.solutions.testing import skill_test_utils
+from intrinsic.solutions.testing import test_message_pb2
 from intrinsic.util.proto import descriptors
 from intrinsic.util.status import extended_status_pb2
 
@@ -263,7 +263,7 @@ class BlackboardTest(absltest.TestCase):
     msg = test_message_pb2.TestMessage(int32_value=123)
     any_val = any_pb2.Any()
     any_val.Pack(msg)
-    any_val.type_url = "type.intrinsic.ai/intrinsic_proto.executive.TestMessage"
+    any_val.type_url = "type.intrinsic.ai/intrinsic_proto.test_data.TestMessage"
     self._stub.GetBlackboardValue.return_value = (
         blackboard_service_pb2.BlackboardValue(value=any_val)
     )
@@ -278,7 +278,7 @@ class BlackboardTest(absltest.TestCase):
 
     self.assertIsInstance(result, message.Message)
     self.assertEqual(
-        result.DESCRIPTOR.full_name, "intrinsic_proto.executive.TestMessage"
+        result.DESCRIPTOR.full_name, "intrinsic_proto.test_data.TestMessage"
     )
     self.assertEqual(result.int32_value, 123)
     self._proto_registry.get_descriptor_set_by_typeurl.assert_called_once_with(

@@ -23,12 +23,28 @@ package(
 )
 
 proto_library(
+    name = "test_message_proto",
+    testonly = True,
+    srcs = ["test_message.proto"],
+    deps = [
+        "@com_google_protobuf//:any_proto",
+        "@com_google_protobuf//:duration_proto",
+    ],
+)
+
+py_proto_library(
+    name = "test_message_py_pb2",
+    testonly = True,
+    deps = [":test_message_proto"],
+)
+
+proto_library(
     name = "test_skill_params_proto",
     testonly = True,
     srcs = ["test_skill_params.proto"],
     deps = [
+        ":test_message_proto",
         "//intrinsic/assets/proto/v1:resolved_dependency_proto",
-        "//intrinsic/executive/proto:test_message_proto",
         "//intrinsic/icon/proto:joint_space_proto",
         "//intrinsic/math/proto:pose_proto",
         "//intrinsic/motion_planning/proto:motion_target_proto",
@@ -66,7 +82,7 @@ py_test(
     srcs = ["compare_test.py"],
     deps = [
         ":compare",
-        "//intrinsic/executive/proto:test_message_py_pb2",
+        ":test_message_py_pb2",
         "@com_google_absl_py//absl/testing:absltest",
         "@com_google_absl_py//absl/testing:parameterized",
     ],

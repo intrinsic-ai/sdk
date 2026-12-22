@@ -18,11 +18,11 @@ package intrinsic_proto.test_data;
 
 import "google/protobuf/duration.proto";
 import "intrinsic/assets/proto/v1/resolved_dependency.proto";
-import "intrinsic/executive/proto/test_message.proto";
 import "intrinsic/icon/proto/joint_space.proto";
 import "intrinsic/math/proto/pose.proto";
 import "intrinsic/motion_planning/proto/motion_target.proto";
 import "intrinsic/perception/proto/v1/pose_estimator_id.proto";
+import "intrinsic/solutions/testing/test_message.proto";
 import "intrinsic/world/proto/collision_settings.proto";
 import "intrinsic/world/proto/object_world_refs.proto";
 import "intrinsic/world/proto/robot_payload.proto";
@@ -103,8 +103,8 @@ message TestSkillParams {
   // string_message_map comment
   map<string, MessageMapValue> string_message_map = 30;
 
-  // executive_test_message comment
-  intrinsic_proto.executive.TestMessage executive_test_message = 27;
+  // nested_test_message comment
+  TestMessage nested_test_message = 27;
 
   // Two fields with the same name but different types.
   message AnotherType {}

@@ -79,7 +79,6 @@ py_test(
         "//intrinsic/executive/proto:any_with_assignments_py_pb2",
         "//intrinsic/executive/proto:behavior_tree_py_pb2",
         "//intrinsic/executive/proto:proto_builder_py_pb2",
-        "//intrinsic/executive/proto:test_message_py_pb2",
         "//intrinsic/executive/proto:world_query_py_pb2",
         "//intrinsic/skills/proto:skills_py_pb2",
         "//intrinsic/solutions/internal:actions",
@@ -88,6 +87,7 @@ py_test(
         "//intrinsic/solutions/internal:skill_providing",
         "//intrinsic/solutions/testing:compare",
         "//intrinsic/solutions/testing:skill_test_utils",
+        "//intrinsic/solutions/testing:test_message_py_pb2",
         "//intrinsic/solutions/testing:test_skill_params_py_pb2",
         "//intrinsic/util/proto:descriptors_py",
         "//intrinsic/util/status:extended_status_py_pb2",
@@ -521,7 +521,7 @@ py_test(
     srcs = ["utils_test.py"],
     deps = [
         ":utils",
-        "//intrinsic/executive/proto:test_message_py_pb2",
+        "//intrinsic/solutions/testing:test_message_py_pb2",
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )

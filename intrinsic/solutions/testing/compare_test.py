@@ -17,9 +17,9 @@ import copy
 from absl.testing import absltest
 from absl.testing import parameterized
 
-# pylint:disable-next=g-importing-member
-from intrinsic.executive.proto.test_message_pb2 import TestMessage
 from intrinsic.solutions.testing import compare
+# pylint:disable-next=g-importing-member
+from intrinsic.solutions.testing.test_message_pb2 import TestMessage
 
 # match something like '?        ^^^^^^' with unknown position and size of the ^
 mismatch_line_re = "\\? *[ -\\^]+"

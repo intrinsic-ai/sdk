@@ -16,8 +16,8 @@ import enum
 
 from absl.testing import absltest
 
-from intrinsic.executive.proto import test_message_pb2
 from intrinsic.solutions import utils
+from intrinsic.solutions.testing import test_message_pb2
 
 
 class UtilsTest(absltest.TestCase):
