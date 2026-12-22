@@ -1115,16 +1115,18 @@ class ExecutiveTest(parameterized.TestCase):
   @parameterized.named_parameters(
       dict(
           testcase_name='param_message',
-          parameters=test_skill_params_pb2.TestMessage(my_double=1.1),
+          parameters=test_skill_params_pb2.TestSkillParams(my_double=1.1),
           expected_parameters=_to_any(
-              test_skill_params_pb2.TestMessage(my_double=1.1)
+              test_skill_params_pb2.TestSkillParams(my_double=1.1)
           ),
       ),
       dict(
           testcase_name='param_any',
-          parameters=_to_any(test_skill_params_pb2.TestMessage(my_double=1.1)),
+          parameters=_to_any(
+              test_skill_params_pb2.TestSkillParams(my_double=1.1)
+          ),
           expected_parameters=_to_any(
-              test_skill_params_pb2.TestMessage(my_double=1.1)
+              test_skill_params_pb2.TestSkillParams(my_double=1.1)
           ),
       ),
   )
@@ -1236,11 +1238,11 @@ class ExecutiveTest(parameterized.TestCase):
     tree.initialize_pbt_with_protos(
         skill_id='test_skill',
         display_name='Test PBT',
-        return_value_proto=test_skill_params_pb2.TestMessage,
+        return_value_proto=test_skill_params_pb2.TestSkillParams,
     )
     tree_proto = tree.proto
 
-    expected_result = test_skill_params_pb2.TestMessage(my_uint64=42)
+    expected_result = test_skill_params_pb2.TestSkillParams(my_uint64=42)
     response = run_response_pb2.RunResponse()
     response.result.Pack(expected_result)
 
@@ -1899,7 +1901,7 @@ class ExecutiveTest(parameterized.TestCase):
     self._setup_get_operation(run_metadata_pb2.RunMetadata.ACCEPTED)
 
     response = blackboard_service_pb2.BlackboardValue()
-    value = test_skill_params_pb2.TestMessage(my_double=1.1)
+    value = test_skill_params_pb2.TestSkillParams(my_double=1.1)
     proto_any = any_pb2.Any()
     proto_any.Pack(value)
     response.key = 'foo'
@@ -1909,7 +1911,7 @@ class ExecutiveTest(parameterized.TestCase):
     self._blackboard_stub.GetBlackboardValue.return_value = response
 
     test_value = blackboard_value.BlackboardValue.create_toplevel_value(
-        test_skill_params_pb2.TestMessage, 'foo'
+        test_skill_params_pb2.TestSkillParams, 'foo'
     )
     self.assertEqual(self._executive.get_value(test_value), value)
     self._blackboard_stub.GetBlackboardValue.assert_called_once_with(
@@ -1970,7 +1972,7 @@ class ExecutiveTest(parameterized.TestCase):
     self._setup_get_operation(run_metadata_pb2.RunMetadata.ACCEPTED)
 
     response = blackboard_service_pb2.BlackboardValue()
-    value = test_skill_params_pb2.TestMessage(my_double=1.1)
+    value = test_skill_params_pb2.TestSkillParams(my_double=1.1)
     proto_any = any_pb2.Any()
     proto_any.Pack(value)
     response.key = 'process'
@@ -1981,7 +1983,7 @@ class ExecutiveTest(parameterized.TestCase):
     self._blackboard_stub.GetBlackboardValue.return_value = response
 
     test_value = blackboard_value.BlackboardValue.create_toplevel_value(
-        test_skill_params_pb2.TestMessage, 'process', scope='some_scope'
+        test_skill_params_pb2.TestSkillParams, 'process', scope='some_scope'
     )
     self.assertEqual(self._executive.get_value(test_value), value)
     self._blackboard_stub.GetBlackboardValue.assert_called_once_with(
@@ -2023,7 +2025,9 @@ class ExecutiveTest(parameterized.TestCase):
         key='foo',
         scope=execution._PROCESS_TREE_SCOPE,
         value=any_pb2.Any(
-            type_url='type.googleapis.com/intrinsic_proto.test_data.TestMessage'
+            type_url=(
+                'type.googleapis.com/intrinsic_proto.test_data.TestSkillParams'
+            )
         ),
     )
     self._blackboard_stub.ListBlackboardValues.return_value = response
@@ -2051,7 +2055,9 @@ class ExecutiveTest(parameterized.TestCase):
         key='foo',
         scope='some_scope',
         value=any_pb2.Any(
-            type_url='type.googleapis.com/intrinsic_proto.test_data.TestMessage'
+            type_url=(
+                'type.googleapis.com/intrinsic_proto.test_data.TestSkillParams'
+            )
         ),
     )
     self._blackboard_stub.ListBlackboardValues.return_value = response
@@ -2079,7 +2085,9 @@ class ExecutiveTest(parameterized.TestCase):
         key='foo',
         scope=execution._PROCESS_TREE_SCOPE,
         value=any_pb2.Any(
-            type_url='type.googleapis.com/intrinsic_proto.test_data.TestMessage'
+            type_url=(
+                'type.googleapis.com/intrinsic_proto.test_data.TestSkillParams'
+            )
         ),
     )
     self._blackboard_stub.ListBlackboardValues.return_value = response
@@ -2152,7 +2160,9 @@ class ExecutiveTest(parameterized.TestCase):
         key='foo',
         scope=execution._PROCESS_TREE_SCOPE,
         value=any_pb2.Any(
-            type_url='type.googleapis.com/intrinsic_proto.test_data.TestMessage'
+            type_url=(
+                'type.googleapis.com/intrinsic_proto.test_data.TestSkillParams'
+            )
         ),
     )
     self._blackboard_stub.ListBlackboardValues.side_effect = [
@@ -2185,7 +2195,9 @@ class ExecutiveTest(parameterized.TestCase):
         key='foo',
         scope='some_scope',
         value=any_pb2.Any(
-            type_url='type.googleapis.com/intrinsic_proto.test_data.TestMessage'
+            type_url=(
+                'type.googleapis.com/intrinsic_proto.test_data.TestSkillParams'
+            )
         ),
     )
     self._blackboard_stub.ListBlackboardValues.side_effect = [

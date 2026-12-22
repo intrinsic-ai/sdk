@@ -54,7 +54,7 @@ from third_party.ros2.ros_interfaces.jazzy.geometry_msgs.msg import point_pb2 as
 from third_party.ros2.ros_interfaces.jazzy.geometry_msgs.msg import pose_pb2 as ros_pose_pb2
 from third_party.ros2.ros_interfaces.jazzy.geometry_msgs.msg import quaternion_pb2 as ros_quaternion_pb2
 
-_DEFAULT_TEST_MESSAGE = test_skill_params_pb2.TestMessage(
+_DEFAULT_TEST_SKILL_PARAMS = test_skill_params_pb2.TestSkillParams(
     my_double=2.5,
     my_float=-1.5,
     my_int32=5,
@@ -80,18 +80,20 @@ _DEFAULT_TEST_MESSAGE = test_skill_params_pb2.TestMessage(
         position=ros_point_pb2.Point(),
         orientation=ros_quaternion_pb2.Quaternion(x=0.5, y=0.5, z=0.5, w=0.5),
     ),
-    foo=test_skill_params_pb2.TestMessage.Foo(
-        bar=test_skill_params_pb2.TestMessage.Foo.Bar(test='test')
+    foo=test_skill_params_pb2.TestSkillParams.Foo(
+        bar=test_skill_params_pb2.TestSkillParams.Foo.Bar(test='test')
     ),
-    enum_v=test_skill_params_pb2.TestMessage.THREE,
+    enum_v=test_skill_params_pb2.TestSkillParams.THREE,
     string_int32_map={'foo': 1},
     int32_string_map={3: 'foobar'},
     string_message_map={
-        'bar': test_skill_params_pb2.TestMessage.MessageMapValue(value='baz')
+        'bar': test_skill_params_pb2.TestSkillParams.MessageMapValue(
+            value='baz'
+        )
     },
     executive_test_message=test_message_pb2.TestMessage(int32_value=123),
-    non_unique_field_name=test_skill_params_pb2.TestMessage.SomeType(
-        non_unique_field_name=test_skill_params_pb2.TestMessage.AnotherType()
+    non_unique_field_name=test_skill_params_pb2.TestSkillParams.SomeType(
+        non_unique_field_name=test_skill_params_pb2.TestSkillParams.AnotherType()
     ),
 )
 
@@ -169,8 +171,8 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_param_message_type_mismatch(self, parameter):
     skill = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        default_params=_DEFAULT_TEST_MESSAGE,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        default_params=_DEFAULT_TEST_SKILL_PARAMS,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -510,7 +512,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         resource_selectors={'my_resource_slot': ['my_capability']},
     )
 
@@ -533,7 +535,7 @@ class SkillsTest(parameterized.TestCase):
         test_skill_params_pb2.SubMessage(name='bar'),
     ]
 
-    parameters = test_skill_params_pb2.TestMessage(
+    parameters = test_skill_params_pb2.TestSkillParams(
         my_double=1.1,
         my_float=2.0,
         my_int32=1,
@@ -601,8 +603,8 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_uses_defaults(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        default_params=_DEFAULT_TEST_MESSAGE,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        default_params=_DEFAULT_TEST_SKILL_PARAMS,
         resource_selectors={'my_resource_slot': ['my_capability']},
     )
 
@@ -627,7 +629,7 @@ class SkillsTest(parameterized.TestCase):
     )
     expected_proto.resources['my_resource_slot'].handle = 'my_resource'
     expected_proto.parameters.Pack(
-        _DEFAULT_TEST_MESSAGE,
+        _DEFAULT_TEST_SKILL_PARAMS,
         type_url_prefix='type.intrinsic.ai/assets/ai.intrinsic.my_skill',
     )
 
@@ -668,7 +670,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_nested_map(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         resource_selectors={'my_resource_slot': ['my_capability']},
     )
 
@@ -685,7 +687,7 @@ class SkillsTest(parameterized.TestCase):
         skill_test_utils.create_asset_configuration_client(),
     )
 
-    parameters = test_skill_params_pb2.TestMessage(
+    parameters = test_skill_params_pb2.TestSkillParams(
         executive_test_message=test_message_pb2.TestMessage(
             string_int32_map={'foo': 2}
         )
@@ -730,8 +732,8 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_with_blackboard_parameter(self, value_specification):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        default_params=_DEFAULT_TEST_MESSAGE,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        default_params=_DEFAULT_TEST_SKILL_PARAMS,
     )
 
     skills = skill_providing.Skills(
@@ -750,7 +752,7 @@ class SkillsTest(parameterized.TestCase):
         return_value_name=skill.proto.return_value_name,
     )
     expected_proto.parameters.Pack(
-        _DEFAULT_TEST_MESSAGE,
+        _DEFAULT_TEST_SKILL_PARAMS,
         type_url_prefix='type.intrinsic.ai/assets/ai.intrinsic.my_skill',
     )
     expected_proto.assignments.append(
@@ -776,7 +778,7 @@ class SkillsTest(parameterized.TestCase):
   ):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -893,7 +895,7 @@ class SkillsTest(parameterized.TestCase):
         ],
     )
 
-    expected_parameters = test_skill_params_pb2.TestMessage(
+    expected_parameters = test_skill_params_pb2.TestSkillParams(
         executive_test_message=test_message_pb2.TestMessage(
             message_list=[
                 test_message_pb2.TestMessage(),
@@ -935,7 +937,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_with_blackboard_parameter_list(self, value_specification):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -960,7 +962,7 @@ class SkillsTest(parameterized.TestCase):
         ],
     )
 
-    expected_parameters = test_skill_params_pb2.TestMessage(
+    expected_parameters = test_skill_params_pb2.TestSkillParams(
         repeated_submessages=[test_skill_params_pb2.SubMessage()]
     )
     expected_proto.parameters.Pack(
@@ -972,7 +974,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_with_map_parameter(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -982,13 +984,13 @@ class SkillsTest(parameterized.TestCase):
         skill_test_utils.create_asset_configuration_client(),
     )
 
-    expected_parameters = test_skill_params_pb2.TestMessage(
+    expected_parameters = test_skill_params_pb2.TestSkillParams(
         string_int32_map={'foo': 1}
     )
 
     skill = skills.ai.intrinsic.my_skill(string_int32_map={'foo': 1})
 
-    actual_parameters = test_skill_params_pb2.TestMessage()
+    actual_parameters = test_skill_params_pb2.TestSkillParams()
     skill.proto.parameters.Unpack(actual_parameters)
 
     compare.assertProto2Equal(self, expected_parameters, actual_parameters)
@@ -996,7 +998,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_with_message_map_parameter_from_alias(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -1006,9 +1008,9 @@ class SkillsTest(parameterized.TestCase):
         skill_test_utils.create_asset_configuration_client(),
     )
 
-    expected_parameters = test_skill_params_pb2.TestMessage(
+    expected_parameters = test_skill_params_pb2.TestSkillParams(
         string_message_map={
-            'foo': test_skill_params_pb2.TestMessage.MessageMapValue(
+            'foo': test_skill_params_pb2.TestSkillParams.MessageMapValue(
                 value='bar'
             )
         }
@@ -1018,15 +1020,13 @@ class SkillsTest(parameterized.TestCase):
 
     skill = my_skill(
         string_message_map={
-            'foo': (
-                my_skill.intrinsic_proto.test_data.TestMessage.MessageMapValue(
-                    value='bar'
-                )
+            'foo': my_skill.intrinsic_proto.test_data.TestSkillParams.MessageMapValue(
+                value='bar'
             )
         }
     )
 
-    actual_parameters = test_skill_params_pb2.TestMessage()
+    actual_parameters = test_skill_params_pb2.TestSkillParams()
     skill.proto.parameters.Unpack(actual_parameters)
 
     compare.assertProto2Equal(self, expected_parameters, actual_parameters)
@@ -1034,7 +1034,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_with_message_map_parameter_from_actual_type(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -1044,9 +1044,9 @@ class SkillsTest(parameterized.TestCase):
         skill_test_utils.create_asset_configuration_client(),
     )
 
-    expected_parameters = test_skill_params_pb2.TestMessage(
+    expected_parameters = test_skill_params_pb2.TestSkillParams(
         string_message_map={
-            'foo': test_skill_params_pb2.TestMessage.MessageMapValue(
+            'foo': test_skill_params_pb2.TestSkillParams.MessageMapValue(
                 value='bar'
             )
         }
@@ -1054,13 +1054,13 @@ class SkillsTest(parameterized.TestCase):
 
     skill = skills.ai.intrinsic.my_skill(
         string_message_map={
-            'foo': test_skill_params_pb2.TestMessage.MessageMapValue(
+            'foo': test_skill_params_pb2.TestSkillParams.MessageMapValue(
                 value='bar'
             )
         }
     )
 
-    actual_parameters = test_skill_params_pb2.TestMessage()
+    actual_parameters = test_skill_params_pb2.TestSkillParams()
     skill.proto.parameters.Unpack(actual_parameters)
 
     compare.assertProto2Equal(self, expected_parameters, actual_parameters)
@@ -1091,7 +1091,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_fails_for_set_instead_of_dict(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -1109,7 +1109,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_map_rejects_blackboard_value(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -1133,7 +1133,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_with_invalid_parameter(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
 
     skills = skill_providing.Skills(
@@ -1243,7 +1243,7 @@ class SkillsTest(parameterized.TestCase):
   def test_gen_skill_incompatible_resources(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         resource_selectors={
             'my_resource_slot': ['capability_a', 'capability_b']
         },
@@ -1286,13 +1286,13 @@ class SkillsTest(parameterized.TestCase):
     )
 
   def test_skill_uses_recommended_config(self):
-    default_params = test_skill_params_pb2.TestMessage(my_double=2.5)
-    recommended_params = test_skill_params_pb2.TestMessage(
+    default_params = test_skill_params_pb2.TestSkillParams(my_double=2.5)
+    recommended_params = test_skill_params_pb2.TestSkillParams(
         my_double=2.5, my_float=99.9
     )
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         default_params=default_params,
     )
     skills = skill_providing.Skills(
@@ -1318,11 +1318,11 @@ class SkillsTest(parameterized.TestCase):
     compare.assertProto2Equal(self, expected_proto, skill.proto)
 
   def test_skill_skips_recommended_config(self):
-    default_params = test_skill_params_pb2.TestMessage(my_double=2.5)
-    recommended_params = test_skill_params_pb2.TestMessage(my_double=5.0)
+    default_params = test_skill_params_pb2.TestSkillParams(my_double=2.5)
+    recommended_params = test_skill_params_pb2.TestSkillParams(my_double=5.0)
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         default_params=default_params,
     )
     skills = skill_providing.Skills(
@@ -1361,14 +1361,14 @@ class SkillsTest(parameterized.TestCase):
       },
   )
   def test_process_skips_recommended_config(self, is_legacy_pbt):
-    default_params = test_skill_params_pb2.TestMessage(my_double=2.5)
+    default_params = test_skill_params_pb2.TestSkillParams(my_double=2.5)
     legacy_pbts = []
     assets = []
     if is_legacy_pbt:
       legacy_pbts = [
           skill_test_utils.create_legacy_process(
               'ai.intrinsic.my_process',
-              parameter_message=test_skill_params_pb2.TestMessage,
+              parameter_message=test_skill_params_pb2.TestSkillParams,
               default_params=default_params,
           )
       ]
@@ -1376,7 +1376,7 @@ class SkillsTest(parameterized.TestCase):
       assets = [
           skill_test_utils.create_process_asset(
               'ai.intrinsic.my_process',
-              parameter_message=test_skill_params_pb2.TestMessage,
+              parameter_message=test_skill_params_pb2.TestSkillParams,
               default_params=default_params,
           )
       ]
@@ -1424,10 +1424,10 @@ class SkillsTest(parameterized.TestCase):
         stub
     )
 
-    default_params = test_skill_params_pb2.TestMessage(my_double=2.5)
+    default_params = test_skill_params_pb2.TestSkillParams(my_double=2.5)
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         default_params=default_params,
     )
 
@@ -1453,15 +1453,15 @@ class SkillsTest(parameterized.TestCase):
     compare.assertProto2Equal(self, expected_proto, skill.proto)
 
   def test_skill_recommended_config_override_precedence(self):
-    default_params = test_skill_params_pb2.TestMessage(
+    default_params = test_skill_params_pb2.TestSkillParams(
         my_string='default-value'
     )
-    recommended_params = test_skill_params_pb2.TestMessage(
+    recommended_params = test_skill_params_pb2.TestSkillParams(
         my_string='recommended-config'
     )
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
         default_params=default_params,
     )
     skills = skill_providing.Skills(
@@ -1478,7 +1478,7 @@ class SkillsTest(parameterized.TestCase):
         my_string='user-override',
     )
 
-    expected_params = test_skill_params_pb2.TestMessage(
+    expected_params = test_skill_params_pb2.TestSkillParams(
         my_string='user-override'
     )
 
@@ -1496,7 +1496,7 @@ class SkillsTest(parameterized.TestCase):
   def test_skill_constructor_fails_for_unknown_arguments(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -1519,8 +1519,8 @@ class SkillsTest(parameterized.TestCase):
   def test_skill_signature_without_default_values(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        return_value_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        return_value_message=test_skill_params_pb2.TestSkillParams,
     )
 
     # pyformat: disable
@@ -1578,10 +1578,10 @@ class SkillsTest(parameterized.TestCase):
         ' intrinsic.solutions.skills.ai.intrinsic.my_skill.geometry_msgs.msg.pb.jazzy.Pose,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None, foo:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.Foo,'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.Foo,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None, enum_v:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.TestEnum,'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' string_int32_map: Union[dict[str, int],'
@@ -1591,7 +1591,7 @@ class SkillsTest(parameterized.TestCase):
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' string_message_map: Union[dict[str,'
-        ' intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.MessageMapValue],'
+        ' intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.MessageMapValue],'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' executive_test_message:'
@@ -1599,7 +1599,7 @@ class SkillsTest(parameterized.TestCase):
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' non_unique_field_name:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.SomeType,'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.SomeType,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' return_value_key: Optional[str] = None, _with_recommended_config:'
@@ -1754,8 +1754,8 @@ class SkillsTest(parameterized.TestCase):
   def test_skill_class_docstring(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        return_value_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        return_value_message=test_skill_params_pb2.TestSkillParams,
         description='This is an awesome skill.',
         resource_selectors={'a': ['some-type-a'], 'b': ['some-type-b']},
     )
@@ -1777,8 +1777,10 @@ This is an awesome skill."""
     asset = skill_test_utils.create_skill_asset_with_file_descriptor_set(
         'ai.intrinsic.my_skill',
         file_descriptor_set=_test_skill_params_file_descriptor_set(),
-        parameter_message_full_name='intrinsic_proto.test_data.TestMessage',
-        return_value_message_full_name='intrinsic_proto.test_data.TestMessage',
+        parameter_message_full_name='intrinsic_proto.test_data.TestSkillParams',
+        return_value_message_full_name=(
+            'intrinsic_proto.test_data.TestSkillParams'
+        ),
         description='Not to be included in init docstring',
         resource_selectors={'a': ['some-type-a'], 'b': ['some-type-b']},
     )
@@ -1797,14 +1799,14 @@ This method accepts the following proto messages:
   - my_skill.intrinsic_proto.Pose
   - my_skill.intrinsic_proto.executive.TestMessage
   - my_skill.intrinsic_proto.test_data.SubMessage
-  - my_skill.intrinsic_proto.test_data.TestMessage.Foo
-  - my_skill.intrinsic_proto.test_data.TestMessage.Int32StringMapEntry
-  - my_skill.intrinsic_proto.test_data.TestMessage.SomeType
-  - my_skill.intrinsic_proto.test_data.TestMessage.StringInt32MapEntry
-  - my_skill.intrinsic_proto.test_data.TestMessage.StringMessageMapEntry
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.Foo
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.Int32StringMapEntry
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.SomeType
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.StringInt32MapEntry
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.StringMessageMapEntry
 
 This method accepts the following proto enums:
-  - my_skill.intrinsic_proto.test_data.TestMessage.TestEnum
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum
 
 Args:
     a:
@@ -1927,8 +1929,8 @@ Returns:
   def test_skill_repr(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        default_params=_DEFAULT_TEST_MESSAGE,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        default_params=_DEFAULT_TEST_SKILL_PARAMS,
         resource_selectors={'a': ['some-type-a'], 'b': ['some-type-b']},
     )
     skills = skill_providing.Skills(
@@ -2160,7 +2162,7 @@ Returns:
   def test_nested_message_classes(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2180,7 +2182,7 @@ Returns:
     )
     action_proto = skill_with_nested_class_generated_param.proto
 
-    test_message = test_skill_params_pb2.TestMessage()
+    test_message = test_skill_params_pb2.TestSkillParams()
     action_proto.parameters.Unpack(test_message)
     self.assertEqual(
         test_message.sub_message.name, sub_message.wrapped_message.name
@@ -2189,7 +2191,7 @@ Returns:
   def test_nested_message_list_with_blackboard_value(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2209,7 +2211,7 @@ Returns:
     )
     action_proto = skill_with_nested_class_generated_param.proto
 
-    test_message = test_skill_params_pb2.TestMessage()
+    test_message = test_skill_params_pb2.TestSkillParams()
     action_proto.parameters.Unpack(test_message)
     self.assertLen(test_message.repeated_submessages, 1)
     self.assertEqual(
@@ -2345,7 +2347,7 @@ Returns:
 
   def test_construct_skill_info_incomplete_fileset(self):
     file_descriptor_set = descriptor_pb2.FileDescriptorSet()
-    test_skill_params_pb2.TestMessage.DESCRIPTOR.file.CopyToProto(
+    test_skill_params_pb2.TestSkillParams.DESCRIPTOR.file.CopyToProto(
         file_descriptor_set.file.add()
     )
 
@@ -2446,7 +2448,7 @@ Returns:
     """Tests if BlackboardValue gets created when accessing result."""
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        return_value_message=test_skill_params_pb2.TestMessage,
+        return_value_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2458,7 +2460,7 @@ Returns:
     skill = skills.ai.intrinsic.my_skill()
     self.assertIsInstance(skill.result, blackboard_value.BlackboardValue)
     self.assertContainsSubset(
-        _DEFAULT_TEST_MESSAGE.DESCRIPTOR.fields_by_name.keys(),
+        _DEFAULT_TEST_SKILL_PARAMS.DESCRIPTOR.fields_by_name.keys(),
         dir(skill.result),
         'Missing attributes in BlackboardValue',
     )
@@ -2467,7 +2469,7 @@ Returns:
   def test_gen_message_wrapper(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2487,7 +2489,7 @@ Returns:
   def test_wrapper_class_name(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2523,24 +2525,24 @@ Returns:
         'intrinsic.solutions.skills.ai.intrinsic',
     )
 
-    # Foo (=TestMessage.Foo) is a nested message in proto file.
+    # Foo (=TestSkillParams.Foo) is a nested message in proto file.
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.Foo.__name__, 'Foo'
+        my_skill.intrinsic_proto.test_data.TestSkillParams.Foo.__name__, 'Foo'
     )
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.Foo.__qualname__,
-        'my_skill.intrinsic_proto.test_data.TestMessage.Foo',
+        my_skill.intrinsic_proto.test_data.TestSkillParams.Foo.__qualname__,
+        'my_skill.intrinsic_proto.test_data.TestSkillParams.Foo',
     )
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.Foo.__module__,
+        my_skill.intrinsic_proto.test_data.TestSkillParams.Foo.__module__,
         'intrinsic.solutions.skills.ai.intrinsic',
     )
 
   def test_wrapper_access(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
-        return_value_message=test_skill_params_pb2.TestMessageReturn,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
+        return_value_message=test_skill_params_pb2.TestSkillReturn,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2553,7 +2555,7 @@ Returns:
 
     # Id notation: skill.<full message name>
     self.assertIsInstance(
-        my_skill.intrinsic_proto.test_data.TestMessageReturn(),
+        my_skill.intrinsic_proto.test_data.TestSkillReturn(),
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
@@ -2565,15 +2567,15 @@ Returns:
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
-        my_skill.intrinsic_proto.test_data.TestMessage(),
+        my_skill.intrinsic_proto.test_data.TestSkillParams(),
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
-        my_skill.intrinsic_proto.test_data.TestMessage.Foo(),
+        my_skill.intrinsic_proto.test_data.TestSkillParams.Foo(),
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
-        my_skill.intrinsic_proto.test_data.TestMessage.Foo.Bar(),
+        my_skill.intrinsic_proto.test_data.TestSkillParams.Foo.Bar(),
         skill_utils.MessageWrapper,
     )
     self.assertIsInstance(
@@ -2588,7 +2590,7 @@ Returns:
   def test_message_wrapper_class_docstring(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2598,16 +2600,16 @@ Returns:
     )
 
     self.assertEqual(
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.__doc__,
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.__doc__,
         'Proto message wrapper class for'
-        ' intrinsic_proto.test_data.TestMessage.',
+        ' intrinsic_proto.test_data.TestSkillParams.',
     )
 
   def test_message_wrapper_init_docstring(self):
     asset = skill_test_utils.create_skill_asset_with_file_descriptor_set(
         'ai.intrinsic.my_skill',
         file_descriptor_set=_test_skill_params_file_descriptor_set(),
-        parameter_message_full_name='intrinsic_proto.test_data.TestMessage',
+        parameter_message_full_name='intrinsic_proto.test_data.TestSkillParams',
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2617,21 +2619,21 @@ Returns:
     )
 
     docstring = """\
-Initializes an instance of my_skill.intrinsic_proto.test_data.TestMessage.
+Initializes an instance of my_skill.intrinsic_proto.test_data.TestSkillParams.
 
 This method accepts the following proto messages:
   - my_skill.geometry_msgs.msg.pb.jazzy.Pose
   - my_skill.intrinsic_proto.Pose
   - my_skill.intrinsic_proto.executive.TestMessage
   - my_skill.intrinsic_proto.test_data.SubMessage
-  - my_skill.intrinsic_proto.test_data.TestMessage.Foo
-  - my_skill.intrinsic_proto.test_data.TestMessage.Int32StringMapEntry
-  - my_skill.intrinsic_proto.test_data.TestMessage.SomeType
-  - my_skill.intrinsic_proto.test_data.TestMessage.StringInt32MapEntry
-  - my_skill.intrinsic_proto.test_data.TestMessage.StringMessageMapEntry
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.Foo
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.Int32StringMapEntry
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.SomeType
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.StringInt32MapEntry
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.StringMessageMapEntry
 
 This method accepts the following proto enums:
-  - my_skill.intrinsic_proto.test_data.TestMessage.TestEnum
+  - my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum
 
 Fields:
     enum_v:
@@ -2688,14 +2690,14 @@ Fields:
     my_skill = skills.ai.intrinsic.my_skill
 
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.__init__.__doc__,
+        my_skill.intrinsic_proto.test_data.TestSkillParams.__init__.__doc__,
         docstring,
     )
 
   def test_message_wrapper_signature(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2759,10 +2761,10 @@ Fields:
         ' intrinsic.solutions.skills.ai.intrinsic.my_skill.geometry_msgs.msg.pb.jazzy.Pose,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None, foo:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.Foo,'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.Foo,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None, enum_v:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.TestEnum,'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' string_int32_map: Union[dict[str, int],'
@@ -2772,7 +2774,7 @@ Fields:
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' string_message_map: Union[dict[str,'
-        ' intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.MessageMapValue],'
+        ' intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.MessageMapValue],'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' executive_test_message:'
@@ -2780,7 +2782,7 @@ Fields:
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None,'
         ' non_unique_field_name:'
-        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage.SomeType,'
+        ' Union[intrinsic.solutions.skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams.SomeType,'
         ' intrinsic.solutions.blackboard_value.BlackboardValue,'
         ' intrinsic.solutions.cel.CelExpression, NoneType] = None)'
     )
@@ -2788,14 +2790,14 @@ Fields:
 
     my_skill = skills.ai.intrinsic.my_skill
     signature = inspect.signature(
-        my_skill.intrinsic_proto.test_data.TestMessage
+        my_skill.intrinsic_proto.test_data.TestSkillParams
     )
     self.assertSignature(signature, expected_signature)
 
   def test_message_wrapper_explicit_none(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2806,19 +2808,19 @@ Fields:
 
     my_skill = skills.ai.intrinsic.my_skill
 
-    m = my_skill.intrinsic_proto.test_data.TestMessage(
+    m = my_skill.intrinsic_proto.test_data.TestSkillParams(
         sub_message=None,
         my_repeated_doubles=None,
         string_int32_map=None,
     )
 
-    expected_proto = test_skill_params_pb2.TestMessage()
+    expected_proto = test_skill_params_pb2.TestSkillParams()
     compare.assertProto2Equal(self, expected_proto, m.wrapped_message)
 
   def test_message_wrapper_params(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2827,7 +2829,7 @@ Fields:
         skill_test_utils.create_asset_configuration_client(),
     )
 
-    expected_test_message = test_skill_params_pb2.TestMessage(
+    expected_test_message = test_skill_params_pb2.TestSkillParams(
         my_double=2,
         my_float=-1.8,
         my_int32=5,
@@ -2843,7 +2845,7 @@ Fields:
     )
 
     test_message_wrapper = (
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage(
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams(
             my_double=2.0,
             my_float=-1.8,
             my_int32=5,
@@ -2884,7 +2886,7 @@ Fields:
   def test_message_wrapper_attribute_assignment(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2892,7 +2894,7 @@ Fields:
         skill_test_utils.create_installed_assets([asset]),
         skill_test_utils.create_asset_configuration_client(),
     )
-    expected_test_message = test_skill_params_pb2.TestMessage(
+    expected_test_message = test_skill_params_pb2.TestSkillParams(
         my_double=2,
         my_float=-1.8,
         my_int32=5,
@@ -2908,7 +2910,7 @@ Fields:
     )
 
     test_message_wrapper = (
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage()
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams()
     )
     test_message_wrapper.my_double = 2.0
     test_message_wrapper.my_float = -1.8
@@ -2950,7 +2952,7 @@ Fields:
   def test_message_wrapper_attribute_assignment_raises(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2960,13 +2962,13 @@ Fields:
     )
 
     test_message_wrapper = (
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage()
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams()
     )
     with self.assertRaisesRegex(AttributeError, 'not_a_field'):
       test_message_wrapper.not_a_field = 2.0
 
     test_message_wrapper = (
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage()
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams()
     )
     with self.assertRaisesRegex(AttributeError, 'not_a_field'):
       test_message_wrapper.not_a_field = cel.CelExpression('some_key')
@@ -2974,7 +2976,7 @@ Fields:
   def test_message_wrapper_to_any(self):
     asset = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -2983,7 +2985,7 @@ Fields:
         skill_test_utils.create_asset_configuration_client(),
     )
 
-    expected_test_message = test_skill_params_pb2.TestMessage(
+    expected_test_message = test_skill_params_pb2.TestSkillParams(
         my_int32=5,
         repeated_submessages=[
             test_skill_params_pb2.SubMessage(),
@@ -2991,7 +2993,7 @@ Fields:
         ],
     )
     test_message_wrapper = (
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage(
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams(
             my_int32=5,
             repeated_submessages=[
                 test_skill_params_pb2.SubMessage(),
@@ -3001,13 +3003,13 @@ Fields:
     )
 
     any_msg = test_message_wrapper.to_any()
-    unpacked_msg = test_skill_params_pb2.TestMessage()
+    unpacked_msg = test_skill_params_pb2.TestSkillParams()
     any_msg.Unpack(unpacked_msg)
 
     compare.assertProto2Equal(self, unpacked_msg, expected_test_message)
     self.assertEqual(
         any_msg.type_url,
-        'type.intrinsic.ai/assets/ai.intrinsic.my_skill/intrinsic_proto.test_data.TestMessage',
+        'type.intrinsic.ai/assets/ai.intrinsic.my_skill/intrinsic_proto.test_data.TestSkillParams',
     )
 
   def test_enum_wrapper_class(self):
@@ -3036,12 +3038,12 @@ Fields:
         'intrinsic.solutions.skills.ai.intrinsic',
     )
 
-    test_enum = my_skill.intrinsic_proto.test_data.TestMessage.TestEnum
+    test_enum = my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum
     self.assertTrue(issubclass(test_enum, enum.IntEnum))
     self.assertEqual(test_enum.__name__, 'TestEnum')
     self.assertEqual(
         test_enum.__qualname__,
-        'my_skill.intrinsic_proto.test_data.TestMessage.TestEnum',
+        'my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum',
     )
     self.assertEqual(
         test_enum.__module__,
@@ -3082,23 +3084,27 @@ Fields:
 
     # Test enum which is nested in a message.
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.TestEnum.UNKNOWN, 0
+        my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum.UNKNOWN, 0
     )
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.TestEnum.ONE, 1
+        my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum.ONE, 1
     )
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.TestEnum.THREE, 3
+        my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum.THREE, 3
     )
     self.assertEqual(
-        my_skill.intrinsic_proto.test_data.TestMessage.TestEnum.FIVE, 5
+        my_skill.intrinsic_proto.test_data.TestSkillParams.TestEnum.FIVE, 5
     )
 
     # Test shortcuts for an enum which is nested in a message.
-    self.assertEqual(my_skill.intrinsic_proto.test_data.TestMessage.UNKNOWN, 0)
-    self.assertEqual(my_skill.intrinsic_proto.test_data.TestMessage.ONE, 1)
-    self.assertEqual(my_skill.intrinsic_proto.test_data.TestMessage.THREE, 3)
-    self.assertEqual(my_skill.intrinsic_proto.test_data.TestMessage.FIVE, 5)
+    self.assertEqual(
+        my_skill.intrinsic_proto.test_data.TestSkillParams.UNKNOWN, 0
+    )
+    self.assertEqual(my_skill.intrinsic_proto.test_data.TestSkillParams.ONE, 1)
+    self.assertEqual(
+        my_skill.intrinsic_proto.test_data.TestSkillParams.THREE, 3
+    )
+    self.assertEqual(my_skill.intrinsic_proto.test_data.TestSkillParams.FIVE, 5)
 
     # Test enum which is nested in the skills param message.
     self.assertEqual(

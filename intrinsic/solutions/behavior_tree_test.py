@@ -3201,10 +3201,10 @@ class BehaviorTreeTaskTest(absltest.TestCase):
     script = code_execution.PythonScript(
         proto_building.Signature(
             return_value_message_full_name=(
-                'intrinsic_proto.test_data.TestMessage'
+                'intrinsic_proto.test_data.TestSkillParams'
             ),
             file_descriptor_set=descriptors.gen_file_descriptor_set(
-                test_skill_params_pb2.TestMessage.DESCRIPTOR
+                test_skill_params_pb2.TestSkillParams.DESCRIPTOR
             ),
         ).with_args(),
         function_body='pass',
@@ -5947,7 +5947,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
     """Tests if BehaviorTree.Data is correctly constructed."""
     skill = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -5957,7 +5957,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
     )
 
     test_msg = (
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage(
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams(
             my_int32=5,
         )
     )
@@ -5966,7 +5966,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
     node.set_blackboard_key('bbfoo')
     node.set_input_proto(test_msg)
 
-    expected_test_msg = test_skill_params_pb2.TestMessage(
+    expected_test_msg = test_skill_params_pb2.TestSkillParams(
         my_int32=5,
     )
 
@@ -5986,7 +5986,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
     """Tests if BehaviorTree.Data is correctly constructed."""
     skill = skill_test_utils.create_skill_asset(
         'ai.intrinsic.my_skill',
-        parameter_message=test_skill_params_pb2.TestMessage,
+        parameter_message=test_skill_params_pb2.TestSkillParams,
     )
     skills = skill_providing.Skills(
         skill_test_utils.create_empty_skill_registry(),
@@ -5999,7 +5999,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
     node.set_operation(bt.Data.OperationType.CREATE_OR_UPDATE)
     node.set_blackboard_key('bbfoo')
     node.set_input_protos([
-        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage(
+        skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams(
             my_int32=i,
         )
         for i in range(5)
@@ -6007,7 +6007,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
 
     expected_node_proto = behavior_tree_pb2.BehaviorTree.Node(name='foo')
     for i in range(5):
-      expected_test_msg = test_skill_params_pb2.TestMessage(
+      expected_test_msg = test_skill_params_pb2.TestSkillParams(
           my_int32=i,
       )
       expected_node_proto.data.create_or_update.protos.items.add().Pack(
@@ -6022,7 +6022,7 @@ class BehaviorTreeDataTest(parameterized.TestCase):
         name='foo',
         blackboard_key='bbfoo',
         protos=[
-            skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestMessage(
+            skills.ai.intrinsic.my_skill.intrinsic_proto.test_data.TestSkillParams(
                 my_int32=i,
             )
             for i in range(5)

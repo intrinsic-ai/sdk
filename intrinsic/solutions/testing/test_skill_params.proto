@@ -40,8 +40,8 @@ message SubMessage {
   string name = 1;
 }
 
-// TestMessage comment
-message TestMessage {
+// TestSkillParams comment
+message TestSkillParams {
   optional double my_double = 1;  // my_double comment
   optional float my_float = 2;    // my_float comment
   optional int32 my_int32 = 3;    // my_int32 comment
@@ -71,9 +71,9 @@ message TestMessage {
   intrinsic_proto.Pose pose = 24;
   geometry_msgs.msg.pb.jazzy.Pose ros_pose = 32;  // ros_pose comment
 
-  // TestMessage.Foo comment
+  // TestSkillParams.Foo comment
   message Foo {
-    // TestMessage.Bar comment
+    // TestSkillParams.Bar comment
     message Bar {
       string test = 1;  // test comment
     }
@@ -96,7 +96,7 @@ message TestMessage {
   map<string, int32> string_int32_map = 28;  // string_int32_map comment
   map<int32, string> int32_string_map = 29;  // int32_string_map comment
 
-  // TestMessage.MessageMapValue comment
+  // TestSkillParams.MessageMapValue comment
   message MessageMapValue {
     string value = 1;  // value comment
   }
@@ -115,15 +115,11 @@ message TestMessage {
   SomeType non_unique_field_name = 31;
 }
 
-message TestMessageWrapped {
-  TestMessage test_message = 1;
-}
-
 message ReturnValue {
   int64 a_number = 1;
 }
 
-message TestMessageReturn {
+message TestSkillReturn {
   ReturnValue return_value = 1;
 }
 
@@ -134,7 +130,7 @@ message VariousEnumsMessage {
     VARIOUS_ENUMS_ENUM_TWO = 2;
   }
 
-  TestMessage.TestEnum test_enum = 1;
+  TestSkillParams.TestEnum test_enum = 1;
   GlobalEnum global_enum = 2;
   VariousEnumsEnum various_enums_enum = 3;
 }
@@ -193,7 +189,7 @@ message ResolvedDependencySkill {
 message CombinedSkillParams {
   GlobalEnum global_enum = 1;
 
-  TestMessage test_message = 2;
+  TestSkillParams test_skill_params = 2;
 
   VariousEnumsMessage various_enums_message = 3;
 
