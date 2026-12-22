@@ -17,6 +17,7 @@ syntax = "proto3";
 package intrinsic_proto.grasping;
 
 import "intrinsic/math/proto/point.proto";
+import "intrinsic/motion_planning/proto/v1/geometric_constraints.proto";
 import "intrinsic/world/proto/collision_settings.proto";
 import "intrinsic/world/proto/object_world_refs.proto";
 
@@ -81,6 +82,39 @@ message InsertionConstraint {
   optional intrinsic_proto.world.CollisionSettings collision_settings = 3;
 }
 
+// One stage of a placement option. All targets in the stage must be feasible
+// under the stage's collision settings. Each target is checked on its own with
+// static IK; the motion between targets and stages is not checked.
+message PlacementStage {
+  // Targets to check in this stage (all must pass). Currently only
+  // `cartesian_pose` targets are accepted, with `moving_frame`, `target_frame`,
+  // and optional `target_frame_offset`. Inside `target_frame_offset`,
+  // `position` is optional (defaults to (0, 0, 0); must be finite when set)
+  // and `orientation` is optional (defaults to identity; must be a finite
+  // unit quaternion when set).
+  repeated intrinsic_proto.motion_planning.v1.GeometricConstraint targets = 1;
+
+  // Collision settings for this stage. If unset, the stage is checked with the
+  // world's collision settings. If set, its rules are added to the world's for
+  // every target in this stage: a pair is excluded if either excludes it,
+  // otherwise the smallest matching margin applies.
+  // `disable_collision_checking` turns off all collision checking for the
+  // stage, including self-collision.
+  optional intrinsic_proto.world.CollisionSettings collision_settings = 2;
+}
+
+// One discrete placement option composed of an ordered list of stages.
+// All stages must pass for the option to pass.
+message PlacementOption {
+  // Optional caller-supplied label (at most 128 characters) echoed on the
+  // chosen option in the response. Empty and duplicate names are allowed.
+  optional string name = 1;
+
+  // Stages to check in execution order; all stages and all targets within each
+  // stage must pass.
+  repeated PlacementStage stages = 2;
+}
+
 // Placement constraints to consider during grasp planning.
 // Any specified constraints will be satisfied.
 message PlacementConstraints {
@@ -93,4 +127,12 @@ message PlacementConstraints {
   // before and after the motion can be checked here; or if it's one or more
   // force skills, some representative waypoints can be checked here.
   optional InsertionConstraint insertion_constraint = 2;
+
+  // Discrete placement options (OR); each option's stages are checked in order
+  // (AND). For each candidate grasp, options are tried in list order and the
+  // first one that passes is chosen and reported in
+  // `PoseBasedGrasp.selected_placement_option`. Cannot be combined with
+  // `placement_pose_constraint` or `insertion_constraint`. At most 16 options
+  // and 64 targets in total across all options and stages.
+  repeated PlacementOption placement_options = 3;
 }

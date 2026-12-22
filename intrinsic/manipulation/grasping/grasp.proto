@@ -36,6 +36,38 @@ message GraspCommand {
   }
 }
 
+// Placement option chosen for a passing grasp in a `placement_options` request.
+message SelectedPlacementOption {
+  // Zero-based index of the chosen option in the request's `placement_options`
+  // list as sent.
+  int32 option_index = 1;
+  // Caller-supplied `PlacementOption.name` echoed from the chosen option. Set
+  // only when `name` was set on that option.
+  optional string option_name = 2;
+}
+
+// First failing target recorded for one placement option when every option in a
+// `placement_options` request fails for a candidate grasp.
+message PlacementOptionFailure {
+  // Zero-based index of the failed option in the request's `placement_options`
+  // list as sent.
+  int32 option_index = 1;
+  // Zero-based index of the first failing stage in that option's `stages` list
+  // as sent.
+  int32 placement_stage_index = 2;
+  // Zero-based index of the first failing target in that stage's `targets` list
+  // as sent. Always populated for per-target failures; optional to allow future
+  // stage-level failures that do not map to a single target.
+  optional int32 target_index = 3;
+  // Compacted structured motion planning error for the failing target, when
+  // available.
+  optional intrinsic_proto.motion_planning.v1.MotionPlanningError
+      motion_planning_error = 4;
+  // Fallback error detail (at most 200 characters) populated only when
+  // `motion_planning_error` is unset.
+  optional string error_message = 5;
+}
+
 message HeuristicResult {
   double score = 1;  // Score range between 0.0 and 1.0.
   optional string description = 2;
@@ -55,6 +87,15 @@ message HeuristicResult {
   // (`visibility_grasp_ranker`). Unset for pass/fail checks that do not compute
   // a scalar metric (such as IK, collision, trajectory, and placement checks).
   optional double measured_value = 6;
+  // Chosen placement option, set when the placement check of a
+  // `placement_options` request passed for this grasp. Carries the same value
+  // as `PoseBasedGrasp` and `Grasp` for planner propagation and debug history;
+  // callers read `PoseBasedGrasp.selected_placement_option`.
+  optional SelectedPlacementOption selected_placement_option = 7;
+  // One failure record per option (in request order) when every option in a
+  // `placement_options` request fails. Unset on passing grasps and on requests
+  // that do not use `placement_options`.
+  repeated PlacementOptionFailure placement_option_failures = 8;
 }
 
 message ObjectPose {
@@ -98,6 +139,11 @@ message Grasp {
   // Its IK is guaranteed to be feasible, while trajectories towards it are not.
   optional intrinsic_proto.motion_planning.v1.PoseEquality
       possible_placement_pose = 14;
+  // Chosen placement option, set only on passing grasps of `placement_options`
+  // requests. Carries the same value as the placement checker's
+  // `HeuristicResult` for planner propagation and debug history; callers read
+  // `PoseBasedGrasp.selected_placement_option`.
+  optional SelectedPlacementOption selected_placement_option = 15;
 }
 
 message RepeatedGrasps {
@@ -225,6 +271,10 @@ message PoseBasedGrasp {
   // `root_t_pregrasp`, this stays valid if the object moves afterwards (e.g.
   // after the robot picked it up).
   intrinsic_proto.Pose object_t_pregrasp = 12;
+  // Chosen placement option, set only on passing grasps of `placement_options`
+  // requests. Callers read this field to determine which placement option
+  // succeeded for this grasp.
+  optional SelectedPlacementOption selected_placement_option = 13;
 }
 
 message RepeatedPoseBasedGrasps {

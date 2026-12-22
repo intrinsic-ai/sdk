@@ -123,6 +123,7 @@ message GraspScoringHeuristic {
 }
 
 message GraspScoringHeuristics {
-  // A list of heuristics used to score and rank candidate grasps.
+  // A list of heuristics used to score and rank candidate grasps. At most one
+  // `placement_constraint_checker` is allowed.
   repeated GraspScoringHeuristic heuristics = 1;
 }
