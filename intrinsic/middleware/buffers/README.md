@@ -23,7 +23,8 @@ guarantee 256-byte alignment, and copying them duplicates the underlying bytes.
 
 This package provides `MutableBuffer`, `ImmutableBuffer`, and factory helpers in
 `namespace intrinsic` so producers can build payloads once and share them across
-threads or subsystems without copying bytes or exposing `<zenoh.h>`.
+threads or subsystems without copying bytes or exposing `<zenoh.h>` in public
+headers.
 
 ## Two-Stage Lifecycle: Write Exclusively, Then Share
 
@@ -102,16 +103,25 @@ intrinsic::ImmutableBuffer payload = shared_buf->Slice(64, 960);
 Both buffer classes hold a data pointer, a byte size, and a pointer to a shared
 heap-allocated `buffer_internal::BufferControlBlock` base in
 `buffer_internal.h`. Concrete backing implementations (such as the host heap
-control block in `heap_buffer_allocator.cc`) subclass `BufferControlBlock` and
-override its virtual destructor. While a buffer is mutable, its control block
-has a reference count of 1, and `FreezeMutableBuffer` moves that control-block
-pointer straight into the new immutable buffer without allocating another
-control block.
+control block in `heap_buffer_allocator.cc` or Zenoh shared-memory control
+blocks) subclass `BufferControlBlock`, implement pure-virtual `IsWritable()`,
+and may override its virtual destructor, `OnFreeze()` hook, and
+`ToZenohBytes()` export hook. While a buffer is mutable, its control block has
+a reference count of 1, and `FreezeMutableBuffer` invokes `OnFreeze()` and
+moves that control-block pointer straight into the new immutable buffer without
+allocating another control block.
 
 Copying or slicing an immutable buffer increments the atomic reference count
 (`memory_order_relaxed`), and destroying each handle decrements it
 (`memory_order_acq_rel`) and invokes the derived destructor to free the backing
-storage when the count drops to 0.
+storage when the count drops to 0. Middleware internals export an
+`ImmutableBuffer` to Zenoh without copying via
+`PrivateAccessor::ToZenohBytes`, which returns `std::optional<OwnedZenohBytes>`
+(`std::nullopt` if the buffer is invalid or payload construction fails).
+Non-empty host and partial-slice exports retain the control block until Zenoh
+drops the payload, full-span SHM exports clone the underlying SHM handle
+directly, and zero-byte exports return empty Zenoh bytes without retaining the
+backing (keeping `<zenoh.h>` confined to `:buffer_internal`).
 
 ## Files in This Directory
 
@@ -122,8 +132,9 @@ storage when the count drops to 0.
 *   `buffer_factory.h`, `buffer_factory.cc`: Public `AllocateMutableBuffer`,
     `CopyToImmutableBuffer`, `FreezeMutableBuffer`, `UnfreezeOrCopy`, and
     `AdoptImmutableBuffer` helpers (`:buffer_factory`).
-*   `buffer_internal.h`: Middleware-private header defining the polymorphic
-    `BufferControlBlock` base and `PrivateAccessor` (`:buffer_internal`).
+*   `buffer_internal.h`, `buffer_internal.cc`: Middleware-private header and
+    implementation defining `OwnedZenohBytes`, the polymorphic
+    `BufferControlBlock` base, and `PrivateAccessor` (`:buffer_internal`).
 *   `buffer_test.cc`: Unit tests covering alignment, empty buffers, moves,
     copies, slicing, freeze and unfreeze transfers, zero-copy adoption,
     polymorphic control-block destruction, and multi-threaded readers

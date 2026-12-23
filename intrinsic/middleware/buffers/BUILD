@@ -40,10 +40,16 @@ cc_library(
 
 cc_library(
     name = "buffer_internal",
+    srcs = [
+        "buffer_internal.cc",
+    ],
     hdrs = [
         "buffer_internal.h",
     ],
     visibility = ["//intrinsic/middleware:__subpackages__"],
+    deps = [
+        "@zenoh-c",
+    ],
 )
 
 cc_test(
@@ -62,6 +68,7 @@ cc_test(
         "@abseil-cpp//absl/status:statusor",
         "@com_google_cel_cpp//internal:testing_no_main",
         "@com_google_googletest//:gtest_main",
+        "@zenoh-c",
     ],
 )
 
