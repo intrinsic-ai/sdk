@@ -28,8 +28,9 @@ cc_library(
         ":remove_duplicate_vertices_from_mesh",
         "//intrinsic/geometry/mesh",
         "//intrinsic/util/status:status_macros",
-        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
     ],
 )
 
