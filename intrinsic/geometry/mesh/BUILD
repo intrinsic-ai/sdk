@@ -42,6 +42,7 @@ cc_library(
         "//intrinsic/geometry:__subpackages__",
     ],
     deps = [
+        ":clean_mesh",
         ":mesh",
         ":mesh_stats",
         "//intrinsic/eigenmath",
@@ -49,7 +50,6 @@ cc_library(
         "//intrinsic/geometry/api:exact_geometry",
         "//intrinsic/geometry/api:geometry",
         "//intrinsic/geometry/internal/mesh:mesh_volume",
-        "//intrinsic/geometry/internal/mesh:remove_duplicate_vertices_from_mesh",
         "//intrinsic/geometry/shapes",
         "//intrinsic/util:demangle",
         "//intrinsic/util/object_store:memoize",

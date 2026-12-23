@@ -25,8 +25,8 @@ cc_library(
     srcs = ["concatenate_meshes.cc"],
     hdrs = ["concatenate_meshes.h"],
     deps = [
-        ":remove_duplicate_vertices_from_mesh",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/geometry/mesh:clean_mesh",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -96,9 +96,9 @@ cc_library(
     srcs = ["mesh_volume.cc"],
     hdrs = ["mesh_volume.h"],
     deps = [
-        ":remove_duplicate_vertices_from_mesh",
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/mesh",
+        "//intrinsic/geometry/mesh:clean_mesh",
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/algorithm:container",
         "@abseil-cpp//absl/container:flat_hash_set",
@@ -122,22 +122,6 @@ cc_library(
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/numeric:bits",
-        "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/status:statusor",
-        "@com_gitlab_libeigen_eigen//:eigen",
-    ],
-)
-
-cc_library(
-    name = "remove_duplicate_vertices_from_mesh",
-    srcs = ["remove_duplicate_vertices_from_mesh.cc"],
-    hdrs = ["remove_duplicate_vertices_from_mesh.h"],
-    deps = [
-        "//intrinsic/eigenmath:eigen_matrix_hash",
-        "//intrinsic/geometry/mesh",
-        "//intrinsic/util/status:status_macros",
-        "@abseil-cpp//absl/container:flat_hash_map",
-        "@abseil-cpp//absl/meta:type_traits",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@com_gitlab_libeigen_eigen//:eigen",
