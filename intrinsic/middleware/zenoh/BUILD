@@ -66,6 +66,21 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "imw_zenoh_shm_buffer",
+    srcs = ["imw_zenoh_shm_buffer.cc"],
+    hdrs = ["imw_zenoh_shm_buffer.h"],
+    visibility = [
+        "//intrinsic/middleware:__subpackages__",
+    ],
+    deps = [
+        "//intrinsic/middleware/buffers:buffer_internal",
+        "//intrinsic/middleware/buffers:immutable_buffer",
+        "//intrinsic/middleware/buffers:mutable_buffer",
+        "@zenoh-c",
+    ],
+)
+
 exports_files([
     "config/zenoh_router_config.json5",
     "config/zenoh_peer_config.json5",
