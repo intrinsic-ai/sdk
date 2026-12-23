@@ -335,7 +335,7 @@ bazel_dep(name = "gz-transport", version = "15.2.0")
 bazel_dep(name = "highwayhash", version = "0.0.0-20240305-5ad3bf8.bcr.1")  # Remove when reigeli updates to a version that supports ARM64
 bazel_dep(name = "libxml2-go", version = "0.0.0-20250331-c934e3f.bcr.2")
 bazel_dep(name = "libxml2", version = "2.15.4")
-bazel_dep(name = "libzip", version = "1.12.1")
+bazel_dep(name = "libzip", version = "1.12.1.bcr.1")
 
 # Bump m4 past 1.4.21.bcr.4 (from rules_foreign_cc) for rules_cc_autoconf 0.35.0 compatibility.
 bazel_dep(name = "m4", version = "1.4.21.bcr.9")
