@@ -38,6 +38,7 @@ cc_library(
         ":liveliness_get_context",
         ":zenoh_helpers",
         "//intrinsic/middleware:imw_interface",
+        "//intrinsic/middleware/buffers:mutable_buffer",
         "//intrinsic/middleware/zenoh:imw_zenoh",
         "@abseil-cpp//absl/log",
         "@abseil-cpp//absl/status",

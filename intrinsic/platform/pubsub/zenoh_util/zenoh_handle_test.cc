@@ -107,6 +107,8 @@ TEST(ZenohHandleTest, ShmProviderFunctionPointersAreBound) {
             &::intrinsic::imw_create_shm_provider);
   EXPECT_EQ(zenoh.imw_destroy_shm_provider,
             &::intrinsic::imw_destroy_shm_provider);
+  EXPECT_EQ(zenoh.imw_allocate_shm_buffer,
+            &::intrinsic::imw_allocate_shm_buffer);
 }
 
 TEST(ZenohHandleTest, ZenohStaticMessageCallbackDispatchesAllFields) {

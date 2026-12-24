@@ -46,8 +46,10 @@ cc_library(
         "//intrinsic/platform/pubsub/zenoh_util:__pkg__",
     ],
     deps = [
+        ":imw_zenoh_shm_buffer",
         "//intrinsic/middleware:imw_interface",
         "//intrinsic/middleware/buffers:mutable_buffer",
+        "//intrinsic/middleware/buffers/allocators:heap_buffer_allocator",
         "@abseil-cpp//absl/base:core_headers",
         "@abseil-cpp//absl/base:no_destructor",
         "@abseil-cpp//absl/cleanup",
