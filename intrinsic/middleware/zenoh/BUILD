@@ -48,6 +48,8 @@ cc_library(
     deps = [
         ":imw_zenoh_shm_buffer",
         "//intrinsic/middleware:imw_interface",
+        "//intrinsic/middleware/buffers:buffer_internal",
+        "//intrinsic/middleware/buffers:immutable_buffer",
         "//intrinsic/middleware/buffers:mutable_buffer",
         "//intrinsic/middleware/buffers/allocators:heap_buffer_allocator",
         "@abseil-cpp//absl/base:core_headers",

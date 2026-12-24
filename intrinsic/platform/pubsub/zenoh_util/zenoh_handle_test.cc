@@ -111,6 +111,11 @@ TEST(ZenohHandleTest, ShmProviderFunctionPointersAreBound) {
             &::intrinsic::imw_allocate_shm_buffer);
 }
 
+TEST(ZenohHandleTest, PublishBufferFunctionPointerIsBound) {
+  const ZenohHandle& zenoh = Zenoh();
+  EXPECT_EQ(zenoh.imw_publish_buffer, &::intrinsic::imw_publish_buffer);
+}
+
 TEST(ZenohHandleTest, ZenohStaticMessageCallbackDispatchesAllFields) {
   CapturedMessage captured;
   imw_message_callback_functor_t functor = captured.MakeFunctor();
