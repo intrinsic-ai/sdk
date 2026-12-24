@@ -18,8 +18,10 @@ limitations under the License.
 `MutableBuffer` and `ImmutableBuffer` separate *how callers hold and share
 bytes* from *where those bytes live*. This directory defines `BufferAllocator`,
 the interface that allocates 256-byte-aligned backing memory for new buffers,
-`HeapBufferAllocator`, the default stateless heap implementation, and
-`PooledHeapBufferAllocator`, an opt-in bounded pool for large host buffers.
+`HeapBufferAllocator`, the default stateless heap implementation,
+`PooledHeapBufferAllocator`, an opt-in bounded pool for large host buffers, and
+`ShmBufferAllocator`, an RAII shared-memory pool backed by a session-scoped
+Zenoh POSIX SHM provider.
 
 Separating allocation behind an interface lets factory helpers such as
 `AllocateMutableBuffer` and `CopyToImmutableBuffer` default to normal heap
@@ -91,6 +93,16 @@ without changing caller signatures.
     stateful model check across 7 option profiles, cross-thread slice handoff
     and live-sleeper concurrency soak, and barriered lazy-init/teardown race
     tests (`:pooled_heap_buffer_allocator_model_test`).
+*   `shm_buffer_allocator.{h,cc}`: RAII, fail-fast shared-memory allocator
+    (`:shm_buffer_allocator`) backed by a dedicated session-scoped Zenoh POSIX
+    SHM provider (`imw_create_shm_provider` / `imw_allocate_shm_buffer` /
+    `imw_destroy_shm_provider`). Kept in its own Bazel target so non-SHM
+    allocator targets stay independent of `imw_zenoh`.
+*   `shm_buffer_allocator_test.cc`: Unit tests covering closed-base and
+    non-movable traits, session/option validation, factory helper integration,
+    alignment, pool exhaustion, thread-safe concurrent allocation, provider
+    reclamation on destruction, and buffers outliving allocator and session
+    teardown (`:shm_buffer_allocator_test`).
 
 ## Building and Testing
 

@@ -130,3 +130,42 @@ cc_test(
         "@com_google_googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "shm_buffer_allocator",
+    srcs = [
+        "shm_buffer_allocator.cc",
+    ],
+    hdrs = [
+        "shm_buffer_allocator.h",
+    ],
+    deps = [
+        ":buffer_allocator",
+        "//intrinsic/middleware:imw_interface",
+        "//intrinsic/middleware/buffers:mutable_buffer",
+        "//intrinsic/middleware/zenoh:imw_zenoh",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/memory",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+cc_test(
+    name = "shm_buffer_allocator_test",
+    size = "small",
+    srcs = ["shm_buffer_allocator_test.cc"],
+    deps = [
+        ":buffer_allocator",
+        ":shm_buffer_allocator",
+        "//intrinsic/middleware:imw_interface",
+        "//intrinsic/middleware/buffers:buffer_factory",
+        "//intrinsic/middleware/buffers:immutable_buffer",
+        "//intrinsic/middleware/buffers:mutable_buffer",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
+        "@abseil-cpp//absl/status:statusor",
+        "@com_google_cel_cpp//internal:testing_no_main",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
