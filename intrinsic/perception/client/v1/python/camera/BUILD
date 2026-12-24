@@ -29,7 +29,7 @@ py_library(
         "//intrinsic/skills/python:proto_utils",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         requirement("grpcio"),
-        "@com_google_absl_py//absl/logging",
+        "@com_google_protobuf//:protobuf_python",
     ],
 )
 

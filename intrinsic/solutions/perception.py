@@ -88,11 +88,6 @@ class Camera:
         resource handle.
     """
     camera_config = _camera_utils.unpack_camera_config(resource_handle)
-    if not camera_config:
-      raise RuntimeError(
-          'Could not parse camera config from resource handle: %s.'
-          % resource_handle.name
-      )
 
     self.config = data_classes.CameraConfig(camera_config)
     grpc_info = resource_handle.connection_info.grpc
@@ -277,10 +272,15 @@ def _create_cameras(
 
   Raises:
       status.StatusNotOk: If the grpc request failed (propagates grpc error).
+      RuntimeError: A camera's config could not be parsed from its resource
+        handle.
   """
   cameras = {}
   for resource_handle in resource_registry.list_all_resource_handles():
-    if _camera_utils.unpack_camera_config(resource_handle) is None:
+    if (
+        _camera_utils.CAMERA_RESOURCE_CAPABILITY
+        not in resource_handle.resource_data
+    ):
       continue
 
     cameras[resource_handle.name] = Camera(
@@ -316,6 +316,8 @@ class Cameras:
 
     Raises:
       status.StatusNotOk: If the grpc request failed (propagates grpc error).
+      RuntimeError: A camera's config could not be parsed from its resource
+        handle.
     """
     self._cameras = _create_cameras(
         resource_registry, grpc_channel, executive, is_simulated
