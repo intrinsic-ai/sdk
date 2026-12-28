@@ -358,6 +358,8 @@ export class ViewController {
   private readonly effects: EffectRef[] = [];
   private readonly resizeObserver: ResizeObserver;
   private disposed = false;
+  // The latest options passed to `setEnvironment`.
+  private environmentOptions?: EnvironmentOptions | null;
 
   readonly TEST_ONLY = {
     nodeClickedSubject: this.nodeClickedSubject,
@@ -524,6 +526,14 @@ export class ViewController {
     this.renderClient = this.worldRendererService.createClient(this.canvas);
     this.renderClient?.setClearColor(new three.Color(0, 0, 0), 0);
     this.setEnvironment(environment);
+    if (!this.worldRendererService.isReady()) {
+      // The default environment map is only available once the renderer is
+      // ready.
+      void this.worldRendererService.ready.then(() => {
+        if (this.disposed) return;
+        this.setEnvironment(this.environmentOptions);
+      });
+    }
     // The container may not be laid out yet. Its size is then set once it is.
     if (this.canvas.offsetHeight > 0) {
       this.updateAspectRatio(
@@ -651,6 +661,7 @@ export class ViewController {
    * reset all environment settings to their defaults.
    */
   setEnvironment(options?: EnvironmentOptions | null) {
+    this.environmentOptions = options;
     const customMap = options?.map ?? null;
     if (customMap && customMap.mapping === three.UVMapping) {
       console.warn(

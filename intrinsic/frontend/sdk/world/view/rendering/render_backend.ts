@@ -35,6 +35,12 @@ export interface RenderStats {
  */
 export interface RenderBackend {
   /**
+   * Initializes the renderer. The other methods may only be called once the
+   * returned promise resolves.
+   */
+  init(): Promise<void>;
+
+  /**
    * Resizes the drawing buffer to `width` x `height` CSS pixels at the given
    * device pixel ratio.
    */

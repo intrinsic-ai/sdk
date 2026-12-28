@@ -75,6 +75,12 @@ class RendererClientImpl implements RendererClient {
   context: ImageBitmapRenderingContext;
   private clearColor = colors.VIEWER_BACKGROUND_COLOR_LIGHT;
   private clearAlpha = 1;
+  // The latest frame requested before the renderer was ready.
+  private pendingFrame?: {
+    scene: three.Scene;
+    camera: three.Camera;
+    effects: RenderEffects;
+  };
 
   constructor(
     private readonly rendererService: WorldRendererService,
@@ -92,6 +98,20 @@ class RendererClientImpl implements RendererClient {
     camera: three.Camera,
     effects: RenderEffects = {},
   ) {
+    if (!this.rendererService.isReady()) {
+      // Render the latest frame once the renderer is ready, since the view
+      // may not request another one by itself.
+      const firstRequest = !this.pendingFrame;
+      this.pendingFrame = {scene, camera, effects};
+      if (firstRequest) {
+        void this.rendererService.ready.then(() => {
+          const frame = this.pendingFrame;
+          this.pendingFrame = undefined;
+          if (frame) this.render(frame.scene, frame.camera, frame.effects);
+        });
+      }
+      return;
+    }
     // We always have to set the properties before rendering as other clients
     // may have overwritten them.
     this.rendererService.setClearColor(this.clearColor, this.clearAlpha);
@@ -125,7 +145,7 @@ class RendererClientImpl implements RendererClient {
  */
 export class WorldRendererService {
   private readonly offscreenCanvas = new OffscreenCanvas(1, 1);
-  private readonly backend?: RenderBackend;
+  private backend?: RenderBackend;
   private clearColor = colors.VIEWER_BACKGROUND_COLOR_LIGHT;
   private clearAlpha = 1;
   // Size of the drawing buffer in CSS pixels.
@@ -133,20 +153,48 @@ export class WorldRendererService {
   // Device pixel ratio that the drawing buffer was allocated for.
   private capacityPixelRatio = 0;
   private defaultEnvMap?: three.Texture;
+  // Whether initialization finished (see `ready` and `isReady`). Also true if
+  // it failed or rendering is suppressed, in which case `backend` is
+  // undefined and nothing is rendered.
+  private backendReady = false;
+
+  /**
+   * Resolves once the renderer is initialized (or failed to initialize, or
+   * rendering is suppressed). Until then, clients don't render and
+   * `getDefaultEnvironmentMap` returns `null`. Initialization is always
+   * asynchronous; see `isReady` to check synchronously.
+   */
+  readonly ready: Promise<void>;
 
   constructor(private readonly options: WorldRendererOptions = {}) {
-    if (this.options.suppressRendering) {
-      return;
-    }
+    this.ready = this.initBackend();
+  }
 
-    try {
-      this.backend = new WebGLRenderBackend(this.offscreenCanvas, {
-        noSoftwareRendering: this.options.noSoftwareRendering,
-      });
-      this.setSize(this.offscreenCanvas.width, this.offscreenCanvas.height);
-    } catch (e) {
-      // Ignore
+  /** Whether the renderer is initialized (see `ready`). */
+  isReady(): boolean {
+    return this.backendReady;
+  }
+
+  private async initBackend(): Promise<void> {
+    let backend: RenderBackend | undefined;
+    if (!this.options.suppressRendering) {
+      try {
+        backend = this.createBackend();
+        await backend.init();
+      } catch (e) {
+        console.error('Failed to initialize the world renderer', e);
+        backend = undefined;
+      }
     }
+    this.backend = backend;
+    this.backendReady = true;
+    this.setSize(this.offscreenCanvas.width, this.offscreenCanvas.height);
+  }
+
+  private createBackend(): RenderBackend {
+    return new WebGLRenderBackend(this.offscreenCanvas, {
+      noSoftwareRendering: this.options.noSoftwareRendering,
+    });
   }
 
   createClient(canvas: HTMLCanvasElement): RendererClient {
@@ -161,7 +209,7 @@ export class WorldRendererService {
   ) {
     // Do not call transferFromImageBitmap if there is no renderer
     // or some frontend components crash and do not render correctly.
-    if (!this.backend) {
+    if (!this.backend || !this.backendReady) {
       return;
     }
     this.maybeResize(context);
@@ -184,7 +232,7 @@ export class WorldRendererService {
    * device pixel ratio.
    */
   private setSize(width: number, height: number) {
-    if (!this.backend) {
+    if (!this.backend || !this.backendReady) {
       return;
     }
     width = Math.max(1, width);
@@ -222,13 +270,14 @@ export class WorldRendererService {
   /**
    * Returns a prefiltered default room environment texture for scenes that
    * don't set their own environment map. Computed once lazily and shared across
-   * all clients, or `null` when rendering is suppressed.
+   * all clients, or `null` when rendering is suppressed or the renderer isn't
+   * ready yet (see `ready`).
    */
   getDefaultEnvironmentMap(): three.Texture | null {
     if (this.defaultEnvMap) {
       return this.defaultEnvMap;
     }
-    if (!this.backend) {
+    if (!this.backend || !this.backendReady) {
       return null;
     }
     const room = new RoomEnvironment();

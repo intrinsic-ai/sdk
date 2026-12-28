@@ -45,6 +45,11 @@ export class WebGLRenderBackend implements RenderBackend {
     this.outlineRenderer = new OutlineRenderer(this.renderer);
   }
 
+  init(): Promise<void> {
+    // The WebGL renderer is ready as soon as it is created.
+    return Promise.resolve();
+  }
+
   setSize(width: number, height: number, pixelRatio: number) {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
