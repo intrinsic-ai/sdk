@@ -16,13 +16,14 @@ import * as three from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import * as colors from '../colors';
-import {OutlineRenderer} from './outline_renderer';
+import type {RenderBackend} from './render_backend';
 import type {RenderEffects} from './render_effects';
+import {WebGLRenderBackend} from './webgl_render_backend';
 
 /** Options that configure a `WorldRendererService`. */
 export interface WorldRendererOptions {
   /**
-   * Disables WebGL rendering entirely, e.g. in environments without a GPU.
+   * Disables GPU rendering entirely, e.g. in environments without a GPU.
    * Defaults to `false`.
    */
   readonly suppressRendering?: boolean;
@@ -117,12 +118,14 @@ class RendererClientImpl implements RendererClient {
  * A renderer that renders threejs scenes to an offscreen canvas. The offscreen
  * canvas permits us to de-duplicate GPU resources as all vertex/texture data
  * will be instantiated once for a given three.js resource UUID as there's only
- * one actual webgl context being created.
+ * one actual GPU context being created.
+ *
+ * The rendering itself is done by a `RenderBackend`, currently always the
+ * WebGL backend.
  */
 export class WorldRendererService {
   private readonly offscreenCanvas = new OffscreenCanvas(1, 1);
-  private readonly renderer?: three.WebGLRenderer;
-  private readonly outlineRenderer?: OutlineRenderer;
+  private readonly backend?: RenderBackend;
   private clearColor = colors.VIEWER_BACKGROUND_COLOR_LIGHT;
   private clearAlpha = 1;
   // Size of the drawing buffer in CSS pixels.
@@ -133,18 +136,14 @@ export class WorldRendererService {
 
   constructor(private readonly options: WorldRendererOptions = {}) {
     if (this.options.suppressRendering) {
-      this.renderer = undefined;
       return;
     }
 
     try {
-      this.renderer = createWebGLRenderer(
-        this.offscreenCanvas,
-        this.options.noSoftwareRendering,
-      );
-      this.outlineRenderer = new OutlineRenderer(this.renderer);
-      const size = this.renderer.getSize(new three.Vector2());
-      this.setSize(size.x, size.y);
+      this.backend = new WebGLRenderBackend(this.offscreenCanvas, {
+        noSoftwareRendering: this.options.noSoftwareRendering,
+      });
+      this.setSize(this.offscreenCanvas.width, this.offscreenCanvas.height);
     } catch (e) {
       // Ignore
     }
@@ -160,17 +159,17 @@ export class WorldRendererService {
     camera: three.Camera,
     effects: RenderEffects = {},
   ) {
-    this.maybeResize(context);
-
-    this.renderer?.setClearColor(this.clearColor, this.clearAlpha);
-    this.outlineRenderer?.render(scene, camera, effects);
     // Do not call transferFromImageBitmap if there is no renderer
     // or some frontend components crash and do not render correctly.
-    if (this.renderer) {
-      context.transferFromImageBitmap(
-        this.offscreenCanvas.transferToImageBitmap(),
-      );
+    if (!this.backend) {
+      return;
     }
+    this.maybeResize(context);
+    this.backend.setClearColor(this.clearColor, this.clearAlpha);
+    this.backend.render(scene, camera, effects);
+    context.transferFromImageBitmap(
+      this.offscreenCanvas.transferToImageBitmap(),
+    );
   }
 
   private maybeResize(context: ImageBitmapRenderingContext) {
@@ -185,16 +184,13 @@ export class WorldRendererService {
    * device pixel ratio.
    */
   private setSize(width: number, height: number) {
-    if (!this.renderer) {
+    if (!this.backend) {
       return;
     }
     width = Math.max(1, width);
     height = Math.max(1, height);
     const ratio = window.devicePixelRatio;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, false);
-    const buffer = this.renderer.getDrawingBufferSize(new three.Vector2());
-    this.outlineRenderer?.setSize(buffer.x, buffer.y);
+    this.backend.setSize(width, height, ratio);
     this.capacity.set(width, height);
     this.capacityPixelRatio = ratio;
   }
@@ -232,24 +228,23 @@ export class WorldRendererService {
     if (this.defaultEnvMap) {
       return this.defaultEnvMap;
     }
-    if (!this.renderer) {
+    if (!this.backend) {
       return null;
     }
-    const gen = new three.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
-    this.defaultEnvMap = gen.fromScene(room, ROOM_ENVIRONMENT_BLUR, 0.1, 100, {
-      size: ROOM_ENVIRONMENT_SIZE,
-    }).texture;
-    // The room's geometries/materials and the generator's shaders/intermediate
-    // targets are no longer needed once prefiltered.
+    this.defaultEnvMap = this.backend.createEnvironmentMap(
+      room,
+      ROOM_ENVIRONMENT_BLUR,
+      ROOM_ENVIRONMENT_SIZE,
+    );
+    // The room's geometries/materials are no longer needed once prefiltered.
     room.dispose();
-    gen.dispose();
     return this.defaultEnvMap;
   }
 
   logRenderingStatsPeriodically() {
-    const renderer = this.renderer;
-    if (!renderer) {
+    const backend = this.backend;
+    if (!backend) {
       return;
     }
     // Logs stats on overall memory use and renderer-specific stats every couple seconds, for debugging
@@ -267,34 +262,9 @@ export class WorldRendererService {
       }
 
       // Renderer stats
-      const {memory, programs} = renderer.info;
-      stats_msg += `Render Stats: geos=${memory.geometries}, textures=${memory.textures}, programs=${programs ? programs.length : 'NA'}`;
+      const {geometries, textures, programs} = backend.getStats();
+      stats_msg += `Render Stats: geos=${geometries}, textures=${textures}, programs=${programs ?? 'NA'}`;
       console.log(stats_msg);
     }, 3000);
   }
-}
-
-/** Creates the WebGL renderer that renders all world viewers. */
-function createWebGLRenderer(
-  canvas: OffscreenCanvas,
-  failIfMajorPerformanceCaveat = false,
-): three.WebGLRenderer {
-  const renderer = new three.WebGLRenderer({
-    alpha: true,
-    antialias: true,
-    canvas,
-    failIfMajorPerformanceCaveat,
-  });
-  renderer.localClippingEnabled = true;
-  renderer.outputColorSpace = three.SRGBColorSpace;
-  renderer.setClearColor(colors.VIEWER_BACKGROUND_COLOR_LIGHT);
-  // Use Khronos PBR Neutral tone mapping at the default exposure (1.0). It is
-  // the modern glTF/CAD viewer standard: it preserves authored asset colors
-  // without filmic hue shifts and works predictably with user-supplied HDR
-  // environment maps and assets.
-  renderer.toneMapping = three.NeutralToneMapping;
-  // We have to manage our own clears.
-  renderer.autoClear = false;
-  renderer.setPixelRatio(window.devicePixelRatio);
-  return renderer;
 }
