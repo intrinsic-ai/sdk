@@ -36,6 +36,7 @@ ts_project(
         "rendering/render_effects.ts",
         "rendering/renderer.ts",
         "rendering/webgl_render_backend.ts",
+        "rendering/webgpu_render_backend.ts",
         "rendering/world_renderer_service.ts",
         "run_outside_change_detection.ts",
         "scene/phantom.ts",

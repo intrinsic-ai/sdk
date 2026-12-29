@@ -20,8 +20,21 @@ import type {RenderBackend} from './render_backend';
 import type {RenderEffects} from './render_effects';
 import {WebGLRenderBackend} from './webgl_render_backend';
 
+/**
+ * The three.js renderer that renders the world viewers:
+ *
+ * - `'webgl'`: three.js's `WebGLRenderer`.
+ * - `'webgpu'` (experimental): three.js's `WebGPURenderer`, which uses WebGPU
+ *   where available and otherwise falls back to WebGL 2.
+ *   TODO(b/601252765): It doesn't render outlines, highlights and dimming
+ *   yet.
+ */
+export type WorldRendererBackend = 'webgl' | 'webgpu';
+
 /** Options that configure a `WorldRendererService`. */
 export interface WorldRendererOptions {
+  /** The renderer to render with. Defaults to `'webgl'`. */
+  readonly backend?: WorldRendererBackend;
   /**
    * Disables GPU rendering entirely, e.g. in environments without a GPU.
    * Defaults to `false`.
@@ -29,7 +42,8 @@ export interface WorldRendererOptions {
   readonly suppressRendering?: boolean;
   /**
    * Fails instead of falling back to software (CPU) rendering.
-   * Defaults to `false`.
+   * Defaults to `false`. Only applies to the WebGL renderer
+   * (`backend: 'webgl'`) for now.
    */
   readonly noSoftwareRendering?: boolean;
 }
@@ -140,8 +154,8 @@ class RendererClientImpl implements RendererClient {
  * will be instantiated once for a given three.js resource UUID as there's only
  * one actual GPU context being created.
  *
- * The rendering itself is done by a `RenderBackend`, currently always the
- * WebGL backend.
+ * The rendering itself is done by a `RenderBackend`, chosen with the
+ * `backend` option.
  */
 export class WorldRendererService {
   private readonly offscreenCanvas = new OffscreenCanvas(1, 1);
@@ -179,8 +193,9 @@ export class WorldRendererService {
     let backend: RenderBackend | undefined;
     if (!this.options.suppressRendering) {
       try {
-        backend = this.createBackend();
+        backend = await this.createBackend();
         await backend.init();
+        console.info(`World viewer renderer: ${backend.getName()}`);
       } catch (e) {
         console.error('Failed to initialize the world renderer', e);
         backend = undefined;
@@ -191,7 +206,13 @@ export class WorldRendererService {
     this.setSize(this.offscreenCanvas.width, this.offscreenCanvas.height);
   }
 
-  private createBackend(): RenderBackend {
+  private async createBackend(): Promise<RenderBackend> {
+    if (this.options.backend === 'webgpu') {
+      // Loaded on demand, so that apps that render with WebGL don't load
+      // three.js's WebGPU renderer.
+      const {WebGPURenderBackend} = await import('./webgpu_render_backend');
+      return new WebGPURenderBackend(this.offscreenCanvas);
+    }
     return new WebGLRenderBackend(this.offscreenCanvas, {
       noSoftwareRendering: this.options.noSoftwareRendering,
     });

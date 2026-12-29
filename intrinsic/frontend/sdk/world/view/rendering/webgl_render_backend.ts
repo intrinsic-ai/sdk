@@ -50,6 +50,10 @@ export class WebGLRenderBackend implements RenderBackend {
     return Promise.resolve();
   }
 
+  getName(): string {
+    return 'WebGL';
+  }
+
   setSize(width: number, height: number, pixelRatio: number) {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);

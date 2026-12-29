@@ -41,6 +41,12 @@ export interface RenderBackend {
   init(): Promise<void>;
 
   /**
+   * Returns a human-readable name of the renderer, e.g. `'WebGL'`, for
+   * logging. Only valid once the backend is initialized.
+   */
+  getName(): string;
+
+  /**
    * Resizes the drawing buffer to `width` x `height` CSS pixels at the given
    * device pixel ratio.
    */
