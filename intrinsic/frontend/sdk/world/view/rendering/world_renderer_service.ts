@@ -27,8 +27,6 @@ import {WebGPURenderBackend} from './webgpu_render_backend';
  * - `'webgl'`: three.js's `WebGLRenderer`.
  * - `'webgpu'` (experimental): three.js's `WebGPURenderer`, which uses WebGPU
  *   where available and otherwise falls back to WebGL 2.
- *   TODO(b/601252765): It doesn't render outlines, highlights and dimming
- *   yet.
  */
 export type WorldRendererBackend = 'webgl' | 'webgpu';
 

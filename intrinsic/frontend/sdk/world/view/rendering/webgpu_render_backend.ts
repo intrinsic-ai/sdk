@@ -18,6 +18,7 @@ import * as threeWebGPU from 'three/webgpu';
 import * as colors from '../colors';
 import type {RenderBackend, RenderStats} from './render_backend';
 import type {RenderEffects} from './render_effects';
+import {WebGPUEffectsRenderer} from './webgpu_effects_renderer';
 
 /** Options of a `WebGPURenderBackend`. */
 export interface WebGPURenderBackendOptions {
@@ -32,12 +33,16 @@ export interface WebGPURenderBackendOptions {
  * Renders with three.js's `WebGPURenderer`. It uses WebGPU where available, and
  * otherwise falls back to its WebGL 2 backend.
  *
- * TODO(b/601252765): Experimental: this backend doesn't render `RenderEffects`
- * (outlines, highlights, dimming) yet, nor shapes with custom WebGL shaders
- * (`ShaderMaterial` or `onBeforeCompile`).
+ * It draws the `RenderEffects` (outlines, highlights, dimming) with a
+ * `WebGPUEffectsRenderer`.
+ *
+ * TODO(b/601252765): Experimental: this backend doesn't render shapes with
+ * custom WebGL shaders (`ShaderMaterial` or `onBeforeCompile`) yet, except for
+ * the ground grid.
  */
 export class WebGPURenderBackend implements RenderBackend {
   private readonly renderer: threeWebGPU.WebGPURenderer;
+  private readonly effectsRenderer: WebGPUEffectsRenderer;
 
   constructor(
     canvas: OffscreenCanvas,
@@ -57,6 +62,7 @@ export class WebGPURenderBackend implements RenderBackend {
     this.renderer.toneMapping = three.NeutralToneMapping;
     // We have to manage our own clears.
     this.renderer.autoClear = false;
+    this.effectsRenderer = new WebGPUEffectsRenderer(this.renderer);
   }
 
   async init(): Promise<void> {
@@ -70,6 +76,8 @@ export class WebGPURenderBackend implements RenderBackend {
   setSize(width: number, height: number, pixelRatio: number) {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
+    const buffer = this.renderer.getDrawingBufferSize(new three.Vector2());
+    this.effectsRenderer.setSize(buffer.x, buffer.y);
   }
 
   setClearColor(color: three.Color, alpha: number) {
@@ -77,8 +85,7 @@ export class WebGPURenderBackend implements RenderBackend {
   }
 
   render(scene: three.Scene, camera: three.Camera, effects: RenderEffects) {
-    this.renderer.clear();
-    this.renderer.render(scene, camera);
+    this.effectsRenderer.render(scene, camera, effects);
   }
 
   createEnvironmentMap(

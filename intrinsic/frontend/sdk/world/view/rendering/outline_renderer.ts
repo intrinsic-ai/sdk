@@ -14,8 +14,16 @@
 
 import * as three from 'three';
 
-import {isMesh, isPoints} from '../../utils/three_typechecks';
 import * as colors from '../colors';
+import {
+  DIM_COLOR,
+  DIM_STRENGTH,
+  HIGHLIGHT_STRENGTH,
+  collectShapes,
+  hideNonOccluders,
+  renderShapes,
+  resolveHighlights,
+} from './render_effect_utils';
 import type {RenderEffects} from './render_effects';
 
 const QUAD_VERTEX_SHADER = `
@@ -67,12 +75,6 @@ void main() {
   vec3 color = linearToOutputTexel(vec4(uColor, 1.0)).rgb;
   pc_FragColor = vec4(color, coverage * uStrength);
 }`;
-
-/** How strongly a highlight brightens its objects. */
-const HIGHLIGHT_STRENGTH = 0.15;
-/** How strongly dimming fades inactive objects toward a soft neutral grey. */
-const DIM_STRENGTH = 0.55;
-const DIM_COLOR = new three.Color(0xdcdcdc);
 
 /**
  * Renders a scene, and effects for sets of its objects (see `RenderEffects`).
@@ -199,7 +201,7 @@ export class OutlineRenderer {
   ) {
     this.renderer.setRenderTarget(this.outlineMask);
     this.renderer.clear(true, true, false);
-    renderOnly(this.renderer, scene, camera, outlined);
+    renderShapes(this.renderer, scene, camera, outlined);
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.outlineQuad, this.quadCamera);
   }
@@ -252,7 +254,7 @@ export class OutlineRenderer {
     // the depth test. The visible parts have the same depth, and pass.
     this.renderer.setRenderTarget(this.highlightMask);
     this.renderer.clear(true, false, false);
-    renderOnly(this.renderer, scene, camera, shapes);
+    renderShapes(this.renderer, scene, camera, shapes);
     this.tintQuad.material.uniforms['uColor'].value.copy(color);
     this.tintQuad.material.uniforms['uStrength'].value = strength;
     this.tintQuad.material.blending = blending;
@@ -262,46 +264,15 @@ export class OutlineRenderer {
 
   /** Renders the depth of the scene's opaque shapes into the current target. */
   private renderSceneDepth(scene: three.Scene, camera: three.Camera) {
-    // Shapes that don't write depth (e.g. helpers drawn on top of everything)
-    // or that are transparent don't hide the highlights behind them.
-    const hidden: three.Object3D[] = [];
-    scene.traverseVisible((object) => {
-      if (isShape(object) && !occludes(object)) {
-        hidden.push(object);
-      }
-    });
-    for (const object of hidden) {
-      object.visible = false;
-    }
+    const restoreNonOccluders = hideNonOccluders(scene);
     const overrideMaterial = scene.overrideMaterial;
     scene.overrideMaterial = this.depthOnlyMaterial;
-    this.renderer.render(scene, camera);
-    scene.overrideMaterial = overrideMaterial;
-    for (const object of hidden) {
-      object.visible = true;
+    try {
+      this.renderer.render(scene, camera);
+    } finally {
+      scene.overrideMaterial = overrideMaterial;
+      restoreNonOccluders();
     }
-  }
-}
-
-/** Renders only `shapes` of `scene`, hiding its other shapes. */
-function renderOnly(
-  renderer: three.WebGLRenderer,
-  scene: three.Scene,
-  camera: three.Camera,
-  shapes: ReadonlySet<three.Object3D>,
-) {
-  const hidden: three.Object3D[] = [];
-  scene.traverseVisible((object) => {
-    if (isShape(object) && !shapes.has(object)) {
-      hidden.push(object);
-    }
-  });
-  for (const object of hidden) {
-    object.visible = false;
-  }
-  renderer.render(scene, camera);
-  for (const object of hidden) {
-    object.visible = true;
   }
 }
 
@@ -325,79 +296,4 @@ function createQuad(
       depthTest: false,
     }),
   );
-}
-
-/** Whether `shape` hides the shapes behind it. */
-function occludes(shape: three.Object3D): boolean {
-  if (!isMesh(shape)) {
-    return false;
-  }
-  const materials: three.Material[] = Array.isArray(shape.material)
-    ? shape.material
-    : [shape.material];
-  return materials.some(
-    (material) =>
-      material.visible &&
-      material.depthWrite &&
-      material.depthTest &&
-      !material.transparent,
-  );
-}
-
-/** Whether `object` is drawn: a mesh, points, a line or a sprite. */
-function isShape(object: three.Object3D): boolean {
-  return (
-    isMesh(object) ||
-    isPoints(object) ||
-    object instanceof three.Line ||
-    object instanceof three.Sprite
-  );
-}
-
-/**
- * Collects the shapes for each highlight. When a shape appears in multiple
- * highlights, later highlights take precedence over earlier ones. Highlights
- * with the same color are merged into a single pass.
- */
-function resolveHighlights(
-  highlights: Iterable<{
-    readonly objects: Iterable<three.Object3D>;
-    readonly color: three.Color;
-  }>,
-): Array<{shapes: Set<three.Object3D>; color: three.Color}> {
-  const list = [...highlights];
-  const claimed = new Set<three.Object3D>();
-  const byColor = new Map<
-    string,
-    {shapes: Set<three.Object3D>; color: three.Color}
-  >();
-  for (let i = list.length - 1; i >= 0; i--) {
-    const {objects, color} = list[i];
-    const colorKey = `${color.r},${color.g},${color.b}`;
-    for (const shape of collectShapes(objects)) {
-      if (!claimed.has(shape)) {
-        claimed.add(shape);
-        let entry = byColor.get(colorKey);
-        if (!entry) {
-          entry = {shapes: new Set(), color};
-          byColor.set(colorKey, entry);
-        }
-        entry.shapes.add(shape);
-      }
-    }
-  }
-  return [...byColor.values()].reverse();
-}
-
-/** Returns the meshes and points in `objects` and their descendants. */
-function collectShapes(objects: Iterable<three.Object3D>): Set<three.Object3D> {
-  const shapes = new Set<three.Object3D>();
-  for (const object of objects) {
-    object.traverse((child) => {
-      if (isMesh(child) || isPoints(child)) {
-        shapes.add(child);
-      }
-    });
-  }
-  return shapes;
 }
