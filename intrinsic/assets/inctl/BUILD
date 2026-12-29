@@ -64,6 +64,22 @@ go_test(
 )
 
 go_library(
+    name = "bazeltarget",
+    srcs = ["bazeltarget.go"],
+    importpath = "intrinsic/assets/inctl/bazeltarget",
+    visibility = ["//visibility:private"],
+    deps = ["@com_github_bazelbuild_buildtools//labels:go_default_library"],
+)
+
+go_test(
+    name = "bazeltarget_test",
+    size = "small",
+    srcs = ["bazeltarget_test.go"],
+    embed = [":bazeltarget"],
+    importpath = "intrinsic/assets/inctl/bazeltarget_test",
+)
+
+go_library(
     name = "catalogfds",
     srcs = ["catalogfds.go"],
     importpath = "intrinsic/assets/inctl/catalogfds",
