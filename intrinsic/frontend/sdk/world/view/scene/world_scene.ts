@@ -50,6 +50,11 @@ export interface WorldSceneDeps {
   objectStateManager: ObjectStateManager;
   // Injector used to create effects.
   injector: Injector;
+  // Whether shapes with custom shaders (e.g. the ground grid) use node
+  // materials, for renderers that only render those (see
+  // `WorldRendererService.usesNodeMaterials`). Defaults to false (WebGL shader
+  // materials).
+  useNodeMaterials?: boolean;
 }
 
 /**
@@ -91,6 +96,9 @@ export class WorldScene extends three.Scene {
 
   // The ground grid, or undefined if there's none (see `setGrid`).
   private grid?: three.Object3D;
+  // Whether shapes with custom shaders use node materials (see
+  // `WorldSceneDeps.useNodeMaterials`).
+  private readonly useNodeMaterials: boolean;
 
   // Create an invisible ground plane to be used for object placement
   private static readonly groundPlane = new three.Mesh(
@@ -106,6 +114,7 @@ export class WorldScene extends three.Scene {
 
   constructor(deps: WorldSceneDeps) {
     super();
+    this.useNodeMaterials = deps.useNodeMaterials ?? false;
     this.rootNode = new WorldRootNode(deps);
     // Set up scene.
     this.setGrid(new GroundGridOptions());
@@ -204,7 +213,7 @@ export class WorldScene extends three.Scene {
       this.grid = undefined;
     }
     if (options) {
-      this.grid = createGrid(options);
+      this.grid = createGrid(options, this.useNodeMaterials);
       this.add(this.grid);
     }
     this.updatedSubject.next();

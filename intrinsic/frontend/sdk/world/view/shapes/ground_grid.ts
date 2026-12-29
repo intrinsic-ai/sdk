@@ -16,6 +16,19 @@
  * @file The ground grid of a world viewer.
  */
 import * as three from 'three';
+import {
+  abs,
+  color,
+  float,
+  fract,
+  fwidth,
+  max,
+  min,
+  positionWorld,
+  smoothstep,
+  uniform,
+} from 'three/tsl';
+import {MeshBasicNodeMaterial} from 'three/webgpu';
 
 import * as colors from '../colors';
 
@@ -116,6 +129,11 @@ void main() {
  * Creates the ground grid (see `GroundGridOptions`), with an axes helper
  * marking its origin.
  *
+ * Pass `useNodeMaterial` when rendering with `WebGPURenderer`, which only
+ * renders node materials: the grid is then drawn by a node material with the
+ * same shading, written in TSL. Otherwise it's drawn by a WebGL
+ * `ShaderMaterial`.
+ *
  * The grid is a single transparent quad whose fragment shader draws the lines
  * procedurally: for each pixel, it computes the distance to the nearest line,
  * converts it to screen pixels with screen-space derivatives (`fwidth`), and
@@ -134,7 +152,10 @@ void main() {
  * - a fade-out where the lines get too dense, instead of moire patterns;
  * - a cheap, fixed cost (one quad), regardless of the number of lines.
  */
-export function createGrid(options = new GroundGridOptions()): three.Object3D {
+export function createGrid(
+  options: GroundGridOptions,
+  useNodeMaterial: boolean,
+): three.Object3D {
   const grid = new three.Mesh(
     // Extends the plane by a fraction of the spacing, so that the lines at the
     // grid's edges are drawn in full.
@@ -142,17 +163,9 @@ export function createGrid(options = new GroundGridOptions()): three.Object3D {
       options.size + options.spacing * 0.02,
       options.size + options.spacing * 0.02,
     ),
-    new three.ShaderMaterial({
-      vertexShader: GRID_VERTEX_SHADER,
-      fragmentShader: GRID_FRAGMENT_SHADER,
-      uniforms: {
-        'uColor': {value: GRID_LINE_COLOR},
-        'uSpacing': {value: options.spacing},
-      },
-      transparent: true,
-      depthWrite: false,
-      side: three.DoubleSide,
-    }),
+    useNodeMaterial
+      ? createGridNodeMaterial(options.spacing)
+      : createGridShaderMaterial(options.spacing),
   );
   grid.name = 'grid';
   // Moves the grid up to avoid z-fighting with ground surfaces at z = 0.
@@ -168,6 +181,56 @@ export function createGrid(options = new GroundGridOptions()): three.Object3D {
   grid.add(axesHelper);
   grid.updateMatrixWorld(true);
   return grid;
+}
+
+/**
+ * Creates the WebGL material of the grid (see `GRID_FRAGMENT_SHADER`).
+ *
+ * TODO(b/601252765): Remove once the transition to `WebGPURenderer` is done.
+ */
+function createGridShaderMaterial(spacing: number): three.ShaderMaterial {
+  return new three.ShaderMaterial({
+    vertexShader: GRID_VERTEX_SHADER,
+    fragmentShader: GRID_FRAGMENT_SHADER,
+    uniforms: {
+      'uColor': {value: GRID_LINE_COLOR},
+      'uSpacing': {value: spacing},
+    },
+    transparent: true,
+    depthWrite: false,
+    side: three.DoubleSide,
+  });
+}
+
+/**
+ * Creates the node material of the grid, for `WebGPURenderer`. Draws the same
+ * lines as `GRID_FRAGMENT_SHADER` (see there for the details), written in TSL.
+ * Unlike the shader material, node materials apply the renderer's tone mapping
+ * and output color space by themselves.
+ */
+function createGridNodeMaterial(spacing: number): three.Material {
+  const material = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: three.DoubleSide,
+  });
+  material.colorNode = color(GRID_LINE_COLOR);
+  // Position in grid units: the lines are at the integer coordinates.
+  const coord = positionWorld.xy.div(uniform(spacing));
+  // How many grid units this pixel spans along each axis.
+  const derivative = fwidth(coord);
+  // Distance to the nearest line along each axis, in pixels.
+  const grid = abs(fract(coord.sub(0.5)).sub(0.5)).div(derivative);
+  // Fraction of the pixel covered by a 1px-wide line.
+  const coverage = float(1).sub(min(min(grid.x, grid.y), 1));
+  // Fades out the lines where they are too close together on screen.
+  const densityFade = float(1).sub(
+    smoothstep(0.1, 0.35, max(derivative.x, derivative.y)),
+  );
+  material.opacityNode = coverage.mul(0.45).mul(densityFade);
+  // Skips the pixels with no visible line, like the shader's `discard`.
+  material.alphaTest = 0.001;
+  return material;
 }
 
 /** Releases the GPU resources of a grid created with `createGrid`. */

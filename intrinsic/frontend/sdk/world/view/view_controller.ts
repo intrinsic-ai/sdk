@@ -389,6 +389,7 @@ export class ViewController {
       pickerManager: deps.pickerManager,
       objectStateManager: deps.objectStateManager,
       injector: deps.injector,
+      useNodeMaterials: deps.worldRendererService.usesNodeMaterials(),
     });
 
     this.pointerRouter = new PointerRouter(this.canvas);

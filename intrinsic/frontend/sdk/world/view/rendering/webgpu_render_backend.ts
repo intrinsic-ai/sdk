@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import * as three from 'three';
-import {PMREMGenerator, WebGPURenderer} from 'three/webgpu';
+import * as threeWebGPU from 'three/webgpu';
 
 import * as colors from '../colors';
 import type {RenderBackend, RenderStats} from './render_backend';
@@ -37,13 +37,13 @@ export interface WebGPURenderBackendOptions {
  * (`ShaderMaterial` or `onBeforeCompile`).
  */
 export class WebGPURenderBackend implements RenderBackend {
-  private readonly renderer: WebGPURenderer;
+  private readonly renderer: threeWebGPU.WebGPURenderer;
 
   constructor(
     canvas: OffscreenCanvas,
     options: WebGPURenderBackendOptions = {},
   ) {
-    this.renderer = new WebGPURenderer({
+    this.renderer = new threeWebGPU.WebGPURenderer({
       canvas,
       alpha: true,
       antialias: true,
@@ -86,7 +86,7 @@ export class WebGPURenderBackend implements RenderBackend {
     sigma: number,
     size: number,
   ): three.Texture {
-    const generator = new PMREMGenerator(this.renderer);
+    const generator = new threeWebGPU.PMREMGenerator(this.renderer);
     const texture = generator.fromScene(scene, sigma, 0.1, 100, {size}).texture;
     generator.dispose();
     return texture;

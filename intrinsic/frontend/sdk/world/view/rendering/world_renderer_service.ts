@@ -19,6 +19,7 @@ import * as colors from '../colors';
 import type {RenderBackend} from './render_backend';
 import type {RenderEffects} from './render_effects';
 import {WebGLRenderBackend} from './webgl_render_backend';
+import {WebGPURenderBackend} from './webgpu_render_backend';
 
 /**
  * The three.js renderer that renders the world viewers:
@@ -193,7 +194,7 @@ export class WorldRendererService {
     let backend: RenderBackend | undefined;
     if (!this.options.suppressRendering) {
       try {
-        backend = await this.createBackend();
+        backend = this.createBackend();
         await backend.init();
         console.info(`World viewer renderer: ${backend.getName()}`);
       } catch (e) {
@@ -206,11 +207,8 @@ export class WorldRendererService {
     this.setSize(this.offscreenCanvas.width, this.offscreenCanvas.height);
   }
 
-  private async createBackend(): Promise<RenderBackend> {
+  private createBackend(): RenderBackend {
     if (this.options.backend === 'webgpu') {
-      // Loaded on demand, so that apps that render with WebGL don't load
-      // three.js's WebGPU renderer.
-      const {WebGPURenderBackend} = await import('./webgpu_render_backend');
       return new WebGPURenderBackend(this.offscreenCanvas);
     }
     return new WebGLRenderBackend(this.offscreenCanvas, {
@@ -310,6 +308,16 @@ export class WorldRendererService {
     // The room's geometries/materials are no longer needed once prefiltered.
     room.dispose();
     return this.defaultEnvMap;
+  }
+
+  /**
+   * Whether the renderer renders node materials (TSL) rather than WebGL shader
+   * materials. Shapes with custom shaders (e.g. the ground grid) use the
+   * matching kind of material. Known right away, from the `backend` option:
+   * `WebGPURenderer` renders node materials even on its WebGL 2 fallback.
+   */
+  usesNodeMaterials(): boolean {
+    return this.options.backend === 'webgpu';
   }
 
   logRenderingStatsPeriodically() {
