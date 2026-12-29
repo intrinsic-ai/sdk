@@ -80,6 +80,26 @@ go_test(
 )
 
 go_library(
+    name = "buildutil",
+    srcs = ["buildutil.go"],
+    importpath = "intrinsic/assets/inctl/buildutil",
+    visibility = ["//visibility:private"],
+    deps = ["@com_github_bazelbuild_buildtools//build:go_default_library"],
+)
+
+go_test(
+    name = "buildutil_test",
+    size = "small",
+    srcs = ["buildutil_test.go"],
+    embed = [":buildutil"],
+    importpath = "intrinsic/assets/inctl/buildutil_test",
+    deps = [
+        "@com_github_bazelbuild_buildtools//build:go_default_library",
+        "@com_github_google_go_cmp//cmp:go_default_library",
+    ],
+)
+
+go_library(
     name = "catalogfds",
     srcs = ["catalogfds.go"],
     importpath = "intrinsic/assets/inctl/catalogfds",
