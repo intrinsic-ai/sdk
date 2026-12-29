@@ -96,6 +96,37 @@ go_test(
 )
 
 go_library(
+    name = "sceneobjectexport",
+    srcs = ["sceneobjectexport.go"],
+    importpath = "intrinsic/assets/inctl/sceneobjectexport",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//intrinsic/scene/proto/v1:export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_go_proto",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/descriptorpb:go_default_library",
+    ],
+)
+
+go_test(
+    name = "sceneobjectexport_test",
+    size = "small",
+    srcs = ["sceneobjectexport_test.go"],
+    embed = [":sceneobjectexport"],
+    importpath = "intrinsic/assets/inctl/sceneobjectexport_test",
+    deps = [
+        "//intrinsic/scene/proto/v1:export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_export_go_proto",
+        "//intrinsic/scene/proto/v1:scene_object_go_proto",
+        "@com_github_google_go_cmp//cmp:go_default_library",
+        "@org_golang_google_grpc//:go_default_library",
+        "@org_golang_google_protobuf//testing/protocmp:go_default_library",
+        "@org_golang_google_protobuf//types/descriptorpb:go_default_library",
+    ],
+)
+
+go_library(
     name = "getreleased",
     srcs = ["getreleased.go"],
     importpath = "intrinsic/assets/inctl/getreleased",
