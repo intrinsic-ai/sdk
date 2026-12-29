@@ -1490,6 +1490,44 @@ INSTANTIATE_TEST_SUITE_P(
       return info.param.name;
     });
 
+TEST(SceneObjectViewTest, FilterEntitiesReturnsMatchingEntitiesInTreeOrder) {
+  ASSERT_OK_AND_ASSIGN(const SceneObjectView view,
+                       SceneObjectView::Create(MakeTreeSceneObject()));
+
+  EXPECT_THAT(view.FilterEntities(
+                  [](const Entity& entity) { return entity.has_link(); }),
+              ElementsAre(EntityNamed("base"), EntityNamed("link_a"),
+                          EntityNamed("link_b")));
+  EXPECT_THAT(view.FilterEntities(
+                  [](const Entity& entity) { return entity.has_joint(); }),
+              ElementsAre(EntityNamed("joint_a"), EntityNamed("joint_b")));
+  EXPECT_THAT(
+      view.FilterEntities(
+          [](const Entity& entity) { return entity.has_frame(); }),
+      ElementsAre(EntityNamed("base_frame"), EntityNamed("tool_frame")));
+  EXPECT_THAT(view.FilterEntities(
+                  [](const Entity& entity) { return entity.has_sensor(); }),
+              ElementsAre(EntityNamed("sensor")));
+}
+
+TEST(SceneObjectViewTest, FilterEntitiesSupportsAllNoneAndStatefulPredicates) {
+  ASSERT_OK_AND_ASSIGN(const SceneObjectView view,
+                       SceneObjectView::Create(MakeTreeSceneObject()));
+
+  EXPECT_THAT(view.FilterEntities([](const Entity&) { return true; }),
+              ElementsAreArray(view.GetEntitiesInTreeOrder()));
+  EXPECT_THAT(view.FilterEntities([](const Entity&) { return false; }),
+              IsEmpty());
+  EXPECT_THAT(view.FilterEntities([&view](const Entity& entity) {
+    return view.IsLeaf(entity.name());
+  }),
+              ElementsAre(EntityNamed("base_frame"), EntityNamed("sensor"),
+                          EntityNamed("tool_frame")));
+  EXPECT_THAT(view.FilterEntities(&Entity::has_link),
+              ElementsAre(EntityNamed("base"), EntityNamed("link_a"),
+                          EntityNamed("link_b")));
+}
+
 static_assert(!std::is_copy_constructible_v<SceneObjectView>);
 static_assert(!std::is_copy_assignable_v<SceneObjectView>);
 static_assert(std::is_nothrow_move_constructible_v<SceneObjectView>);

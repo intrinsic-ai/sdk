@@ -33,6 +33,7 @@ cc_library(
         "//intrinsic/util/status:status_macros",
         "//intrinsic/world/proto:kinematics_component_cc_proto",
         "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/functional:function_ref",
         "@abseil-cpp//absl/log:absl_check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",

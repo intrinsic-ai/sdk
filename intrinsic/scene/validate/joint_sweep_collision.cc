@@ -163,12 +163,12 @@ absl::StatusOr<JointSweepCollisionReport> CheckJointSweepCollisions(
                         evaluator.FindCollisions());
   std::vector<JointSweepResult> joint_results;
   std::vector<std::string> warnings;
-  for (const Entity* joint : evaluator.view().GetEntitiesInTreeOrder()) {
-    if (!joint->has_joint() ||
-        joint->joint().kinematics_component().motion_type() ==
-            KinematicsComponent::MOTION_TYPE_FIXED) {
-      continue;
-    }
+  for (const Entity* joint :
+       evaluator.view().FilterEntities([](const Entity& entity) {
+         return entity.has_joint() &&
+                entity.joint().kinematics_component().motion_type() !=
+                    KinematicsComponent::MOTION_TYPE_FIXED;
+       })) {
     const SweepRange range = GetSweepRange(*joint);
     if (!range.warning.empty()) {
       warnings.push_back(range.warning);
