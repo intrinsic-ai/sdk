@@ -28,6 +28,7 @@ cc_library(
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/strings:string_view",
     ],
+    tags = ["clang-tidy"],
     visibility = ["//visibility:private"],
     deps = [
         ":scene_object_collision_evaluator",

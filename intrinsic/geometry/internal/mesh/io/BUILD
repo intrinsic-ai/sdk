@@ -179,6 +179,7 @@ cc_library(
     name = "save_mesh_to_obj_file",
     srcs = ["save_mesh_to_obj_file.cc"],
     hdrs = ["save_mesh_to_obj_file.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/geometry/mesh",
         "//intrinsic/util:full_precision",

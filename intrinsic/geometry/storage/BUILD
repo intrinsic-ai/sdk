@@ -67,6 +67,7 @@ cc_library(
         "@platforms//cpu:x86_64": ["-frounding-math"],
         "//conditions:default": [],
     }),
+    tags = ["clang-tidy"],
     deps = [
         ":geometry_deserializer",
         ":geometry_library",
@@ -235,6 +236,7 @@ cc_library(
         "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/strings",
     ],
+    tags = ["clang-tidy"],
     deps = [
         ":geometry_library",
         "//intrinsic/geometry/api:geometry",
