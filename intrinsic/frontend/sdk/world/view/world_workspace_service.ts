@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {EnvironmentInjector} from '@angular/core';
-
 import {NoopWorldEditor} from '../editor/noop_world_editor';
 import {WorldEditor} from '../editor/world_editor';
 import {waitForWorldModelToLoad} from '../model/wait_for_world_model';
@@ -21,11 +19,9 @@ import {WorldModel} from '../model/world_model';
 import {
   type Signal,
   type WritableSignal,
-  effect,
   signal,
   untracked,
 } from '../utils/reactivity';
-import {ViewController} from './view_controller';
 
 /**
  * Represents an active editing session for a specific world.
@@ -56,9 +52,6 @@ export class WorldWorkspace {
  * Code that runs before a workspace exists (e.g. root services) can use the
  * reactive `workspace` lookup instead, which returns a signal of the workspace
  * that's undefined until the workspace is created.
- *
- * This service also tracks the ViewControllers of the app, keyed by view
- * namespace.
  */
 export class WorldWorkspaceService {
   // Maps world id to a signal of that world's workspace, which is undefined
@@ -70,18 +63,6 @@ export class WorldWorkspaceService {
   // Maps a WorldModel to its load, shared so that concurrent async lookups
   // wait on (and retry) a single load.
   private readonly modelLoads = new WeakMap<WorldModel, Promise<void>>();
-  // Maps view namespace to a signal of the ViewController registered for it,
-  // which is undefined while there's none.
-  private readonly viewControllers = new Map<
-    string,
-    WritableSignal<ViewController | undefined>
-  >();
-
-  /**
-   * @param environmentInjector Injector used to create the effects that wait
-   *     for view controllers to be registered.
-   */
-  constructor(private readonly environmentInjector: EnvironmentInjector) {}
 
   /**
    * Creates and caches a WorldWorkspace for an already-made WorldModel and the
@@ -190,47 +171,6 @@ export class WorldWorkspaceService {
     }
   }
 
-  registerViewController(viewController: ViewController) {
-    this.viewControllerSignal(viewController.getNamespace()).set(
-      viewController,
-    );
-  }
-
-  /**
-   * Unregisters the view controller. Does nothing if another view controller
-   * has since been registered for its view namespace.
-   */
-  unregisterViewController(viewController: ViewController) {
-    const registered = this.viewControllerSignal(viewController.getNamespace());
-    if (untracked(registered) === viewController) {
-      registered.set(undefined);
-    }
-  }
-
-  createViewControllerSignal(
-    viewNamespace: string,
-  ): Signal<ViewController | undefined> {
-    return this.viewControllerSignal(viewNamespace).asReadonly();
-  }
-
-  /** Returns a promise that resolves once the view controller is registered. */
-  async getViewController(viewNamespace: string): Promise<ViewController> {
-    const registered = this.viewControllerSignal(viewNamespace);
-    const viewController = untracked(registered);
-    if (viewController) return viewController;
-    return new Promise((resolve) => {
-      const effectRef = effect(
-        () => {
-          const viewController = registered();
-          if (!viewController) return;
-          effectRef.destroy();
-          resolve(viewController);
-        },
-        {injector: this.environmentInjector},
-      );
-    });
-  }
-
   /** Gets or creates the signal for the given world id's workspace. */
   private workspaceSignal(
     worldId: string,
@@ -257,17 +197,5 @@ export class WorldWorkspaceService {
       this.modelLoads.set(model, load);
     }
     return load;
-  }
-
-  /** Gets or creates the signal for the given view namespace's controller. */
-  private viewControllerSignal(
-    viewNamespace: string,
-  ): WritableSignal<ViewController | undefined> {
-    let viewController = this.viewControllers.get(viewNamespace);
-    if (!viewController) {
-      viewController = signal<ViewController | undefined>(undefined);
-      this.viewControllers.set(viewNamespace, viewController);
-    }
-    return viewController;
   }
 }

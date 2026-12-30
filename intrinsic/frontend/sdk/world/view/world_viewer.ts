@@ -72,9 +72,6 @@ export interface WorldViewerDeps {
   // Whether the world can be edited, e.g. by moving objects with the
   // transformer. Defaults to false.
   editable?: boolean;
-  // Key under which the view is registered with the WorldWorkspaceService
-  // when `init` is called. Empty (the default) to not register it.
-  viewNamespace?: string;
   // The ground grid, or null for no grid. Defaults to the default
   // `GroundGridOptions` (a 10m grid with lines every 25cm).
   groundGrid?: GroundGridOptions | null;
@@ -93,8 +90,7 @@ export interface WorldViewerDeps {
   // The camera used to render the world. Pass the same camera to several
   // viewers to share it between them. Defaults to a new default camera.
   camera?: IntrinsicCamera;
-  // Holds the workspaces (WorldModel, WorldEditor) of the open worlds, and the
-  // registered views.
+  // Holds the workspaces (WorldModel, WorldEditor) of the open worlds.
   worldWorkspaceService: WorldWorkspaceService;
   // Holds per-object view and edit flags, e.g. which objects are hidden or
   // locked.
@@ -174,7 +170,6 @@ export class WorldViewer {
   // a reactive context (e.g. a computed) doesn't depend on them.
   private readonly worldIdSignal: WritableSignal<string>;
   private readonly editableSignal: WritableSignal<boolean>;
-  private readonly viewNamespaceSignal: WritableSignal<string>;
   private readonly groundGridSignal: WritableSignal<GroundGridOptions | null>;
   private readonly showGimbalSignal: WritableSignal<boolean>;
   private readonly showFramesSignal: WritableSignal<boolean>;
@@ -255,7 +250,6 @@ export class WorldViewer {
   constructor(deps: WorldViewerDeps) {
     this.worldIdSignal = signal(deps.worldId ?? '');
     this.editableSignal = signal(deps.editable ?? false);
-    this.viewNamespaceSignal = signal(deps.viewNamespace ?? '');
     this.groundGridSignal = signal(
       deps.groundGrid === undefined ? new GroundGridOptions() : deps.groundGrid,
     );
@@ -278,7 +272,6 @@ export class WorldViewer {
       container: this.container,
       worldId: this.worldIdSignal.asReadonly(),
       worldModel: this.worldModelSignal,
-      viewNamespace: this.viewNamespaceSignal.asReadonly(),
       showGimbal: this.showGimbalSignal.asReadonly(),
       // Input modes that handle pointer input themselves consume it before
       // picking does (see `UserInputMode`).
@@ -365,9 +358,6 @@ export class WorldViewer {
     // The container is laid out by now too: size the view to it right away, so
     // that the first frame (and any framing of the scene) uses the right size.
     this.viewController.refreshSize();
-    if (this.viewController.getNamespace()) {
-      this.worldWorkspaceService.registerViewController(this.viewController);
-    }
 
     this.subscriptions.add(
       this.viewController.nodeClicked.subscribe((pick: NodePickEvent) => {
@@ -499,7 +489,6 @@ export class WorldViewer {
       const plugin = this.plugins.pop();
       plugin?.onUnregister(this);
     }
-    this.worldWorkspaceService.unregisterViewController(this.viewController);
     for (const effectRef of this.effects) {
       effectRef.destroy();
     }
@@ -531,36 +520,6 @@ export class WorldViewer {
   /** Sets whether the world can be edited. */
   setEditable(editable: boolean) {
     this.editableSignal.set(editable);
-  }
-
-  /**
-   * Returns the key under which the view is registered with the
-   * WorldWorkspaceService when `init` is called, or '' if it isn't registered.
-   *
-   * TODO(b/595300699) - This is a legacy input that will be removed soon.
-   */
-  getViewNamespace(): string {
-    return untracked(this.viewNamespaceSignal);
-  }
-
-  /**
-   * Sets the key under which the view is registered with the
-   * WorldWorkspaceService. Set it to '' to not register the view. Only takes
-   * effect if called before `init`.
-   */
-  setViewNamespace(viewNamespace: string) {
-    // The wrappers set all inputs whenever any of them changes, so only warn
-    // when the namespace actually changes.
-    if (
-      this.viewInitialized &&
-      viewNamespace !== untracked(this.viewNamespaceSignal)
-    ) {
-      console.warn(
-        `WorldViewer: setViewNamespace('${viewNamespace}') was called after ` +
-          'init, so it has no effect. Set the view namespace before init.',
-      );
-    }
-    this.viewNamespaceSignal.set(viewNamespace);
   }
 
   /** Returns the options of the ground grid, or null if there's no grid. */

@@ -248,7 +248,6 @@ export interface ViewControllerDeps {
   worldId: Signal<string>;
   // The WorldModel to display. Expected to be the model for `worldId`.
   worldModel: Signal<WorldModel | undefined>;
-  viewNamespace: Signal<string>;
   showGimbal: Signal<boolean>;
   pickingEnabled: Signal<boolean>;
   cameraControlsEnabled: Signal<boolean>;
@@ -284,7 +283,6 @@ export interface ViewControllerDeps {
 export class ViewController {
   readonly worldId: Signal<string>;
   readonly worldModel: Signal<WorldModel | undefined>;
-  readonly viewNamespace: Signal<string>;
   readonly showGimbal: Signal<boolean>;
   readonly pickingEnabled: Signal<boolean>;
   readonly cameraControlsEnabled: Signal<boolean>;
@@ -370,7 +368,6 @@ export class ViewController {
     this.canvas = createCanvas();
     this.worldId = deps.worldId;
     this.worldModel = deps.worldModel;
-    this.viewNamespace = deps.viewNamespace;
     this.showGimbal = deps.showGimbal;
     this.pickingEnabled = deps.pickingEnabled;
     this.cameraControlsEnabled = deps.cameraControlsEnabled;
@@ -1266,10 +1263,6 @@ export class ViewController {
     }
     // See if the nearest Object3D picked is part of some IntrEntityNode
     return IntrEntityNode.findParentEntity(intersections[0].object);
-  }
-
-  getNamespace() {
-    return this.viewNamespace();
   }
 }
 

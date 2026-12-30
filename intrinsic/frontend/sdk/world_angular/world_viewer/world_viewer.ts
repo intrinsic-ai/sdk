@@ -44,7 +44,7 @@ import {
  * to the component's. The world must be open in the `WorldWorkspaceService`.
  *
  * ```html
- * <world-viewer worldId="world" [editable]="false" viewNamespace="main" />
+ * <world-viewer worldId="world" [editable]="false" />
  * ```
  *
  * The component also provides its `WorldViewer`, so that directives on the
@@ -74,11 +74,6 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
   readonly worldId = input.required<string>();
   /** Whether objects can be moved with the transformer. */
   readonly editable = input.required<boolean>();
-  /**
-   * The key under which the viewer is registered with the
-   * WorldWorkspaceService. Empty to not register it.
-   */
-  readonly viewNamespace = input.required<string>();
 
   /**
    * The ground grid, or `null` for no grid. Defaults to a 10m grid with lines
@@ -121,7 +116,7 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
   constructor() {
     // Passes the inputs to the viewer whenever they change. As a component
     // effect, its first run happens during the first change detection, before
-    // ngAfterViewInit, so the viewer has its inputs (e.g. the view namespace)
+    // ngAfterViewInit, so the viewer has its inputs (e.g. the world id)
     // by the time it is initialized.
     effect(() => {
       this.syncInputs();
@@ -142,7 +137,6 @@ export class WorldViewerComponent implements AfterViewInit, OnDestroy {
     const viewer = this.viewer;
     viewer.setWorldId(this.worldId());
     viewer.setEditable(this.editable());
-    viewer.setViewNamespace(this.viewNamespace());
     viewer.setGroundGrid(this.groundGrid());
     viewer.setShowGimbal(this.showGimbal());
     viewer.setShowFrames(this.showFrames());

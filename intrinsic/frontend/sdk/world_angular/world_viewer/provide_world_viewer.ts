@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import {
-  EnvironmentInjector,
   EnvironmentProviders,
   NgZone,
   inject,
@@ -103,7 +102,7 @@ export function provideWorldViewer(): EnvironmentProviders {
     // Holds the open worlds, by world id.
     {
       provide: WorldWorkspaceService,
-      useFactory: () => new WorldWorkspaceService(inject(EnvironmentInjector)),
+      useFactory: () => new WorldWorkspaceService(),
     },
   ]);
 }
