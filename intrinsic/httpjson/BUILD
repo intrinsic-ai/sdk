@@ -32,5 +32,6 @@ bzl_library(
     deps = [
         "//bazel:go_macros",
         "//intrinsic/httpjson/private:gen_http_bridge_bzl",
+        "//intrinsic/util/proto/build_defs:descriptor_set",
     ],
 )

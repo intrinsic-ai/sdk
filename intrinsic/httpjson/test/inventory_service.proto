@@ -17,8 +17,14 @@ syntax = "proto3";
 package intrinsic_proto.httpjson.v1;
 
 import "google/api/annotations.proto";
+import "intrinsic/httpjson/proto/v1/intrinsic_http_image_config.proto";
 
 option go_package = "intrinsic/httpjson/test/inventory_service_go_proto";
+
+message InventoryServiceConfig {
+  // Configuration for the HTTP/JSON sidecar image.
+  intrinsic_proto.httpjson.v1.IntrinsicHttpImageConfig http_image_config = 1;
+}
 
 // InventoryService tracks number of in-stock SKUs.
 service InventoryService {

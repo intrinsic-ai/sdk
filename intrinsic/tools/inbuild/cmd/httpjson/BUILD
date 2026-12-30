@@ -26,7 +26,17 @@ go_library(
     ],
     importpath = "intrinsic/tools/inbuild/cmd/httpjson/generatemain",
     deps = [
+        "//intrinsic/assets/proto:field_metadata_go_proto",
+        "//intrinsic/httpjson/any",
+        "//intrinsic/util/proto:descriptor",
+        "//intrinsic/util/proto:protoio",
         "@com_github_spf13_cobra//:go_default_library",
+        "@org_golang_google_genproto_googleapis_api//annotations",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//reflect/protodesc:go_default_library",
+        "@org_golang_google_protobuf//reflect/protoreflect:go_default_library",
+        "@org_golang_google_protobuf//reflect/protoregistry:go_default_library",
+        "@org_golang_google_protobuf//types/descriptorpb:go_default_library",
     ],
 )
 
@@ -38,7 +48,20 @@ go_test(
     ],
     embed = [":generatemain"],
     importpath = "intrinsic/tools/inbuild/cmd/httpjson/generatemain_test",
-    deps = ["//intrinsic/util/testing:testio"],
+    deps = [
+        "//intrinsic/assets/proto:field_metadata_go_proto",
+        "//intrinsic/assets/proto/v1:dependency_go_proto",
+        "//intrinsic/assets/proto/v1:resolved_dependency_go_proto",
+        "//intrinsic/httpjson/any",
+        "//intrinsic/httpjson/proto/v1:intrinsic_http_image_config_go_proto",
+        "//intrinsic/util/proto:descriptor",
+        "//intrinsic/util/testing:testio",
+        "@org_golang_google_genproto_googleapis_api//annotations",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//reflect/protodesc:go_default_library",
+        "@org_golang_google_protobuf//types/descriptorpb:go_default_library",
+        "@org_golang_google_protobuf//types/known/anypb:go_default_library",
+    ],
 )
 
 go_library(

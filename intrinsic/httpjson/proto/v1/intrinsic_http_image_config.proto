@@ -1,0 +1,55 @@
+// Copyright 2026 Intrinsic Innovation LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package intrinsic_proto.httpjson.v1;
+
+import "intrinsic/assets/proto/field_metadata.proto";
+import "intrinsic/assets/proto/v1/resolved_dependency.proto";
+
+option go_package = "intrinsic/httpjson/proto/v1/intrinsic_http_image_config_go_proto";
+
+// Declares the Intrinsic Runtime dependency that `intrinsic_http_image` uses to
+// resolve `google.protobuf.Any` messages via the InstalledAssets service.
+//
+// Needed (unless `incompatible_disallow_installed_assets_resolver = True`) for
+// Service Assets whose HTTP-annotated (`google.api.http`) RPCs transitively use
+// `google.protobuf.Any`, or that return gRPC error details
+// (`google.rpc.Status.details`) whose types aren't in the `services` protos or
+// their dependencies and must be resolved from `ProtoRegistry`
+// (`type.intrinsic.ai/`) or installed assets' descriptors. When
+// `incompatible_disallow_installed_assets_resolver = True`, only
+// `type.intrinsic.ai/` types resolve via `ProtoRegistry`, and `config_proto`
+// and `intrinsic_runtime_field` are only needed to enable it when no
+// HTTP-annotated RPC uses `google.protobuf.Any`. Embed this message in your
+// config message, then set `config_proto` and `intrinsic_runtime_field` on
+// `intrinsic_http_image`. Use the fully qualified path
+// (`<proto_package>.<ConfigMessage>.<field_path>`) to the `ResolvedDependency`
+// field in your config message, e.g.
+// `pkg.MyServiceConfig.http_image_config.intrinsic_runtime`.
+//
+// Service Assets that already have an Intrinsic Runtime `ResolvedDependency`
+// may reuse it instead. It must carry the
+// `(intrinsic_proto.assets.field_metadata).dependency` annotation, and its
+// `requires` field must include
+// `grpc://intrinsic_proto.assets.v1.InstalledAssets` unless
+// `incompatible_disallow_installed_assets_resolver = True`.
+message IntrinsicHttpImageConfig {
+  // The resolved dependency for the Intrinsic runtime.
+  intrinsic_proto.assets.v1.ResolvedDependency intrinsic_runtime = 1
+      [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.assets.v1.InstalledAssets"
+      }];
+}

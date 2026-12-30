@@ -30,6 +30,7 @@ metadata {
   display_name: "Inventory Service"
 }
 service_def {
+  config_message_full_name: "intrinsic_proto.httpjson.v1.InventoryServiceConfig"
   http_config: {}
   service_proto_prefixes: "/intrinsic_proto.httpjson.v1.InventoryService/"
   real_spec {

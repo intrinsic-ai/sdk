@@ -131,14 +131,17 @@ filegroup(
 
 intrinsic_http_image(
     name = "inventoryserver_http_image",
+    config_proto = "//intrinsic/httpjson/test:inventory_service_proto",
     go_proto = "//intrinsic/httpjson/test:inventory_service_go_proto",
     grpc_service = "intrinsic_proto.httpjson.v1.InventoryService",
     incompatible_disallow_installed_assets_resolver = True,
+    intrinsic_runtime_field = "intrinsic_proto.httpjson.v1.InventoryServiceConfig.http_image_config.intrinsic_runtime",
     proto = "//intrinsic/httpjson/test:inventory_service_proto",
 )
 
 intrinsic_service(
     name = "inventory_service",
+    default_config = "inventoryservice_default_config.textproto",
     images = [
         ":inventoryserver_image.tar",
         ":inventoryserver_http_image",
@@ -160,7 +163,10 @@ intrinsic_http_image(
 proto_library(
     name = "inventory_service_proto",
     srcs = ["inventory_service.proto"],
-    deps = ["@com_google_googleapis//google/api:annotations_proto"],
+    deps = [
+        "//intrinsic/httpjson/proto/v1:intrinsic_http_image_config_proto",
+        "@com_google_googleapis//google/api:annotations_proto",
+    ],
 )
 
 proto_library(
@@ -181,6 +187,7 @@ go_proto_library(
         ":inventory_service_proto",
     ],
     deps = [
+        "//intrinsic/httpjson/proto/v1:intrinsic_http_image_config_go_proto",
         "@org_golang_google_genproto_googleapis_api//annotations",
     ],
 )

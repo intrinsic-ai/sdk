@@ -25,6 +25,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -44,6 +45,7 @@ type FakeServer struct {
 	mu            sync.Mutex
 	version       string
 	batchGetCount int
+	lastMetadata  metadata.MD
 	fds           *descriptorpb.FileDescriptorSet
 }
 
@@ -66,8 +68,20 @@ func (s *FakeServer) BatchGetCount() int {
 	return s.batchGetCount
 }
 
+// LastMetadata returns a copy of the incoming gRPC metadata from the most recent ListInstalledAssets
+// or GetNamedFileDescriptorSet call, used in tests to verify that connection metadata from a
+// ResolvedDependency is sent on RPCs.
+func (s *FakeServer) LastMetadata() metadata.MD {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastMetadata.Copy()
+}
+
 func (s *FakeServer) ListInstalledAssets(ctx context.Context, req *iagrpcpb.ListInstalledAssetsRequest) (*iagrpcpb.ListInstalledAssetsResponse, error) {
 	s.mu.Lock()
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		s.lastMetadata = md.Copy()
+	}
 	version := s.getVersionLocked()
 	s.mu.Unlock()
 
@@ -144,12 +158,19 @@ func MustMakeFakeServer(t *testing.T) string {
 }
 
 func (s *FakeServer) GetNamedFileDescriptorSet(ctx context.Context, req *prpb.GetNamedFileDescriptorSetRequest) (*prpb.NamedFileDescriptorSet, error) {
+	s.mu.Lock()
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		s.lastMetadata = md.Copy()
+	}
+	fds := s.fds
+	s.mu.Unlock()
+
 	fmt.Printf("Got request for name %s\n", req.GetName())
 	if req.GetTypeUrl() == anyTypeUrl {
 		fmt.Printf("returning valid FDS for %s", req.GetName())
 		return &prpb.NamedFileDescriptorSet{
 			Name:              req.GetName(),
-			FileDescriptorSet: s.fds,
+			FileDescriptorSet: fds,
 		}, nil
 	}
 	return nil, status.Errorf(codes.NotFound, "Type URL %s not found", req.GetName())
