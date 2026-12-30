@@ -20,6 +20,7 @@ cc_library(
     name = "coacd_mesh_conversion",
     srcs = ["coacd_mesh_conversion.cc"],
     hdrs = ["coacd_mesh_conversion.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/mesh",

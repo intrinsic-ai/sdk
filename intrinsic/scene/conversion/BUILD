@@ -22,6 +22,7 @@ cc_library(
     name = "mesh_stats_conversion",
     srcs = ["mesh_stats_conversion.cc"],
     hdrs = ["mesh_stats_conversion.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/api:axis_aligned_bounding_box_3d",
@@ -37,6 +38,7 @@ cc_library(
     name = "object_properties_conversion",
     srcs = ["object_properties_conversion.cc"],
     hdrs = ["object_properties_conversion.h"],
+    tags = ["clang-tidy"],
     visibility = [
         "//intrinsic/scene/sdf:__pkg__",
         "//intrinsic/scene/sdf:__subpackages__",
@@ -76,6 +78,7 @@ cc_library(
     name = "scene_object_to_glb",
     srcs = ["scene_object_to_glb.cc"],
     hdrs = ["scene_object_to_glb.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/api:apply_material_properties",
@@ -111,6 +114,7 @@ cc_library(
     name = "user_data",
     srcs = ["user_data.cc"],
     hdrs = ["user_data.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
         "//intrinsic/util/proto:descriptors",

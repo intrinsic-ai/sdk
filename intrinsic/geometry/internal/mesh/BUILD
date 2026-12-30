@@ -24,6 +24,7 @@ cc_library(
     name = "concatenate_meshes",
     srcs = ["concatenate_meshes.cc"],
     hdrs = ["concatenate_meshes.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/mesh:clean_mesh",
@@ -38,6 +39,7 @@ cc_library(
     name = "load_mesh_file_with_scale",
     srcs = ["load_mesh_file_with_scale.cc"],
     hdrs = ["load_mesh_file_with_scale.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/internal/mesh/io:load_mesh_from_file",
@@ -54,6 +56,7 @@ cc_library(
     name = "triangle_mesh_riegeli_coder",
     srcs = ["triangle_mesh_riegeli_coder.cc"],
     hdrs = ["triangle_mesh_riegeli_coder.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/proto/v1:triangle_mesh_cc_proto",
@@ -83,6 +86,7 @@ cc_library(
     name = "mesh_from_triangle_mesh",
     srcs = ["mesh_from_triangle_mesh.cc"],
     hdrs = ["mesh_from_triangle_mesh.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/geometry/mesh",
         "//intrinsic/geometry/shapes",
@@ -132,6 +136,7 @@ cc_library(
     name = "mesh_from_primitives",
     srcs = ["mesh_from_primitives.cc"],
     hdrs = ["mesh_from_primitives.h"],
+    tags = ["clang-tidy"],
     deps = [
         ":concatenate_meshes",
         ":mesh_primitives",

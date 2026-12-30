@@ -43,6 +43,7 @@ cc_library(
     name = "large_mesh",
     srcs = ["large_mesh.cc"],
     hdrs = ["large_mesh.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/api:axis_aligned_bounding_box_3d",
@@ -120,6 +121,7 @@ cc_library(
     name = "scene_object_validate_geo",
     srcs = ["scene_object_validate_geo.cc"],
     hdrs = ["scene_object_validate_geo.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/eigenmath",
         "//intrinsic/geometry/api:apply_material_properties",

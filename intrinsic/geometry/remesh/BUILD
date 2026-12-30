@@ -41,6 +41,7 @@ cc_library(
     name = "remesh_mesh_memoize",
     srcs = ["remesh_mesh_memoize.cc"],
     hdrs = ["remesh_mesh_memoize.h"],
+    tags = ["clang-tidy"],
     deps = [
         ":remesh_mesh",
         "//intrinsic/geometry/api:exact_geometry",

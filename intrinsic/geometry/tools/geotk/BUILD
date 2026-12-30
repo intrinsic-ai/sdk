@@ -42,6 +42,7 @@ cc_library(
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/strings:string_view",
     ],
+    tags = ["clang-tidy"],
     deps = ["@cli11"],
 )
 
@@ -86,6 +87,7 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings:str_format",
     ],
+    tags = ["clang-tidy"],
     deps = ["@cli11"],
 )
 
@@ -106,6 +108,7 @@ cc_library(
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/types:span",
     ],
+    tags = ["clang-tidy"],
     deps = ["@cli11"],
 )
 
@@ -124,6 +127,7 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/types:span",
     ],
+    tags = ["clang-tidy"],
     deps = ["@cli11"],
 )
 
@@ -142,6 +146,7 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/types:span",
     ],
+    tags = ["clang-tidy"],
     deps = ["@cli11"],
 )
 
@@ -157,6 +162,7 @@ cc_library(
         ":simplify_command",
         ":simplify_visual_command",
     ],
+    tags = ["clang-tidy"],
     deps = ["@cli11"],
 )
 
@@ -171,12 +177,14 @@ cc_library(
         ":process_commands",
         "@cli11",
     ],
+    tags = ["clang-tidy"],
     deps = ["@abseil-cpp//absl/types:span"],
 )
 
 cc_binary(
     name = "geotk",
     srcs = ["geotk_main.cc"],
+    tags = ["clang-tidy"],
     deps = [
         ":geotk_cli",
         "//intrinsic/icon/release/portable:init_intrinsic",

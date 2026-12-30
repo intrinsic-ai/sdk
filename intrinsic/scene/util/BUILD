@@ -20,6 +20,7 @@ cc_library(
     name = "scene_object_gzf",
     srcs = ["scene_object_gzf.cc"],
     hdrs = ["scene_object_gzf.h"],
+    tags = ["clang-tidy"],
     deps = [
         "//intrinsic/scene/gzfile",
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
