@@ -107,8 +107,7 @@ std::vector<double> GetSamplePositions(const SweepRange& range,
   }
   if (num_samples == kSymmetricSampleCount && range.lower < 0.0 &&
       range.upper > 0.0) {
-    return {range.lower, 0.5 * range.lower, 0.0, 0.5 * range.upper,
-            range.upper};
+    return {range.lower, range.lower / 2, 0.0, range.upper / 2, range.upper};
   }
   std::vector<double> positions;
   positions.reserve(num_samples);

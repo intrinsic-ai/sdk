@@ -98,7 +98,6 @@ cc_library(
         "//intrinsic/scene/proto/v1:scene_object_cc_proto",
         "//intrinsic/scene/proto/v1:scene_object_updates_cc_proto",
         "//intrinsic/util/proto:descriptors",
-        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/base:core_headers",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings",

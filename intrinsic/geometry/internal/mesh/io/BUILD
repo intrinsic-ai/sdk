@@ -182,7 +182,6 @@ cc_library(
     deps = [
         "//intrinsic/geometry/mesh",
         "//intrinsic/util:full_precision",
-        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings",

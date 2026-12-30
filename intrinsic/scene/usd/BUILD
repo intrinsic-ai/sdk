@@ -132,7 +132,6 @@ cc_binary(
         "//intrinsic/scene/validate:scene_object_validate_geo",
         "//intrinsic/scene/validate:scene_object_validation",
         "//intrinsic/util:macros",
-        "//intrinsic/util/status:status_macros",
         "@abseil-cpp//absl/base:log_severity",
         "@abseil-cpp//absl/container:flat_hash_map",
         "@abseil-cpp//absl/flags:flag",

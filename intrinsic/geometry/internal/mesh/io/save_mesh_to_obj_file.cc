@@ -23,7 +23,6 @@
 #include "absl/strings/string_view.h"
 #include "intrinsic/geometry/mesh/mesh.h"
 #include "intrinsic/util/full_precision.h"
-#include "intrinsic/util/status/status_macros.h"
 
 namespace intrinsic::geo {
 
