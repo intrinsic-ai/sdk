@@ -162,6 +162,18 @@ go_proto_library(
     ],
 )
 
+py_proto_library(
+    name = "asset_artifacts_py_pb2",
+    deps = [":asset_artifacts_proto"],
+)
+
+py_grpc_library(
+    name = "asset_artifacts_py_pb2_grpc",
+    srcs = [":asset_artifacts_proto"],
+    grpc_library = requirement("grpcio"),
+    deps = [":asset_artifacts_py_pb2"],
+)
+
 proto_library(
     name = "asset_configuration_proto",
     srcs = ["asset_configuration.proto"],
