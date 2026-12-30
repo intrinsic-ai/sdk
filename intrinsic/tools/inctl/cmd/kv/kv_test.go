@@ -17,6 +17,7 @@ package kv
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -38,9 +39,19 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/testing/protocmp"
+	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/anypb"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 	"gopkg.in/yaml.v3"
 
@@ -407,7 +418,7 @@ func TestNamespaceAndCustomPrefixFlags(t *testing.T) {
 			if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
 				t.Fatalf("yaml.Unmarshal(%q) failed: %v", stdout, err)
 			}
-			wantPath := filepath.Join(outDir, outputFilename(tc.wantLabel, "k1"))
+			wantPath := filepath.Join(outDir, outputFilename(tc.wantLabel, "k1", true))
 			if len(gotOut) != 1 || gotOut[0].OutputPath != wantPath {
 				t.Errorf("OutputPath = %+v, want %q", gotOut, wantPath)
 			}
@@ -500,7 +511,7 @@ func TestListV1NonUnimplementedErrorDoesNotFallback(t *testing.T) {
 
 func TestGetV1AnyValue(t *testing.T) {
 	anyVal := mustPackString(t, "hello world")
-	wantBytes, err := proto.Marshal(anyVal)
+	rawBytes, err := proto.Marshal(anyVal)
 	if err != nil {
 		t.Fatalf("proto.Marshal failed: %v", err)
 	}
@@ -508,7 +519,7 @@ func TestGetV1AnyValue(t *testing.T) {
 	v1Srv := &fakeV1KVStore{
 		getResp: map[string]*kvv1pb.GetResponse{
 			"greeting": {
-				ValueSizeBytes: int64(len(wantBytes)),
+				ValueSizeBytes: int64(len(rawBytes)),
 				Value:          &kvv1pb.GetResponse_AnyValue{AnyValue: anyVal},
 			},
 		},
@@ -516,50 +527,146 @@ func TestGetV1AnyValue(t *testing.T) {
 	legacySrv := &fakeLegacyKVStore{}
 	startFakeServer(t, v1Srv, legacySrv)
 
-	outDir := t.TempDir()
-	stdout, err := runKV(t, "get", "greeting", "--output_dir="+outDir)
-	if err != nil {
-		t.Fatalf("kv get returned error: %v", err)
-	}
-	if !v1Srv.getCalled {
-		t.Errorf("expected v1 Get to be called")
-	}
-	if legacySrv.getCalled {
-		t.Errorf("did not expect legacy Get to be called when v1 succeeds")
-	}
-	if v1Srv.lastGetReq.PayloadSizeThresholdBytes == nil || *v1Srv.lastGetReq.PayloadSizeThresholdBytes != defaultMaxPayloadSizeBytes {
-		t.Errorf("PayloadSizeThresholdBytes = %v, want %d", v1Srv.lastGetReq.PayloadSizeThresholdBytes, defaultMaxPayloadSizeBytes)
-	}
+	t.Run("to_output_dir_rendered_as_textproto", func(t *testing.T) {
+		outDir := t.TempDir()
+		stdout, err := runKV(t, "get", "greeting", "--output_dir="+outDir)
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
+		if !v1Srv.getCalled {
+			t.Errorf("expected v1 Get to be called")
+		}
+		if legacySrv.getCalled {
+			t.Errorf("did not expect legacy Get to be called when v1 succeeds")
+		}
+		if v1Srv.lastGetReq.PayloadSizeThresholdBytes == nil || *v1Srv.lastGetReq.PayloadSizeThresholdBytes != defaultMaxPayloadSizeBytes {
+			t.Errorf("PayloadSizeThresholdBytes = %v, want %d", v1Srv.lastGetReq.PayloadSizeThresholdBytes, defaultMaxPayloadSizeBytes)
+		}
 
-	wantPath := filepath.Join(outDir, outputFilename("local", "greeting"))
-	info, err := os.Stat(wantPath)
-	if err != nil {
-		t.Fatalf("os.Stat(%q) failed: %v", wantPath, err)
-	}
-	if gotPerm := info.Mode().Perm(); gotPerm != 0o644 {
-		t.Errorf("output file permissions = %04o, want 0644", gotPerm)
-	}
-	gotBytes, err := os.ReadFile(wantPath)
-	if err != nil {
-		t.Fatalf("failed to read output file %q: %v", wantPath, err)
-	}
-	if diff := cmp.Diff(wantBytes, gotBytes); diff != "" {
-		t.Errorf("output file bytes mismatch (-want +got):\n%s", diff)
-	}
+		wantPath := filepath.Join(outDir, outputFilename("local", "greeting", true))
+		info, err := os.Stat(wantPath)
+		if err != nil {
+			t.Fatalf("os.Stat(%q) failed: %v", wantPath, err)
+		}
+		if gotPerm := info.Mode().Perm(); gotPerm != 0o644 {
+			t.Errorf("output file permissions = %04o, want 0644", gotPerm)
+		}
+		gotBytes, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatalf("failed to read output file %q: %v", wantPath, err)
+		}
+		gotAny := &anypb.Any{}
+		if err := prototext.Unmarshal(gotBytes, gotAny); err != nil {
+			t.Fatalf("failed to unmarshal textproto output (%q): %v", string(gotBytes), err)
+		}
+		if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
+			t.Errorf("rendered Any mismatch (-want +got):\n%s", diff)
+		}
+		if !strings.Contains(string(gotBytes), "hello world") {
+			t.Errorf("expected rendered textproto to contain payload text, got:\n%s", string(gotBytes))
+		}
 
-	var gotOut []getOutput
-	if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
-		t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
-	}
-	wantOut := []getOutput{{
-		Key:        "greeting",
-		Type:       anyVal.GetTypeUrl(),
-		Size:       int64Ptr(int64(len(wantBytes))),
-		OutputPath: wantPath,
-	}}
-	if diff := cmp.Diff(wantOut, gotOut); diff != "" {
-		t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
-	}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		wantOut := []getOutput{{
+			Key:              "greeting",
+			Type:             anyVal.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatTextproto,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("to_stdout_rendered_as_textproto", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "greeting")
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
+
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		if len(gotOut) != 1 {
+			t.Fatalf("len(gotOut) = %d, want 1", len(gotOut))
+		}
+		entry := gotOut[0]
+		if entry.Key != "greeting" || entry.Type != anyVal.GetTypeUrl() || entry.Size == nil || *entry.Size != int64(len(rawBytes)) {
+			t.Errorf("unexpected metadata: %+v", entry)
+		}
+		if entry.OutputPath != "" || entry.OutputFileFormat != "" || entry.ValueRaw != nil {
+			t.Errorf("unexpected fields populated in stdout textproto mode: %+v", entry)
+		}
+		if entry.ValueProto == nil {
+			t.Fatalf("expected value_proto to be populated, stdout:\n%s", stdout)
+		}
+		gotAny := &anypb.Any{}
+		if err := prototext.Unmarshal([]byte(*entry.ValueProto), gotAny); err != nil {
+			t.Fatalf("failed to unmarshal value_proto (%q): %v", *entry.ValueProto, err)
+		}
+		if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
+			t.Errorf("value_proto Any mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("rendering_disabled_to_output_dir", func(t *testing.T) {
+		outDir := t.TempDir()
+		stdout, err := runKV(t, "get", "greeting", "--output_dir="+outDir, "--enable_textproto_rendering=false")
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
+
+		wantPath := filepath.Join(outDir, outputFilename("local", "greeting", false))
+		gotBytes, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatalf("failed to read output file %q: %v", wantPath, err)
+		}
+		if diff := cmp.Diff(rawBytes, gotBytes); diff != "" {
+			t.Errorf("output file bytes mismatch (-want +got):\n%s", diff)
+		}
+
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		wantOut := []getOutput{{
+			Key:              "greeting",
+			Type:             anyVal.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatBinary,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("rendering_disabled_to_stdout", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "greeting", "--enable_textproto_rendering=false")
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
+
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		wantRaw := base64.StdEncoding.EncodeToString(rawBytes)
+		wantOut := []getOutput{{
+			Key:      "greeting",
+			Type:     anyVal.GetTypeUrl(),
+			Size:     int64Ptr(int64(len(rawBytes))),
+			ValueRaw: &wantRaw,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
 }
 
 func TestGetV1BytesValue(t *testing.T) {
@@ -570,43 +677,90 @@ func TestGetV1BytesValue(t *testing.T) {
 				ValueSizeBytes: int64(len(rawBytes)),
 				Value:          &kvv1pb.GetResponse_BytesValue{BytesValue: rawBytes},
 			},
+			"empty": {
+				ValueSizeBytes: 0,
+				Value:          &kvv1pb.GetResponse_BytesValue{BytesValue: []byte{}},
+			},
 		},
 	}
 	startFakeServer(t, v1Srv, nil)
 
-	outDir := t.TempDir()
-	stdout, err := runKV(t, "get", "blob", "--output_dir="+outDir)
-	if err != nil {
-		t.Fatalf("kv get returned error: %v", err)
-	}
+	t.Run("to_output_dir", func(t *testing.T) {
+		outDir := t.TempDir()
+		stdout, err := runKV(t, "get", "blob", "--output_dir="+outDir)
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
 
-	wantPath := filepath.Join(outDir, outputFilename("local", "blob"))
-	gotBytes, err := os.ReadFile(wantPath)
-	if err != nil {
-		t.Fatalf("failed to read output file %q: %v", wantPath, err)
-	}
-	if diff := cmp.Diff(rawBytes, gotBytes); diff != "" {
-		t.Errorf("output file bytes mismatch (-want +got):\n%s", diff)
-	}
+		wantPath := filepath.Join(outDir, outputFilename("local", "blob", false))
+		gotBytes, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatalf("failed to read output file %q: %v", wantPath, err)
+		}
+		if diff := cmp.Diff(rawBytes, gotBytes); diff != "" {
+			t.Errorf("output file bytes mismatch (-want +got):\n%s", diff)
+		}
 
-	var gotOut []getOutput
-	if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
-		t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
-	}
-	wantOut := []getOutput{{
-		Key:        "blob",
-		Type:       "",
-		Size:       int64Ptr(int64(len(rawBytes))),
-		OutputPath: wantPath,
-	}}
-	if diff := cmp.Diff(wantOut, gotOut); diff != "" {
-		t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
-	}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		wantOut := []getOutput{{
+			Key:              "blob",
+			Type:             "",
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatBinary,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("to_stdout", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "blob")
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		wantRaw := base64.StdEncoding.EncodeToString(rawBytes)
+		wantOut := []getOutput{{
+			Key:      "blob",
+			Size:     int64Ptr(int64(len(rawBytes))),
+			ValueRaw: &wantRaw,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("empty_bytes_to_stdout", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "empty")
+		if err != nil {
+			t.Fatalf("kv get returned error: %v", err)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
+		}
+		wantRaw := ""
+		wantOut := []getOutput{{
+			Key:      "empty",
+			Size:     int64Ptr(0),
+			ValueRaw: &wantRaw,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
 }
 
 func TestGetFallbackToLegacy(t *testing.T) {
 	anyVal := mustPackString(t, "legacy value")
-	wantBytes, err := proto.Marshal(anyVal)
+	rawBytes, err := proto.Marshal(anyVal)
 	if err != nil {
 		t.Fatalf("proto.Marshal failed: %v", err)
 	}
@@ -631,13 +785,17 @@ func TestGetFallbackToLegacy(t *testing.T) {
 		t.Errorf("expected legacy Get to be called on fallback")
 	}
 
-	wantPath := filepath.Join(outDir, outputFilename("local", "old_key"))
+	wantPath := filepath.Join(outDir, outputFilename("local", "old_key", true))
 	gotBytes, err := os.ReadFile(wantPath)
 	if err != nil {
 		t.Fatalf("failed to read output file %q: %v", wantPath, err)
 	}
-	if diff := cmp.Diff(wantBytes, gotBytes); diff != "" {
-		t.Errorf("output file bytes mismatch (-want +got):\n%s", diff)
+	gotAny := &anypb.Any{}
+	if err := prototext.Unmarshal(gotBytes, gotAny); err != nil {
+		t.Fatalf("failed to unmarshal textproto output (%q): %v", string(gotBytes), err)
+	}
+	if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
+		t.Errorf("output file Any mismatch (-want +got):\n%s", diff)
 	}
 
 	var gotOut []getOutput
@@ -645,10 +803,11 @@ func TestGetFallbackToLegacy(t *testing.T) {
 		t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
 	}
 	wantOut := []getOutput{{
-		Key:        "old_key",
-		Type:       anyVal.GetTypeUrl(),
-		Size:       int64Ptr(int64(len(wantBytes))),
-		OutputPath: wantPath,
+		Key:              "old_key",
+		Type:             anyVal.GetTypeUrl(),
+		Size:             int64Ptr(int64(len(rawBytes))),
+		OutputPath:       wantPath,
+		OutputFileFormat: outputFormatTextproto,
 	}}
 	if diff := cmp.Diff(wantOut, gotOut); diff != "" {
 		t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
@@ -704,14 +863,14 @@ func TestGetRequiredFlags(t *testing.T) {
 	if _, err := runKV(t, "get", "foo", "--output_dir="); err == nil || !strings.Contains(err.Error(), "--output_dir must not be empty") {
 		t.Errorf("runKV(get empty --output_dir) err = %v, want substring %q", err, "--output_dir must not be empty")
 	}
-	if _, err := runKV(t, "get", "foo", "--max_payload_size_bytes=1024"); err == nil || !strings.Contains(err.Error(), "--output_dir is required") {
-		t.Errorf("runKV(get foo --max_payload_size_bytes=1024) err = %v, want substring %q", err, "--output_dir is required")
+	if _, err := runKV(t, "get", "foo", "--enable_textproto_rendering=false", "--descriptor_set=/tmp/some.fds"); err == nil {
+		t.Errorf("expected error when --descriptor_set is set with --enable_textproto_rendering=false")
 	}
 
-	// Omitting --output_dir without explicit --max_payload_size_bytes defaults to metadata-only mode.
-	stdout, stderr, err := runKVWithStderr(t, "get", "foo")
+	// Passing --max_payload_size_bytes=0 without --output_dir uses metadata-only mode.
+	stdout, stderr, err := runKVWithStderr(t, "get", "foo", "--max_payload_size_bytes=0")
 	if err != nil {
-		t.Fatalf("runKV(get foo) returned error: %v", err)
+		t.Fatalf("runKV(get foo --max_payload_size_bytes=0) returned error: %v", err)
 	}
 	if stderr != "" {
 		t.Errorf("stderr = %q, want empty in metadata-only mode", stderr)
@@ -768,10 +927,11 @@ func TestGetV1ZeroSizeFallbackAndEmptyValue(t *testing.T) {
 			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
 		}
 		wantOut := []getOutput{{
-			Key:        "any_zero_size",
-			Type:       anyVal.GetTypeUrl(),
-			Size:       int64Ptr(int64(len(wantAnyBytes))),
-			OutputPath: filepath.Join(outDir, outputFilename("local", "any_zero_size")),
+			Key:              "any_zero_size",
+			Type:             anyVal.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(wantAnyBytes))),
+			OutputPath:       filepath.Join(outDir, outputFilename("local", "any_zero_size", true)),
+			OutputFileFormat: outputFormatTextproto,
 		}}
 		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
 			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
@@ -789,9 +949,10 @@ func TestGetV1ZeroSizeFallbackAndEmptyValue(t *testing.T) {
 			t.Fatalf("failed to unmarshal stdout YAML (%q): %v", stdout, err)
 		}
 		wantOut := []getOutput{{
-			Key:        "bytes_zero_size",
-			Size:       int64Ptr(int64(len(rawBytes))),
-			OutputPath: filepath.Join(outDir, outputFilename("local", "bytes_zero_size")),
+			Key:              "bytes_zero_size",
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       filepath.Join(outDir, outputFilename("local", "bytes_zero_size", false)),
+			OutputFileFormat: outputFormatBinary,
 		}}
 		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
 			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
@@ -813,14 +974,14 @@ func TestGetV1ZeroSizeFallbackAndEmptyValue(t *testing.T) {
 func TestGetV1MaxPayloadSizeBytes(t *testing.T) {
 	t.Run("within_threshold", func(t *testing.T) {
 		anyVal := mustPackString(t, "small")
-		wantBytes, err := proto.Marshal(anyVal)
+		rawBytes, err := proto.Marshal(anyVal)
 		if err != nil {
 			t.Fatalf("proto.Marshal failed: %v", err)
 		}
 		v1Srv := &fakeV1KVStore{
 			getResp: map[string]*kvv1pb.GetResponse{
 				"k": {
-					ValueSizeBytes:            int64(len(wantBytes)),
+					ValueSizeBytes:            int64(len(rawBytes)),
 					ValueSizeExceedsThreshold: false,
 					Value:                     &kvv1pb.GetResponse_AnyValue{AnyValue: anyVal},
 				},
@@ -836,12 +997,16 @@ func TestGetV1MaxPayloadSizeBytes(t *testing.T) {
 		if v1Srv.lastGetReq.PayloadSizeThresholdBytes == nil || *v1Srv.lastGetReq.PayloadSizeThresholdBytes != 1024 {
 			t.Errorf("PayloadSizeThresholdBytes = %v, want 1024", v1Srv.lastGetReq.PayloadSizeThresholdBytes)
 		}
-		wantPath := filepath.Join(outDir, outputFilename("local", "k"))
+		wantPath := filepath.Join(outDir, outputFilename("local", "k", true))
 		gotBytes, err := os.ReadFile(wantPath)
 		if err != nil {
 			t.Fatalf("failed to read output file: %v", err)
 		}
-		if diff := cmp.Diff(wantBytes, gotBytes); diff != "" {
+		gotAny := &anypb.Any{}
+		if err := prototext.Unmarshal(gotBytes, gotAny); err != nil {
+			t.Fatalf("failed to unmarshal textproto output (%q): %v", string(gotBytes), err)
+		}
+		if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
 			t.Errorf("output file mismatch (-want +got):\n%s", diff)
 		}
 		var gotOut []getOutput
@@ -849,10 +1014,11 @@ func TestGetV1MaxPayloadSizeBytes(t *testing.T) {
 			t.Fatalf("yaml.Unmarshal failed: %v", err)
 		}
 		wantOut := []getOutput{{
-			Key:        "k",
-			Type:       anyVal.GetTypeUrl(),
-			Size:       int64Ptr(int64(len(wantBytes))),
-			OutputPath: wantPath,
+			Key:              "k",
+			Type:             anyVal.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatTextproto,
 		}}
 		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
 			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
@@ -1006,7 +1172,7 @@ func TestGetV1MaxPayloadSizeBytes(t *testing.T) {
 
 func TestGetLegacyFallbackEnforcesMaxPayloadSizeBytesClientSide(t *testing.T) {
 	anyVal := mustPackString(t, "legacy payload")
-	wantBytes, err := proto.Marshal(anyVal)
+	rawBytes, err := proto.Marshal(anyVal)
 	if err != nil {
 		t.Fatalf("proto.Marshal failed: %v", err)
 	}
@@ -1034,7 +1200,7 @@ func TestGetLegacyFallbackEnforcesMaxPayloadSizeBytesClientSide(t *testing.T) {
 		wantOut := []getOutput{{
 			Key:            "old_key",
 			Type:           anyVal.GetTypeUrl(),
-			Size:           int64Ptr(int64(len(wantBytes))),
+			Size:           int64Ptr(int64(len(rawBytes))),
 			PayloadOmitted: true,
 		}}
 		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
@@ -1044,19 +1210,23 @@ func TestGetLegacyFallbackEnforcesMaxPayloadSizeBytesClientSide(t *testing.T) {
 
 	t.Run("equal_to_threshold_writes_payload", func(t *testing.T) {
 		outDir := t.TempDir()
-		stdout, stderr, err := runKVWithStderr(t, "get", "old_key", "--output_dir="+outDir, fmt.Sprintf("--max_payload_size_bytes=%d", len(wantBytes)))
+		stdout, stderr, err := runKVWithStderr(t, "get", "old_key", "--output_dir="+outDir, fmt.Sprintf("--max_payload_size_bytes=%d", len(rawBytes)))
 		if err != nil {
 			t.Fatalf("kv get at exact threshold on legacy returned error: %v", err)
 		}
 		if !strings.Contains(stderr, "max_payload_size_bytes") {
 			t.Errorf("stderr = %q, want warning mentioning max_payload_size_bytes", stderr)
 		}
-		wantPath := filepath.Join(outDir, outputFilename("local", "old_key"))
+		wantPath := filepath.Join(outDir, outputFilename("local", "old_key", true))
 		gotBytes, err := os.ReadFile(wantPath)
 		if err != nil {
 			t.Fatalf("failed to read %q: %v", wantPath, err)
 		}
-		if diff := cmp.Diff(wantBytes, gotBytes); diff != "" {
+		gotAny := &anypb.Any{}
+		if err := prototext.Unmarshal(gotBytes, gotAny); err != nil {
+			t.Fatalf("failed to unmarshal textproto output (%q): %v", string(gotBytes), err)
+		}
+		if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
 			t.Errorf("output file mismatch (-want +got):\n%s", diff)
 		}
 		var gotOut []getOutput
@@ -1064,10 +1234,11 @@ func TestGetLegacyFallbackEnforcesMaxPayloadSizeBytesClientSide(t *testing.T) {
 			t.Fatalf("yaml.Unmarshal failed: %v", err)
 		}
 		wantOut := []getOutput{{
-			Key:        "old_key",
-			Type:       anyVal.GetTypeUrl(),
-			Size:       int64Ptr(int64(len(wantBytes))),
-			OutputPath: wantPath,
+			Key:              "old_key",
+			Type:             anyVal.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatTextproto,
 		}}
 		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
 			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
@@ -1089,7 +1260,7 @@ func TestGetLegacyFallbackEnforcesMaxPayloadSizeBytesClientSide(t *testing.T) {
 		wantEntry := getOutput{
 			Key:            "old_key",
 			Type:           anyVal.GetTypeUrl(),
-			Size:           int64Ptr(int64(len(wantBytes))),
+			Size:           int64Ptr(int64(len(rawBytes))),
 			PayloadOmitted: true,
 		}
 		wantOut := []getOutput{wantEntry, wantEntry}
@@ -1179,10 +1350,11 @@ func TestGetOutputFormats(t *testing.T) {
 		}
 		want := getJSONOutput{
 			Entries: []getOutput{{
-				Key:        "k",
-				Type:       anyVal.GetTypeUrl(),
-				Size:       int64Ptr(int64(len(wantBytes))),
-				OutputPath: filepath.Join(outDir, outputFilename("local", "k")),
+				Key:              "k",
+				Type:             anyVal.GetTypeUrl(),
+				Size:             int64Ptr(int64(len(wantBytes))),
+				OutputPath:       filepath.Join(outDir, outputFilename("local", "k", true)),
+				OutputFileFormat: outputFormatTextproto,
 			}},
 		}
 		if diff := cmp.Diff(want, parsed); diff != "" {
@@ -1250,6 +1422,12 @@ func TestGetVariadicBestEffortAndAutoCreateDir(t *testing.T) {
 	if parsed.Entries[0].OutputPath == parsed.Entries[2].OutputPath {
 		t.Errorf("Entries[0].OutputPath = Entries[2].OutputPath = %q, want distinct collision-free filenames", parsed.Entries[0].OutputPath)
 	}
+	if parsed.Entries[0].OutputFileFormat != outputFormatTextproto || !strings.HasSuffix(parsed.Entries[0].OutputPath, ".txtpb") {
+		t.Errorf("Entries[0] = %+v, want textproto format with .txtpb suffix", parsed.Entries[0])
+	}
+	if parsed.Entries[2].OutputFileFormat != outputFormatBinary || !strings.HasSuffix(parsed.Entries[2].OutputPath, ".bin") {
+		t.Errorf("Entries[2] = %+v, want binary format with .bin suffix", parsed.Entries[2])
+	}
 	if parsed.Entries[1].Key != "missing_key" || parsed.Entries[1].Size != nil || !strings.Contains(parsed.Entries[1].Error, "not found") {
 		t.Errorf("unexpected missing entry: %+v", parsed.Entries[1])
 	}
@@ -1258,8 +1436,12 @@ func TestGetVariadicBestEffortAndAutoCreateDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to read %q: %v", parsed.Entries[0].OutputPath, err)
 	}
-	if diff := cmp.Diff(bytes1, gotBytes1); diff != "" {
-		t.Errorf("a/b_c file bytes mismatch (-want +got):\n%s", diff)
+	gotAny1 := &anypb.Any{}
+	if err := prototext.Unmarshal(gotBytes1, gotAny1); err != nil {
+		t.Fatalf("failed to unmarshal textproto output (%q): %v", string(gotBytes1), err)
+	}
+	if diff := cmp.Diff(val1, gotAny1, protocmp.Transform()); diff != "" {
+		t.Errorf("a/b_c file Any mismatch (-want +got):\n%s", diff)
 	}
 	gotBytes2, err := os.ReadFile(parsed.Entries[2].OutputPath)
 	if err != nil {
@@ -1271,18 +1453,25 @@ func TestGetVariadicBestEffortAndAutoCreateDir(t *testing.T) {
 }
 
 func TestOutputFilenameProperties(t *testing.T) {
-	f1 := outputFilename("global_replicated", "a/b_c")
-	f2 := outputFilename("global_replicated", "a_b/c")
+	f1 := outputFilename("global_replicated", "a/b_c", false)
+	f2 := outputFilename("global_replicated", "a_b/c", false)
 	if f1 == f2 {
 		t.Errorf("outputFilename(global_replicated, a/b_c) = outputFilename(global_replicated, a_b/c) = %q, want distinct filenames", f1)
 	}
-	fKnown := outputFilename("global_replicated", "k")
-	fCustom := outputFilename("custom_global_replicated", "k")
+	fKnown := outputFilename("global_replicated", "k", false)
+	fCustom := outputFilename("custom_global_replicated", "k", false)
 	if fKnown == fCustom {
 		t.Errorf("outputFilename(global_replicated, k) = outputFilename(custom_global_replicated, k) = %q, want distinct filenames", fKnown)
 	}
+	fTxt := outputFilename("global_replicated", "k", true)
+	if !strings.HasSuffix(fTxt, ".txtpb") {
+		t.Errorf("outputFilename(rendered=true) = %q, want .txtpb suffix", fTxt)
+	}
+	if !strings.HasSuffix(fKnown, ".bin") {
+		t.Errorf("outputFilename(rendered=false) = %q, want .bin suffix", fKnown)
+	}
 	longKey := strings.Repeat("segment/", 50) + "leaf"
-	fLong := outputFilename("workcell_replicated", longKey)
+	fLong := outputFilename("workcell_replicated", longKey, true)
 	if len(fLong) > 255 {
 		t.Errorf("len(outputFilename) = %d, want <= 255 (%q)", len(fLong), fLong)
 	}
@@ -1575,4 +1764,471 @@ func TestDeadlineExceededRecoveryHints(t *testing.T) {
 			}
 		})
 	}
+}
+
+func writeDescriptorSetFile(t *testing.T, dir, name string, files ...*descriptorpb.FileDescriptorProto) string {
+	t.Helper()
+	fds := &descriptorpb.FileDescriptorSet{File: files}
+	b, err := proto.Marshal(fds)
+	if err != nil {
+		t.Fatalf("failed to marshal FileDescriptorSet: %v", err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatalf("failed to write descriptor set %q: %v", path, err)
+	}
+	return path
+}
+
+func makeCustomMessageFile(fileName, pkg, msgName, fieldName string, fieldType descriptorpb.FieldDescriptorProto_Type, typeName string, deps ...string) *descriptorpb.FileDescriptorProto {
+	f := &descriptorpb.FieldDescriptorProto{
+		Name:     proto.String(fieldName),
+		Number:   proto.Int32(1),
+		Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+		Type:     fieldType.Enum(),
+		JsonName: proto.String(fieldName),
+	}
+	if typeName != "" {
+		f.TypeName = proto.String(typeName)
+	}
+	return &descriptorpb.FileDescriptorProto{
+		Name:       proto.String(fileName),
+		Package:    proto.String(pkg),
+		Syntax:     proto.String("proto3"),
+		Dependency: deps,
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name:  proto.String(msgName),
+				Field: []*descriptorpb.FieldDescriptorProto{f},
+			},
+		},
+	}
+}
+
+func TestGetBundledWellKnownTypes(t *testing.T) {
+	structVal, err := structpb.NewStruct(map[string]any{"k": "v"})
+	if err != nil {
+		t.Fatalf("structpb.NewStruct failed: %v", err)
+	}
+	msgs := []struct {
+		key string
+		msg proto.Message
+	}{
+		{"string", wrapperspb.String("abc")},
+		{"timestamp", timestamppb.New(time.Unix(1700000000, 0).UTC())},
+		{"duration", durationpb.New(5 * time.Second)},
+		{"empty", &emptypb.Empty{}},
+		{"field_mask", &fieldmaskpb.FieldMask{Paths: []string{"a.b", "c"}}},
+		{"struct", structVal},
+	}
+
+	getResp := map[string]*kvv1pb.GetResponse{}
+	for _, tc := range msgs {
+		anyVal, err := anypb.New(tc.msg)
+		if err != nil {
+			t.Fatalf("anypb.New(%s) failed: %v", tc.key, err)
+		}
+		rawBytes, err := proto.Marshal(anyVal)
+		if err != nil {
+			t.Fatalf("proto.Marshal(%s) failed: %v", tc.key, err)
+		}
+		getResp[tc.key] = &kvv1pb.GetResponse{
+			ValueSizeBytes: int64(len(rawBytes)),
+			Value:          &kvv1pb.GetResponse_AnyValue{AnyValue: anyVal},
+		}
+	}
+
+	// Also pack an Intrinsic proto that IS linked into the binary to verify
+	// that the dedicated registry does not resolve arbitrary global types.
+	intrinsicAny, err := anypb.New(&kvv1pb.ListRequest{})
+	if err != nil {
+		t.Fatalf("anypb.New(ListRequest) failed: %v", err)
+	}
+	intrinsicRaw, err := proto.Marshal(intrinsicAny)
+	if err != nil {
+		t.Fatalf("proto.Marshal(ListRequest) failed: %v", err)
+	}
+	getResp["intrinsic_linked"] = &kvv1pb.GetResponse{
+		ValueSizeBytes: int64(len(intrinsicRaw)),
+		Value:          &kvv1pb.GetResponse_AnyValue{AnyValue: intrinsicAny},
+	}
+
+	startFakeServer(t, &fakeV1KVStore{getResp: getResp}, nil)
+
+	for _, tc := range msgs {
+		t.Run(tc.key, func(t *testing.T) {
+			stdout, err := runKV(t, "get", tc.key)
+			if err != nil {
+				t.Fatalf("kv get %s failed: %v", tc.key, err)
+			}
+			var gotOut []getOutput
+			if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+				t.Fatalf("yaml.Unmarshal failed: %v", err)
+			}
+			if len(gotOut) != 1 || gotOut[0].ValueProto == nil {
+				t.Fatalf("expected value_proto for well-known type %s, stdout:\n%s", tc.key, stdout)
+			}
+			if gotOut[0].ValueRaw != nil {
+				t.Errorf("did not expect value_raw for well-known type %s", tc.key)
+			}
+		})
+	}
+
+	t.Run("non_well_known_linked_proto_not_resolved", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "intrinsic_linked")
+		if err != nil {
+			t.Fatalf("kv get intrinsic_linked failed: %v", err)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("yaml.Unmarshal failed: %v", err)
+		}
+		if len(gotOut) != 1 {
+			t.Fatalf("len(gotOut) = %d, want 1", len(gotOut))
+		}
+		if gotOut[0].ValueProto != nil {
+			t.Errorf("did not expect linked non-well-known proto to be rendered without --descriptor_set, got value_proto:\n%s", *gotOut[0].ValueProto)
+		}
+		wantRaw := base64.StdEncoding.EncodeToString(intrinsicRaw)
+		if gotOut[0].ValueRaw == nil || *gotOut[0].ValueRaw != wantRaw {
+			t.Errorf("expected value_raw=%q, got %v", wantRaw, gotOut[0].ValueRaw)
+		}
+	})
+}
+
+func TestGetUnknownAnyTypeTreatedAsBinary(t *testing.T) {
+	unknownAny := &anypb.Any{
+		TypeUrl: "type.googleapis.com/example.UnknownMsg",
+		Value:   []byte{0x0a, 0x03, 'f', 'o', 'o'},
+	}
+	rawBytes, err := proto.Marshal(unknownAny)
+	if err != nil {
+		t.Fatalf("proto.Marshal failed: %v", err)
+	}
+	v1Srv := &fakeV1KVStore{
+		getResp: map[string]*kvv1pb.GetResponse{
+			"unknown": {
+				ValueSizeBytes: int64(len(rawBytes)),
+				Value:          &kvv1pb.GetResponse_AnyValue{AnyValue: unknownAny},
+			},
+		},
+	}
+	startFakeServer(t, v1Srv, nil)
+
+	t.Run("to_stdout", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "unknown")
+		if err != nil {
+			t.Fatalf("kv get failed: %v", err)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("yaml.Unmarshal failed: %v", err)
+		}
+		wantRaw := base64.StdEncoding.EncodeToString(rawBytes)
+		wantOut := []getOutput{{
+			Key:      "unknown",
+			Type:     unknownAny.GetTypeUrl(),
+			Size:     int64Ptr(int64(len(rawBytes))),
+			ValueRaw: &wantRaw,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("to_output_dir", func(t *testing.T) {
+		outDir := t.TempDir()
+		stdout, err := runKV(t, "get", "unknown", "--output_dir="+outDir)
+		if err != nil {
+			t.Fatalf("kv get failed: %v", err)
+		}
+		wantPath := filepath.Join(outDir, outputFilename("local", "unknown", false))
+		gotBytes, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatalf("os.ReadFile failed: %v", err)
+		}
+		if diff := cmp.Diff(rawBytes, gotBytes); diff != "" {
+			t.Errorf("output file mismatch (-want +got):\n%s", diff)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("yaml.Unmarshal failed: %v", err)
+		}
+		wantOut := []getOutput{{
+			Key:              "unknown",
+			Type:             unknownAny.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(rawBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatBinary,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestGetCustomDescriptorSet(t *testing.T) {
+	// Custom message importing a well-known proto (google/protobuf/timestamp.proto)
+	// without including timestamp.proto in the descriptor set file.
+	customFile := makeCustomMessageFile(
+		"example/custom.proto",
+		"example",
+		"CustomEvent",
+		"created_at",
+		descriptorpb.FieldDescriptorProto_TYPE_MESSAGE,
+		".google.protobuf.Timestamp",
+		"google/protobuf/timestamp.proto",
+	)
+	fdsPath := writeDescriptorSetFile(t, t.TempDir(), "custom.fds", customFile)
+
+	// Build a dynamicpb instance to marshal as the Any payload.
+	files, err := protodesc.NewFiles(&descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{
+			protodesc.ToFileDescriptorProto(timestamppb.File_google_protobuf_timestamp_proto),
+			customFile,
+		},
+	})
+	if err != nil {
+		t.Fatalf("protodesc.NewFiles failed: %v", err)
+	}
+	desc, err := files.FindDescriptorByName("example.CustomEvent")
+	if err != nil {
+		t.Fatalf("FindDescriptorByName failed: %v", err)
+	}
+	msgDesc := desc.(protoreflect.MessageDescriptor)
+	tsDesc := msgDesc.Fields().ByName("created_at").Message()
+	tsMsg := dynamicpb.NewMessage(tsDesc)
+	tsMsg.Set(tsDesc.Fields().ByName("seconds"), protoreflect.ValueOfInt64(12345))
+	eventMsg := dynamicpb.NewMessage(msgDesc)
+	eventMsg.Set(msgDesc.Fields().ByName("created_at"), protoreflect.ValueOfMessage(tsMsg))
+
+	payloadBytes, err := proto.Marshal(eventMsg)
+	if err != nil {
+		t.Fatalf("proto.Marshal failed: %v", err)
+	}
+	anyVal := &anypb.Any{
+		TypeUrl: "type.googleapis.com/example.CustomEvent",
+		Value:   payloadBytes,
+	}
+	rawAnyBytes, err := proto.Marshal(anyVal)
+	if err != nil {
+		t.Fatalf("proto.Marshal(any) failed: %v", err)
+	}
+
+	v1Srv := &fakeV1KVStore{
+		getResp: map[string]*kvv1pb.GetResponse{
+			"event": {
+				ValueSizeBytes: int64(len(rawAnyBytes)),
+				Value:          &kvv1pb.GetResponse_AnyValue{AnyValue: anyVal},
+			},
+		},
+	}
+	startFakeServer(t, v1Srv, nil)
+
+	resolver, err := newTypeResolver([]string{fdsPath})
+	if err != nil {
+		t.Fatalf("newTypeResolver failed: %v", err)
+	}
+
+	t.Run("to_stdout_with_descriptor_set", func(t *testing.T) {
+		stdout, err := runKV(t, "get", "event", "--descriptor_set="+fdsPath)
+		if err != nil {
+			t.Fatalf("kv get failed: %v", err)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("yaml.Unmarshal failed: %v", err)
+		}
+		if len(gotOut) != 1 || gotOut[0].ValueProto == nil {
+			t.Fatalf("expected value_proto to be populated, stdout:\n%s", stdout)
+		}
+		if !strings.Contains(*gotOut[0].ValueProto, "[type.googleapis.com/example.CustomEvent]") {
+			t.Errorf("expected expanded Any textproto, got:\n%s", *gotOut[0].ValueProto)
+		}
+		gotAny := &anypb.Any{}
+		if err := (prototext.UnmarshalOptions{Resolver: resolver}).Unmarshal([]byte(*gotOut[0].ValueProto), gotAny); err != nil {
+			t.Fatalf("prototext.Unmarshal failed on %q: %v", *gotOut[0].ValueProto, err)
+		}
+		if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
+			t.Errorf("round-tripped Any mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("to_output_dir_with_descriptor_set", func(t *testing.T) {
+		outDir := t.TempDir()
+		stdout, err := runKV(t, "get", "event", "--descriptor_set="+fdsPath, "--output_dir="+outDir)
+		if err != nil {
+			t.Fatalf("kv get failed: %v", err)
+		}
+		wantPath := filepath.Join(outDir, outputFilename("local", "event", true))
+		gotFile, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatalf("os.ReadFile failed: %v", err)
+		}
+		if !strings.Contains(string(gotFile), "[type.googleapis.com/example.CustomEvent]") {
+			t.Errorf("expected expanded Any textproto in file, got:\n%s", string(gotFile))
+		}
+		gotAny := &anypb.Any{}
+		if err := (prototext.UnmarshalOptions{Resolver: resolver}).Unmarshal(gotFile, gotAny); err != nil {
+			t.Fatalf("prototext.Unmarshal failed on %q: %v", string(gotFile), err)
+		}
+		if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
+			t.Errorf("round-tripped Any mismatch (-want +got):\n%s", diff)
+		}
+		var gotOut []getOutput
+		if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+			t.Fatalf("yaml.Unmarshal failed: %v", err)
+		}
+		wantOut := []getOutput{{
+			Key:              "event",
+			Type:             anyVal.GetTypeUrl(),
+			Size:             int64Ptr(int64(len(rawAnyBytes))),
+			OutputPath:       wantPath,
+			OutputFileFormat: outputFormatTextproto,
+		}}
+		if diff := cmp.Diff(wantOut, gotOut); diff != "" {
+			t.Errorf("YAML output mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestGetMultipleDescriptorSets(t *testing.T) {
+	dir := t.TempDir()
+	sharedFile := makeCustomMessageFile(
+		"example/shared.proto",
+		"example",
+		"Shared",
+		"label",
+		descriptorpb.FieldDescriptorProto_TYPE_STRING,
+		"",
+	)
+	outerFile := makeCustomMessageFile(
+		"example/outer.proto",
+		"example",
+		"Outer",
+		"inner",
+		descriptorpb.FieldDescriptorProto_TYPE_MESSAGE,
+		".example.Shared",
+		"example/shared.proto",
+	)
+	// Both descriptor sets include shared.proto (testing deduplication), and
+	// fds1 also includes google/protobuf/wrappers.proto (testing overlap with
+	// bundled well-known protos).
+	fds1 := writeDescriptorSetFile(t, dir, "fds1.fds",
+		sharedFile,
+		protodesc.ToFileDescriptorProto(wrapperspb.File_google_protobuf_wrappers_proto),
+	)
+	fds2 := writeDescriptorSetFile(t, dir, "fds2.fds", sharedFile, outerFile)
+
+	files, err := protodesc.NewFiles(&descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{sharedFile, outerFile},
+	})
+	if err != nil {
+		t.Fatalf("protodesc.NewFiles failed: %v", err)
+	}
+	outerDesc := func() protoreflect.MessageDescriptor {
+		d, err := files.FindDescriptorByName("example.Outer")
+		if err != nil {
+			t.Fatalf("FindDescriptorByName failed: %v", err)
+		}
+		return d.(protoreflect.MessageDescriptor)
+	}()
+	innerDesc := outerDesc.Fields().ByName("inner").Message()
+	innerMsg := dynamicpb.NewMessage(innerDesc)
+	innerMsg.Set(innerDesc.Fields().ByName("label"), protoreflect.ValueOfString("nested-ok"))
+	outerMsg := dynamicpb.NewMessage(outerDesc)
+	outerMsg.Set(outerDesc.Fields().ByName("inner"), protoreflect.ValueOfMessage(innerMsg))
+
+	payloadBytes, err := proto.Marshal(outerMsg)
+	if err != nil {
+		t.Fatalf("proto.Marshal failed: %v", err)
+	}
+	anyVal := &anypb.Any{
+		TypeUrl: "type.googleapis.com/example.Outer",
+		Value:   payloadBytes,
+	}
+	rawAnyBytes, err := proto.Marshal(anyVal)
+	if err != nil {
+		t.Fatalf("proto.Marshal(any) failed: %v", err)
+	}
+
+	v1Srv := &fakeV1KVStore{
+		getResp: map[string]*kvv1pb.GetResponse{
+			"outer": {
+				ValueSizeBytes: int64(len(rawAnyBytes)),
+				Value:          &kvv1pb.GetResponse_AnyValue{AnyValue: anyVal},
+			},
+		},
+	}
+	startFakeServer(t, v1Srv, nil)
+
+	stdout, err := runKV(t, "get", "outer", "--descriptor_set="+fds1, "--descriptor_set="+fds2)
+	if err != nil {
+		t.Fatalf("kv get failed: %v", err)
+	}
+	var gotOut []getOutput
+	if err := yaml.Unmarshal([]byte(stdout), &gotOut); err != nil {
+		t.Fatalf("yaml.Unmarshal failed: %v", err)
+	}
+	if len(gotOut) != 1 || gotOut[0].ValueProto == nil || !strings.Contains(*gotOut[0].ValueProto, "[type.googleapis.com/example.Outer]") {
+		t.Fatalf("expected expanded Any textproto for example.Outer, got:\n%s", stdout)
+	}
+	resolver, err := newTypeResolver([]string{fds1, fds2})
+	if err != nil {
+		t.Fatalf("newTypeResolver failed: %v", err)
+	}
+	gotAny := &anypb.Any{}
+	if err := (prototext.UnmarshalOptions{Resolver: resolver}).Unmarshal([]byte(*gotOut[0].ValueProto), gotAny); err != nil {
+		t.Fatalf("prototext.Unmarshal failed on %q: %v", *gotOut[0].ValueProto, err)
+	}
+	if diff := cmp.Diff(anyVal, gotAny, protocmp.Transform()); diff != "" {
+		t.Errorf("round-tripped Any mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestGetDescriptorSetErrors(t *testing.T) {
+	dir := t.TempDir()
+	startFakeServer(t, &fakeV1KVStore{}, nil)
+
+	t.Run("nonexistent_file", func(t *testing.T) {
+		if _, err := runKV(t, "get", "k", "--descriptor_set="+filepath.Join(dir, "missing.fds")); err == nil {
+			t.Errorf("expected error for missing descriptor set file")
+		}
+	})
+
+	t.Run("invalid_binary_file", func(t *testing.T) {
+		badPath := filepath.Join(dir, "bad.fds")
+		if err := os.WriteFile(badPath, []byte("not a valid protobuf"), 0o644); err != nil {
+			t.Fatalf("os.WriteFile failed: %v", err)
+		}
+		if _, err := runKV(t, "get", "k", "--descriptor_set="+badPath); err == nil {
+			t.Errorf("expected error for corrupt descriptor set file")
+		}
+	})
+
+	t.Run("missing_import", func(t *testing.T) {
+		incomplete := makeCustomMessageFile(
+			"example/incomplete.proto",
+			"example",
+			"Incomplete",
+			"dep",
+			descriptorpb.FieldDescriptorProto_TYPE_MESSAGE,
+			".example.Missing",
+			"example/missing.proto",
+		)
+		fdsPath := writeDescriptorSetFile(t, dir, "incomplete.fds", incomplete)
+		if _, err := runKV(t, "get", "k", "--descriptor_set="+fdsPath); err == nil {
+			t.Errorf("expected error for descriptor set with missing import")
+		}
+	})
+
+	t.Run("conflicting_definitions", func(t *testing.T) {
+		v1 := makeCustomMessageFile("example/conflict.proto", "example", "Msg", "a", descriptorpb.FieldDescriptorProto_TYPE_STRING, "")
+		v2 := makeCustomMessageFile("example/conflict.proto", "example", "Msg", "b", descriptorpb.FieldDescriptorProto_TYPE_INT32, "")
+		fds1 := writeDescriptorSetFile(t, dir, "conflict1.fds", v1)
+		fds2 := writeDescriptorSetFile(t, dir, "conflict2.fds", v2)
+		if _, err := runKV(t, "get", "k", "--descriptor_set="+fds1, "--descriptor_set="+fds2); err == nil {
+			t.Errorf("expected error for conflicting descriptor sets")
+		}
+	})
 }
