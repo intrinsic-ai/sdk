@@ -19,7 +19,9 @@
 
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -28,6 +30,7 @@
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
+#include "absl/synchronization/notification.h"
 #include "absl/time/time.h"
 #include "google/protobuf/any.pb.h"
 #include "google/protobuf/descriptor.h"
@@ -57,6 +60,7 @@ using ::intrinsic::platform::proto::WorkcellInfo;
 using ::testing::ElementsAre;
 using ::testing::HasSubstr;
 using ::testing::IsEmpty;
+using ::testing::Pair;
 using ::testing::Property;
 using ::testing::UnorderedElementsAre;
 
@@ -321,10 +325,140 @@ TEST(FakeKvStoreV1Test, NestedCustomStoreDeleteMatchingPreservesParentKeys) {
   ASSERT_THAT(parent.SetProto("b", v), IsOk());
   ASSERT_THAT(child.SetProto("c", v), IsOk());
 
+  std::vector<std::string> parent_deletes;
+  ASSERT_OK_AND_ASSIGN(
+      Subscription parent_exact,
+      parent.CreateProtoSubscription<StringValue>(
+          "b", [](absl::string_view, const StringValue&) {},
+          {.on_delete = [&parent_deletes](absl::string_view key) {
+            parent_deletes.emplace_back(key);
+          }}));
+  ASSERT_OK_AND_ASSIGN(
+      Subscription parent_wild,
+      parent.CreateProtoSubscription<StringValue>(
+          "*", [](absl::string_view, const StringValue&) {},
+          {.on_delete = [&parent_deletes](absl::string_view key) {
+            parent_deletes.emplace_back(key);
+          }}));
+
   ASSERT_THAT(child.DeleteMatching("**"), IsOk());
   EXPECT_THAT(child.ListKeys("**"), IsOkAndHolds(IsEmpty()));
   EXPECT_THAT(parent.GetProto<StringValue>("b"),
               IsOkAndHolds(Property(&StringValue::value, "keep")));
+  EXPECT_THAT(parent_deletes, IsEmpty());
+}
+
+TEST(FakeKvStoreV1Test, SubscriptionsUnprefixedTypedAnyRawAndMoveAssign) {
+  FakeBackend fake;
+  ASSERT_OK_AND_ASSIGN(KeyValueStore store, fake.Open());
+
+  std::vector<std::pair<std::string, std::string>> typed_events;
+  std::vector<std::string> deleted_keys;
+  std::vector<std::pair<std::string, absl::StatusCode>> errors;
+
+  ASSERT_OK_AND_ASSIGN(
+      Subscription typed_sub,
+      store.CreateProtoSubscription<StringValue>(
+          "cal/**",
+          [&typed_events, &store](absl::string_view key,
+                                  const StringValue& msg) {
+            typed_events.emplace_back(std::string(key), msg.value());
+            // Re-entrant read inside callback must not deadlock.
+            EXPECT_THAT(store.GetProto<StringValue>(key), IsOk());
+          },
+          {.on_delete =
+               [&deleted_keys](absl::string_view key) {
+                 deleted_keys.emplace_back(key);
+               },
+           .on_error =
+               [&errors](absl::string_view key, absl::Status status) {
+                 errors.emplace_back(std::string(key), status.code());
+               }}));
+  EXPECT_EQ(typed_sub.KeyExpr(), "cal/**");
+
+  std::vector<std::string> any_keys;
+  ASSERT_OK_AND_ASSIGN(Subscription any_sub,
+                       store.CreateProtoSubscription<google::protobuf::Any>(
+                           "cal/**", [&any_keys](absl::string_view key,
+                                                 const google::protobuf::Any&) {
+                             any_keys.emplace_back(key);
+                           }));
+
+  std::vector<std::pair<std::string, std::string>> raw_events;
+  std::vector<std::string> raw_deleted;
+  ASSERT_OK_AND_ASSIGN(
+      Subscription raw_sub,
+      store.CreateRawSubscription(
+          "cal/**",
+          [&raw_events](absl::string_view key, ImmutableBuffer buf) {
+            raw_events.emplace_back(std::string(key),
+                                    std::string(AsStringView(buf)));
+          },
+          {.on_delete = [&raw_deleted](absl::string_view key) {
+            raw_deleted.emplace_back(key);
+          }}));
+
+  std::vector<std::string> narrow_deleted;
+  ASSERT_OK_AND_ASSIGN(
+      Subscription narrow_sub,
+      store.CreateProtoSubscription<StringValue>(
+          "cal/run_1", [](absl::string_view, const StringValue&) {},
+          {.on_delete = [&narrow_deleted](absl::string_view key) {
+            narrow_deleted.emplace_back(key);
+          }}));
+
+  StringValue s;
+  s.set_value("ok");
+  ASSERT_THAT(store.SetProto("cal/run_1", s), IsOk());
+
+  Int32Value wrong;
+  wrong.set_value(42);
+  ASSERT_THAT(store.SetProto("cal/run_2", wrong), IsOk());
+
+  ASSERT_OK_AND_ASSIGN(ImmutableBuffer raw, MakeImmutable("bin"));
+  ASSERT_THAT(store.SetRaw("cal/bin_1", raw), IsOk());
+
+  EXPECT_THAT(typed_events, ElementsAre(Pair("cal/run_1", "ok")));
+  EXPECT_THAT(errors, ElementsAre(Pair("cal/run_2",
+                                       absl::StatusCode::kInvalidArgument)));
+  EXPECT_THAT(any_keys, ElementsAre("cal/run_1", "cal/run_2"));
+  EXPECT_THAT(raw_events, ElementsAre(Pair("cal/bin_1", "bin")));
+
+  ASSERT_THAT(store.Delete("cal/run_1"), IsOk());
+  EXPECT_THAT(deleted_keys, ElementsAre("cal/run_1"));
+  EXPECT_THAT(raw_deleted, ElementsAre("cal/run_1"));
+  EXPECT_THAT(narrow_deleted, ElementsAre("cal/run_1"));
+
+  // Deleting a missing key still notifies matching subscribers.
+  deleted_keys.clear();
+  raw_deleted.clear();
+  narrow_deleted.clear();
+  ASSERT_THAT(store.Delete("cal/missing"), IsOk());
+  EXPECT_THAT(deleted_keys, ElementsAre("cal/missing"));
+  EXPECT_THAT(raw_deleted, ElementsAre("cal/missing"));
+  EXPECT_TRUE(narrow_deleted.empty());
+
+  deleted_keys.clear();
+  raw_deleted.clear();
+  narrow_deleted.clear();
+  ASSERT_THAT(store.DeleteMatching("cal/**"), IsOk());
+  EXPECT_THAT(deleted_keys, ElementsAre("cal/**"));
+  EXPECT_THAT(raw_deleted, ElementsAre("cal/**"));
+  EXPECT_THAT(narrow_deleted, ElementsAre("cal/**"));
+
+  // Move-assign unsubscribes the previous subscription cleanly.
+  typed_sub = std::move(any_sub);
+  EXPECT_EQ(typed_sub.KeyExpr(), "cal/**");
+  EXPECT_EQ(any_sub.KeyExpr(), "");
+  typed_events.clear();
+  any_keys.clear();
+  ASSERT_THAT(store.SetProto("cal/after_move", s), IsOk());
+  EXPECT_TRUE(typed_events.empty());
+  EXPECT_THAT(any_keys, ElementsAre("cal/after_move"));
+
+  typed_sub.Unsubscribe();
+  typed_sub.Unsubscribe();  // Idempotent.
+  raw_sub.Unsubscribe();
 }
 
 TEST(FakeKvStoreV1Test,
@@ -397,7 +531,151 @@ TEST(FakeKvStoreV1Test, WildcardQueriesAndFacadeArgumentGuards) {
                                           {.timeout = absl::Milliseconds(-1)}),
               StatusIs(absl::StatusCode::kInvalidArgument));
   EXPECT_THAT(store.CreateProtoSubscription<StringValue>("**", nullptr),
+              StatusIs(absl::StatusCode::kInvalidArgument,
+                       HasSubstr("CreateProtoSubscription requires a non-null "
+                                 "value_callback")));
+  EXPECT_THAT(store.CreateRawSubscription("**", nullptr),
               StatusIs(absl::StatusCode::kInvalidArgument));
+}
+
+TEST(FakeKvStoreV1Test, SameThreadUnsubscribeSkipsSiblingAndCrossThreadWaits) {
+  FakeBackend fake;
+  ASSERT_OK_AND_ASSIGN(KeyValueStore store, fake.Open());
+
+  int a_calls = 0;
+  int b_calls = 0;
+  std::optional<Subscription> sub_a;
+  std::optional<Subscription> sub_b;
+
+  // Sibling Unsubscribe() destroys the unsubscribed callback's captures before
+  // returning (even while another match from the same SetProto() is still
+  // running).
+  auto token_a = std::make_shared<int>(1);
+  auto token_b = std::make_shared<int>(2);
+  std::weak_ptr<int> weak_a = token_a;
+  std::weak_ptr<int> weak_b = token_b;
+  bool sibling_destroyed_before_return = false;
+
+  ASSERT_OK_AND_ASSIGN(
+      sub_a,
+      store.CreateProtoSubscription<StringValue>(
+          "ev/*",
+          [&a_calls, &sub_b, &weak_b, &sibling_destroyed_before_return,
+           t = std::move(token_a)](absl::string_view, const StringValue&) {
+            static_cast<void>(t);
+            ++a_calls;
+            if (sub_b.has_value()) {
+              sub_b->Unsubscribe();
+              sibling_destroyed_before_return = weak_b.expired();
+            }
+          }));
+  ASSERT_OK_AND_ASSIGN(
+      sub_b,
+      store.CreateProtoSubscription<StringValue>(
+          "ev/*",
+          [&b_calls, &sub_a, &weak_a, &sibling_destroyed_before_return,
+           t = std::move(token_b)](absl::string_view, const StringValue&) {
+            static_cast<void>(t);
+            ++b_calls;
+            if (sub_a.has_value()) {
+              sub_a->Unsubscribe();
+              sibling_destroyed_before_return = weak_a.expired();
+            }
+          }));
+
+  StringValue v;
+  v.set_value("ping");
+  ASSERT_THAT(store.SetProto("ev/one", v), IsOk());
+  // Whichever callback ran first unsubscribed the other before it could fire.
+  EXPECT_EQ(a_calls + b_calls, 1);
+  EXPECT_TRUE(sibling_destroyed_before_return);
+
+  // Nested same-thread SetProto() inside a callback dispatches cleanly without
+  // corrupting active callback accounting.
+  std::vector<std::string> nested_keys;
+  ASSERT_OK_AND_ASSIGN(
+      Subscription nested_sub,
+      store.CreateProtoSubscription<StringValue>(
+          "nested/*", [&store, &nested_keys, &v](absl::string_view key,
+                                                 const StringValue&) {
+            nested_keys.emplace_back(key);
+            if (key == "nested/first") {
+              EXPECT_THAT(store.SetProto("nested/second", v), IsOk());
+            }
+          }));
+  ASSERT_THAT(store.SetProto("nested/first", v), IsOk());
+  EXPECT_THAT(nested_keys, ElementsAre("nested/first", "nested/second"));
+  nested_sub.Unsubscribe();
+
+  // Cross-thread Unsubscribe() waits until an in-flight callback returns and
+  // its captured state is destroyed, without blocking unrelated subscriptions.
+  absl::Notification entered_callback;
+  absl::Notification allow_callback_exit;
+  absl::Notification unsub_finished;
+  absl::Notification unrelated_unsub_finished;
+  auto blocking_token = std::make_shared<int>(3);
+  std::weak_ptr<int> weak_blocking = blocking_token;
+  ASSERT_OK_AND_ASSIGN(
+      Subscription blocking_sub,
+      store.CreateProtoSubscription<StringValue>(
+          "sync/*", [&entered_callback, &allow_callback_exit,
+                     t = std::move(blocking_token)](absl::string_view,
+                                                    const StringValue&) {
+            static_cast<void>(t);
+            entered_callback.Notify();
+            allow_callback_exit.WaitForNotification();
+          }));
+  ASSERT_OK_AND_ASSIGN(
+      Subscription unrelated_sub,
+      store.CreateProtoSubscription<StringValue>(
+          "unrelated/*", [](absl::string_view, const StringValue&) {}));
+
+  std::thread writer(
+      [&store, &v]() { EXPECT_THAT(store.SetProto("sync/k", v), IsOk()); });
+  entered_callback.WaitForNotification();
+
+  // Unsubscribing an unrelated subscription on another thread must not block
+  // on `blocking_sub`'s in-flight callback.
+  std::thread unrelated_unsub_thread(
+      [&unrelated_sub, &unrelated_unsub_finished]() {
+        unrelated_sub.Unsubscribe();
+        unrelated_unsub_finished.Notify();
+      });
+  EXPECT_TRUE(unrelated_unsub_finished.WaitForNotificationWithTimeout(
+      absl::Seconds(5)));
+
+  bool destroyed_before_unsub_return = false;
+  std::thread unsub_thread([&blocking_sub, &unsub_finished, &weak_blocking,
+                            &destroyed_before_unsub_return]() {
+    blocking_sub.Unsubscribe();
+    destroyed_before_unsub_return = weak_blocking.expired();
+    unsub_finished.Notify();
+  });
+  EXPECT_FALSE(
+      unsub_finished.WaitForNotificationWithTimeout(absl::Milliseconds(20)));
+  allow_callback_exit.Notify();
+  unrelated_unsub_thread.join();
+  unsub_thread.join();
+  writer.join();
+  EXPECT_TRUE(unsub_finished.HasBeenNotified());
+  EXPECT_TRUE(destroyed_before_unsub_return);
+
+  // Callback holding the last reference to the `Subscription`'s owner must not
+  // UAF or double-unsubscribe when `Unsubscribe()` destroys the callback.
+  struct SelfOwned {
+    Subscription sub;
+  };
+  auto owner = std::make_shared<SelfOwned>();
+  std::weak_ptr<SelfOwned> weak_owner = owner;
+  ASSERT_OK_AND_ASSIGN(owner->sub,
+                       store.CreateProtoSubscription<StringValue>(
+                           "owner_teardown/*",
+                           [owner](absl::string_view, const StringValue&) {}));
+  SelfOwned* raw_owner = owner.get();
+  owner.reset();
+  ASSERT_FALSE(weak_owner.expired());
+  raw_owner->sub.Unsubscribe();
+  EXPECT_TRUE(weak_owner.expired());
 }
 
 }  // namespace
