@@ -27,8 +27,10 @@ go_library(
         "//intrinsic/platform/pubsub:storage_location_go_proto",
         "//intrinsic/platform/pubsub/golang:kvstore",
         "//intrinsic/platform/pubsub/golang/internal/kvstorev1",
+        "@com_github_golang_glog//:go_default_library",
         "@org_golang_google_protobuf//proto",
         "@org_golang_google_protobuf//types/known/anypb",
+        "@org_golang_x_time//rate",
     ],
 )
 
@@ -44,6 +46,8 @@ go_test(
         "//intrinsic/platform/pubsub/golang/internal/kvstorev1",
         "//intrinsic/platform/pubsub/golang/kvstore/v1/fakekvstore",
         "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//reflect/protoreflect",
+        "@org_golang_google_protobuf//types/dynamicpb",
         "@org_golang_google_protobuf//types/known/anypb",
         "@org_golang_google_protobuf//types/known/wrapperspb",
     ],

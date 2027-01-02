@@ -29,7 +29,8 @@ const (
 	inTopicPrefix              = "in"
 	interIPCPubSubPrefix       = "interipc_ps"
 
-	forbiddenKeyChars = "*$?#[]"
+	forbiddenKeyChars     = "*$?#[]"
+	forbiddenKeyExprChars = "?#[]"
 )
 
 func containsInvalidUTF8OrControlChar(s string) bool {
@@ -108,6 +109,30 @@ func validateConcreteSegmentChars(value, label string) error {
 	return nil
 }
 
+func validateKeyExprSegment(segment, keyExpr string) error {
+	if segment == "*" || segment == "**" {
+		return nil
+	}
+	if segment == "$*" {
+		return fmt.Errorf("key expression %q contains non-canonical standalone '$*' (use '*' instead): %w", keyExpr, ErrInvalidArgument)
+	}
+	if strings.Contains(segment, "$*$*") {
+		return fmt.Errorf("key expression %q contains non-canonical adjacent '$*$*' in segment %q (use a single '$*'): %w", keyExpr, segment, ErrInvalidArgument)
+	}
+	for i := 0; i < len(segment); i++ {
+		switch segment[i] {
+		case '$':
+			if i+1 >= len(segment) || segment[i+1] != '*' {
+				return fmt.Errorf("key expression %q contains invalid '$' outside '$*': %w", keyExpr, ErrInvalidArgument)
+			}
+			i++
+		case '*':
+			return fmt.Errorf("key expression %q contains invalid '*' inside segment %q (use '*', '**', or '$*'): %w", keyExpr, segment, ErrInvalidArgument)
+		}
+	}
+	return nil
+}
+
 func validateKey(key, storePrefix string) error {
 	if err := validatePathStructure(key, "key"); err != nil {
 		return err
@@ -117,6 +142,37 @@ func validateKey(key, storePrefix string) error {
 	}
 	if hasReservedOrStorePrefix(key, storePrefix) {
 		return fmt.Errorf("key %q must not include a KVStore prefix (keys in kvstore/v1 are unprefixed): %w", key, ErrInvalidArgument)
+	}
+	return nil
+}
+
+func validateKeyExpr(keyExpr, storePrefix string) error {
+	if err := validatePathStructure(keyExpr, "key expression"); err != nil {
+		return err
+	}
+	if strings.ContainsAny(keyExpr, forbiddenKeyExprChars) {
+		return fmt.Errorf("key expression %q contains forbidden characters (?, #, [, ]): %w", keyExpr, ErrInvalidArgument)
+	}
+	if hasReservedOrStorePrefix(keyExpr, storePrefix) {
+		return fmt.Errorf("key expression %q must not include a KVStore prefix (key expressions in kvstore/v1 are unprefixed): %w", keyExpr, ErrInvalidArgument)
+	}
+	var prevSeg string
+	for remaining := keyExpr; ; {
+		seg, rest, hasSlash := strings.Cut(remaining, "/")
+		if err := validateKeyExprSegment(seg, keyExpr); err != nil {
+			return err
+		}
+		if prevSeg == "**" && seg == "**" {
+			return fmt.Errorf("key expression %q contains non-canonical '**/**' (use \"**\" instead): %w", keyExpr, ErrInvalidArgument)
+		}
+		if prevSeg == "**" && seg == "*" {
+			return fmt.Errorf("key expression %q contains non-canonical '**/*' (use \"*/**\" instead): %w", keyExpr, ErrInvalidArgument)
+		}
+		if !hasSlash {
+			break
+		}
+		prevSeg = seg
+		remaining = rest
 	}
 	return nil
 }

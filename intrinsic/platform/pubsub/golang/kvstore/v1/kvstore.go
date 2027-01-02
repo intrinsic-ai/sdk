@@ -16,18 +16,23 @@
 //
 // This package is 100% pure Go: callers pass either a live *pubsub.Handle or a
 // pure-Go *fakekvstore.Fake into Open without linking CGo into pure-Go code or
-// unit tests. Every key accepted or returned by Store is unprefixed.
+// unit tests. Every key and key expression accepted or returned by Store and
+// Subscription is unprefixed.
 package kvstore
 
 import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
+	"sync"
 	"time"
 
 	"intrinsic/platform/pubsub/golang/internal/kvstorev1"
 	v0kvstore "intrinsic/platform/pubsub/golang/kvstore"
 
+	log "github.com/golang/glog"
+	"golang.org/x/time/rate"
 	"google.golang.org/protobuf/proto"
 
 	storagelocationpb "intrinsic/platform/pubsub/storage_location_go_proto"
@@ -36,7 +41,7 @@ import (
 )
 
 const (
-	// DefaultGetTimeout is applied to reads and dynamic workcell lookups
+	// DefaultGetTimeout is applied to reads, lists, and dynamic workcell lookups
 	// when the caller's context has no deadline.
 	DefaultGetTimeout = 10 * time.Second
 
@@ -60,7 +65,7 @@ var (
 	// ErrWrongEncoding aliases V0 kvstore.ErrWrongEncoding.
 	ErrWrongEncoding = v0kvstore.ErrWrongEncoding
 
-	// ErrInvalidArgument indicates an invalid key, store target,
+	// ErrInvalidArgument indicates an invalid key, key expression, store target,
 	// argument, or Protobuf type mismatch.
 	ErrInvalidArgument = kvstorev1.ErrInvalidArgument
 )
@@ -189,6 +194,115 @@ type DeleteOption interface {
 	applyDelete(*deleteOptions)
 }
 
+type getAllOptions struct{}
+
+// GetAllOption configures Store.GetAllProto.
+type GetAllOption interface {
+	applyGetAll(*getAllOptions)
+}
+
+type listOptions struct{}
+
+// ListOption configures Store.ListKeys.
+type ListOption interface {
+	applyList(*listOptions)
+}
+
+type deleteMatchingOptions struct{}
+
+// DeleteMatchingOption configures Store.DeleteMatching.
+type DeleteMatchingOption interface {
+	applyDeleteMatching(*deleteMatchingOptions)
+}
+
+type subscribeOptions struct {
+	onDelete func(key string)
+	onError  func(key string, err error)
+}
+
+// SubscribeOption configures SubscribeProto.
+type SubscribeOption interface {
+	applySubscribe(*subscribeOptions)
+}
+
+type subscribeOptionFunc func(*subscribeOptions)
+
+func (f subscribeOptionFunc) applySubscribe(o *subscribeOptions) {
+	f(o)
+}
+
+// WithOnDelete registers a callback invoked once per deletion under this
+// store's prefix whose target intersects the subscription's key expression:
+//   - Store.Delete(key) delivers the exact unprefixed key.
+//   - Store.DeleteMatching(keyExpr) delivers keyExpr itself (unprefixed,
+//     possibly containing wildcards even when subscribed to an exact key) once
+//     per call, not once per deleted entry, because Zenoh publishes a single
+//     wildcard DELETE.
+//
+// Notifications carry no value, fire whether or not a stored entry matched,
+// and fire regardless of the deleted entry's value encoding (including
+// raw-byte keys). Broader wildcard deletions issued through a different store
+// prefix (for example Custom("a").DeleteMatching("**") observed from
+// Custom("a/b")) cannot be stripped to this store's prefix and are not
+// delivered.
+func WithOnDelete(fn func(key string)) SubscribeOption {
+	return subscribeOptionFunc(func(o *subscribeOptions) {
+		o.onDelete = fn
+	})
+}
+
+// WithOnError registers a callback invoked when an incoming Protobuf Any fails
+// to unpack into T. If unset, mismatches are logged with rate limiting instead
+// of silently dropped. Not valid when subscribing to *anypb.Any.
+func WithOnError(fn func(key string, err error)) SubscribeOption {
+	return subscribeOptionFunc(func(o *subscribeOptions) {
+		o.onError = fn
+	})
+}
+
+// Subscription is a handle for a live KVStore v1 subscription.
+//
+// Subscription does not retain the underlying PubSub handle lifetime: callers
+// must call Close before closing the PubSub handle. Callbacks run on backend
+// threads and must not synchronously call Close on their own Subscription or
+// any Subscription whose callback is currently executing on the same call stack
+// (in fakekvstore, nested SetProto -> callback chains count; use `go sub.Close()`
+// instead). Two callbacks that concurrently close each other's Subscriptions
+// can also deadlock. Close blocks until in-flight callbacks on other goroutines
+// return.
+type Subscription struct {
+	mu      sync.Mutex
+	keyExpr string
+	inner   kvstorev1.Subscription
+}
+
+// KeyExpr returns the unprefixed key expression this subscription was created
+// with.
+func (s *Subscription) KeyExpr() string {
+	if s == nil {
+		return ""
+	}
+	return s.keyExpr
+}
+
+// Close unsubscribes and releases transport resources. Safe to call multiple
+// times or on a nil handle. Concurrent callers serialize until drain completes.
+func (s *Subscription) Close() error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inner == nil {
+		return nil
+	}
+	if err := s.inner.Close(); err != nil {
+		return err
+	}
+	s.inner = nil
+	return nil
+}
+
 // Store is a thread-safe handle bound to a single KVStore target.
 // Store does not own the underlying PubSub lifecycle and therefore has no
 // Close() method. All accepted and returned keys are unprefixed.
@@ -211,14 +325,14 @@ func withDefaultTimeout(ctx context.Context, d time.Duration) (context.Context, 
 	return context.WithTimeout(ctx, d)
 }
 
-func isNilOpener(opener Opener) bool {
-	if opener == nil {
+func isNilInterface(v any) bool {
+	if v == nil {
 		return true
 	}
-	v := reflect.ValueOf(opener)
-	switch v.Kind() {
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
 	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
+		return rv.IsNil()
 	default:
 		return false
 	}
@@ -286,7 +400,7 @@ func Open(ctx context.Context, opener Opener, target Target, opts ...OpenOption)
 		}
 	}
 	ctx = normalizeContext(ctx)
-	if isNilOpener(opener) {
+	if isNilInterface(opener) {
 		return nil, fmt.Errorf("Open requires a non-nil Opener: %w", ErrInvalidArgument)
 	}
 	if err := kvstorev1.CheckContext(ctx, "open", ""); err != nil {
@@ -399,6 +513,66 @@ func (s *Store) GetProto(ctx context.Context, key string, dst proto.Message, opt
 	return nil
 }
 
+// GetAllProto synchronously queries all Protobuf entries matching keyExpr,
+// returning a map keyed by unprefixed keys. Entries whose stored bytes cannot
+// be parsed as google.protobuf.Any are skipped; inner payloads are not
+// unpacked. If ctx has no deadline, DefaultGetTimeout (10s) is applied.
+func (s *Store) GetAllProto(ctx context.Context, keyExpr string, opts ...GetAllOption) (map[string]*anypb.Any, error) {
+	if err := s.ensureOpen(); err != nil {
+		return nil, err
+	}
+	var options getAllOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt.applyGetAll(&options)
+		}
+	}
+	if err := validateKeyExpr(keyExpr, s.backend.StorePrefix()); err != nil {
+		return nil, err
+	}
+	ctx, cancel := withDefaultTimeout(ctx, DefaultGetTimeout)
+	defer cancel()
+	if err := kvstorev1.CheckContext(ctx, "get all", keyExpr); err != nil {
+		return nil, err
+	}
+	res, err := s.backend.GetAllAny(ctx, keyExpr)
+	if err != nil {
+		return nil, kvstorev1.NormalizeDeadlineErr(err)
+	}
+	return res, nil
+}
+
+// ListKeys lists all live keys (Protobuf and raw) matching the explicit
+// unprefixed keyExpr (pass "**" explicitly if a full-store scan is required).
+// Returned keys are unprefixed and deduplicated; order is unspecified.
+// If ctx has no deadline, DefaultGetTimeout (10s) is applied.
+func (s *Store) ListKeys(ctx context.Context, keyExpr string, opts ...ListOption) ([]string, error) {
+	if err := s.ensureOpen(); err != nil {
+		return nil, err
+	}
+	var options listOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt.applyList(&options)
+		}
+	}
+	if err := validateKeyExpr(keyExpr, s.backend.StorePrefix()); err != nil {
+		return nil, err
+	}
+	ctx, cancel := withDefaultTimeout(ctx, DefaultGetTimeout)
+	defer cancel()
+	if err := kvstorev1.CheckContext(ctx, "list keys", keyExpr); err != nil {
+		return nil, err
+	}
+	keys, err := s.backend.ListKeys(ctx, keyExpr)
+	if err != nil {
+		return nil, kvstorev1.NormalizeDeadlineErr(err)
+	}
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	return keys, nil
+}
+
 // Delete performs a fire-and-forget exact-key deletion. Rejects wildcards and
 // reserved prefixes; idempotent when the key does not exist.
 func (s *Store) Delete(ctx context.Context, key string, opts ...DeleteOption) error {
@@ -421,6 +595,31 @@ func (s *Store) Delete(ctx context.Context, key string, opts ...DeleteOption) er
 	return kvstorev1.NormalizeDeadlineErr(s.backend.Delete(ctx, key))
 }
 
+// DeleteMatching performs a fire-and-forget wildcard deletion matching keyExpr
+// (e.g. "calibration/sessions/**" or "**"). Intersecting subscriptions under
+// this store's prefix registered with WithOnDelete receive a single
+// notification carrying keyExpr itself (unprefixed), not one notification per
+// deleted key.
+func (s *Store) DeleteMatching(ctx context.Context, keyExpr string, opts ...DeleteMatchingOption) error {
+	if err := s.ensureOpen(); err != nil {
+		return err
+	}
+	var options deleteMatchingOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt.applyDeleteMatching(&options)
+		}
+	}
+	ctx = normalizeContext(ctx)
+	if err := validateKeyExpr(keyExpr, s.backend.StorePrefix()); err != nil {
+		return err
+	}
+	if err := kvstorev1.CheckContext(ctx, "delete matching", keyExpr); err != nil {
+		return err
+	}
+	return kvstorev1.NormalizeDeadlineErr(s.backend.DeleteMatching(ctx, keyExpr))
+}
+
 // MakeStorageLocation builds a StorageLocation proto carrying this handle's
 // backing store name and the validated unprefixed key for cross-service gRPC
 // handoffs.
@@ -434,5 +633,115 @@ func (s *Store) MakeStorageLocation(key string) (*storagelocationpb.StorageLocat
 	return &storagelocationpb.StorageLocation{
 		Store: s.backend.StorePrefix(),
 		Key:   key,
+	}, nil
+}
+
+func parseSubscribeOptions(opts []SubscribeOption) subscribeOptions {
+	var options subscribeOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt.applySubscribe(&options)
+		}
+	}
+	return options
+}
+
+func reportSubscriptionError(
+	onError func(key string, err error),
+	mismatchLog *rate.Sometimes,
+	key string,
+	err error,
+) {
+	if onError != nil {
+		onError(key, err)
+		return
+	}
+	mismatchLog.Do(func() {
+		log.Errorf("KVStore v1 subscription unpack mismatch: %v", err)
+	})
+}
+
+func buildTypedPutCallback[T proto.Message](
+	onPut func(key string, msg T),
+	onError func(key string, err error),
+) (func(key string, val *anypb.Any), error) {
+	var zero T
+	if _, isAny := any(zero).(*anypb.Any); isAny {
+		if onError != nil {
+			return nil, fmt.Errorf("WithOnError is only supported for concrete protobuf message types, not *anypb.Any: %w", ErrInvalidArgument)
+		}
+		return func(key string, val *anypb.Any) {
+			onPut(key, any(val).(T))
+		}, nil
+	}
+	if any(zero) == nil {
+		return nil, fmt.Errorf("SubscribeProto requires a concrete protobuf message pointer or *anypb.Any, not interface proto.Message: %w", ErrInvalidArgument)
+	}
+	goType := reflect.TypeOf(zero)
+	if goType.Kind() != reflect.Pointer {
+		return nil, fmt.Errorf("SubscribeProto requires a concrete protobuf message pointer or *anypb.Any, not %T: %w", zero, ErrInvalidArgument)
+	}
+	// Probe a freshly allocated *M rather than the nil zero value: generated
+	// messages are nil-receiver safe, but non-generated types such as
+	// (*dynamicpb.Message)(nil).Type() panic on a nil receiver.
+	refl := reflect.New(goType.Elem()).Interface().(T).ProtoReflect()
+	if isNilInterface(refl) {
+		return nil, fmt.Errorf("SubscribeProto requires a concrete protobuf message type with a valid descriptor: %w", ErrInvalidArgument)
+	}
+	protoType := refl.Type()
+	if isNilInterface(protoType) || protoType.Descriptor() == nil {
+		return nil, fmt.Errorf("SubscribeProto requires a concrete protobuf message type with a valid descriptor: %w", ErrInvalidArgument)
+	}
+	newMsg := protoType.New()
+	if isNilInterface(newMsg) {
+		return nil, fmt.Errorf("SubscribeProto requires a concrete protobuf message type with a valid descriptor: %w", ErrInvalidArgument)
+	}
+	if _, ok := newMsg.Interface().(T); !ok {
+		return nil, fmt.Errorf("SubscribeProto target type %T does not match protobuf reflection instance: %w", zero, ErrInvalidArgument)
+	}
+	mismatchLog := &rate.Sometimes{Interval: 10 * time.Second}
+	return func(key string, val *anypb.Any) {
+		msg := protoType.New().Interface().(T)
+		if err := val.UnmarshalTo(msg); err != nil {
+			wrapped := fmt.Errorf("type mismatch for key %q (got %q): %w: %w", key, val.GetTypeUrl(), ErrInvalidArgument, err)
+			reportSubscriptionError(onError, mismatchLog, key, wrapped)
+			return
+		}
+		onPut(key, msg)
+	}, nil
+}
+
+// SubscribeProto creates a KVStore v1 subscription delivering unprefixed keys to
+// onPut. Type parameter T is inferred from onPut's signature and must be either
+// a concrete generated Protobuf message pointer (*MyProto) or *anypb.Any;
+// interface types, non-pointer values, *dynamicpb.Message, and wrapper types
+// whose reflected instance does not match T return ErrInvalidArgument.
+func SubscribeProto[T proto.Message](
+	store *Store,
+	keyExpr string,
+	onPut func(key string, msg T),
+	opts ...SubscribeOption,
+) (*Subscription, error) {
+	if err := store.ensureOpen(); err != nil {
+		return nil, err
+	}
+	if onPut == nil {
+		return nil, fmt.Errorf("SubscribeProto requires a non-nil onPut callback: %w", ErrInvalidArgument)
+	}
+	if err := validateKeyExpr(keyExpr, store.backend.StorePrefix()); err != nil {
+		return nil, err
+	}
+	options := parseSubscribeOptions(opts)
+	rawOnPut, err := buildTypedPutCallback(onPut, options.onError)
+	if err != nil {
+		return nil, err
+	}
+	inner, err := store.backend.SubscribeAny(keyExpr, rawOnPut, options.onDelete)
+	if err != nil {
+		return nil, err
+	}
+	return &Subscription{
+		keyExpr: keyExpr,
+		inner:   inner,
 	}, nil
 }
